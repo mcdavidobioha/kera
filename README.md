@@ -1,112 +1,189 @@
-# Kera (`@kera/mcp`)
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/kera-logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/logos/kera-logo-light.svg" />
+    <img alt="Kera — Local Webhook & Network Antenna for AI Coding Agents" src="assets/logos/kera-logo-dark.svg" width="320" />
+  </picture>
 
-> **Your local webhook and network antenna for AI coding agents.**
+  <h3>Your local webhook and network antenna for AI coding agents.</h3>
+  <p>Capture, inspect, redact, and replay local HTTP traffic over MCP — without leaving your editor.</p>
 
-Kera is a local-first HTTP reverse proxy, webhook receiver, request-capture store, and replay engine built in TypeScript. It sits between external services and your local application so both you and your AI coding assistant (Claude Code, Cursor, Windsurf, Cline) can inspect real HTTP traffic, diagnose failures, replay requests, and verify fixes—without leaving your editor.
-
----
-
-## Project Status
-
-- **Current Stage:** Milestone 2 — Local HTTP reverse proxy and byte-level SQLite capture
-- **Phase 1 (`@kera/mcp`):** In active development (MCP server, local reverse proxy, SQLite capture store, safe redaction, and replay engine).
-- **Phase 2 (`kera` CLI):** Planned — standalone terminal listener, live request stream, and replay commands sharing the same core engine.
-- **Phase 3 (Kera Dashboard & Relay):** Planned — companion local browser UI and optional hosted webhook relay.
-
-The local proxy is available through the [`startProxyServer` library API](docs/ARCHITECTURE.md#reverse-proxy-and-capture).
-The MCP tools below describe the planned Phase 1 interface.
-
-See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full implementation plan.
-
-Once published, launch Kera with `npx @kera/mcp`, `pnpx @kera/mcp`, or `bunx @kera/mcp`.
-See the [MCP setup guide](docs/MCP_SETUP.md) for the launch arguments.
+  <p>
+    <a href="https://www.npmjs.com/package/@kera/mcp"><img src="https://img.shields.io/npm/v/@kera/mcp?color=10B981&label=npm" alt="npm version" /></a>
+    <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
+    <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
+  </p>
+</div>
 
 ---
 
-## Planned Architecture
+## Why Kera?
+
+When you build webhook handlers (Stripe, GitHub, Clerk, Shopify) with AI coding assistants like **Claude Code**, **Cursor**, or **Windsurf**, the debugging loop breaks down:
+
+1. An external webhook or test request hits your local server and fails with a `500`.
+2. Your AI agent cannot see the incoming HTTP headers, raw payload, or exact response.
+3. You waste time manually re-triggering events or copy-pasting massive `curl` commands to test a fix.
+
+**Kera closes that loop locally.** It sits transparently in front of your dev server, captures raw request/response bytes in SQLite, redacts secrets automatically, and gives your AI agent tools to inspect failures and replay requests after patching your code.
 
 ```text
-External webhook / HTTP client
-            |
-            v
-    Kera local listener (127.0.0.1)
-            |
-            v
-       Proxy engine --------------> Configured local application
-            |
-            v
-    Capture / normalization
-            |
-            v
-       SQLite store (~/.kera/)
-            |
-            v
-     Core service API
-            |
-     +------+------+
-     |             |
-     v             v
-MCP adapter   Future adapters
- (Phase 1)    (CLI / Dashboard)
+External Webhook / HTTP Client
+              │
+              ▼
+   Kera Listener (127.0.0.1:4000) ──────▶ Your Local App (localhost:3000)
+              │
+              ▼
+   Local SQLite Store (~/.kera/)
+              │
+              ▼
+   AI Coding Agent (MCP Tools: list, inspect, replay, diff, clear)
 ```
 
 ---
 
-## Planned MCP Tools (Phase 1)
+## Quickstart (10 Seconds)
 
-| Tool              | Purpose                                                                           |
-| :---------------- | :-------------------------------------------------------------------------------- |
-| `list_requests`   | List compact summaries of recent traffic filtered by status, provider, or path.   |
-| `inspect_request` | Inspect a captured request/response exchange (redacted & compressed by default).  |
-| `replay_request`  | Replay a stored request against the configured local target to verify code fixes. |
-| `diff_payloads`   | Compare two JSON request payloads to spot added, removed, or changed fields.      |
-| `clear_traffic`   | Clear stored traffic or prune entries older than a specified window.              |
+**Current status: Milestone 2.** The local HTTP proxy and byte-level SQLite capture are
+available through the [`startProxyServer` library API](docs/ARCHITECTURE.md#reverse-proxy-and-capture).
+The MCP examples below describe the planned Phase 1 interface.
 
----
+Point Kera at your local application port (for example, `http://localhost:3000`) inside your MCP client configuration. No account, API key, or global install required.
 
-## Development Setup
-
-### Prerequisites
-
-- **Node.js** 22 recommended for development; CI also tests Node 20.
-- **pnpm**: use the exact version pinned in `package.json` (`corepack enable pnpm` if needed).
-
-### Local Commands
+### Claude Code
 
 ```bash
-# Install dependencies
-pnpm install
-
-# Run lint, format check, typecheck, tests, and production build
-pnpm run check
+claude mcp add kera -- npx -y @kera/mcp --target http://localhost:3000
 ```
+
+### Cursor (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "kera": {
+      "command": "npx",
+      "args": ["-y", "@kera/mcp", "--target", "http://localhost:3000"]
+    }
+  }
+}
+```
+
+### Windsurf (`~/.codeium/windsurf/mcp_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "kera": {
+      "command": "npx",
+      "args": ["-y", "@kera/mcp", "--target", "http://localhost:3000"]
+    }
+  }
+}
+```
+
+### Claude Desktop (`claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "kera": {
+      "command": "npx",
+      "args": ["-y", "@kera/mcp", "--target", "http://localhost:3000"]
+    }
+  }
+}
+```
+
+Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards every request transparently to your app while recording the exchange.
 
 ---
 
-## Privacy & Security
+## Example Agent Workflow
 
-- **Local-First Storage:** Captured traffic is stored locally under `~/.kera/` in SQLite. No cloud account or external relay is required in Phase 1.
-- **Safe by Default:** Kera binds exclusively to `127.0.0.1` by default, redacts sensitive headers/tokens (`Authorization`, `Cookie`, API keys, secrets) in MCP tool responses, and restricts replay destinations to your configured target.
-- **Responsible Use:** Local traffic databases can contain sensitive development payloads. Clear captured traffic regularly and never commit `.db` files or real webhook payloads.
+Ask your AI coding assistant:
 
-See [`SECURITY.md`](SECURITY.md) and [`docs/SECURITY.md`](docs/SECURITY.md) for details.
+> _"Check the last failed webhook in Kera, find out why it returned 500, fix my route handler, and replay the request to verify."_
+
+Your agent uses Kera's MCP tools in sequence:
+
+1. **`list_requests`** (`status: 500`) — Finds the failed `POST /webhooks/stripe` (`invoice.payment_failed`) request.
+2. **`inspect_request`** (`id: "req_..."`) — Reads the redacted headers, compressed JSON payload, and stack trace without leaking secrets into context.
+3. **Code Fix** — Patches the null-pointer bug in your local handler.
+4. **`replay_request`** (`id: "req_..."`) — Re-fires the exact captured HTTP bytes at `http://localhost:3000/webhooks/stripe` and confirms a `200 OK` response.
+
+---
+
+## Available MCP Tools
+
+| Tool                  | Parameters                                         | Description                                                                                       |
+| :-------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
+| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries of recent captured HTTP requests.                                         |
+| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default). |
+| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays a captured request against your configured local target and records the new result.       |
+| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two JSON request payloads and highlights added, removed, or changed fields.              |
+| **`clear_traffic`**   | `older_than_minutes?`                              | Deletes all captured traffic or entries older than the given threshold.                           |
+
+---
+
+## Configuration & CLI Flags
+
+| Flag                   | Environment Variable       | Default      | Description                                                     |
+| :--------------------- | :------------------------- | :----------- | :-------------------------------------------------------------- |
+| `--target <url>`       | `KERA_TARGET_URL`          | _(Required)_ | Upstream local application URL (e.g., `http://localhost:3000`). |
+| `--port <number>`      | `KERA_LISTEN_PORT`         | `4000`       | Local port Kera listens on.                                     |
+| `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                 |
+| `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).              |
+| `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum requests kept in the transactional ring buffer.         |
+| `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                      |
+| `--log-level <lvl>`    | `KERA_LOG_LEVEL`           | `info`       | Diagnostic log level written strictly to `stderr`.              |
+
+See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for complete configuration details.
+
+---
+
+## Security & Privacy by Default
+
+- **Local-First Storage:** All traffic is stored locally in `~/.kera/traffic.db` (`0600` permissions) — never sent to external servers.
+- **Automatic Secret Redaction:** `Authorization`, `Cookie`, `Set-Cookie`, API keys, and sensitive JSON fields (`password`, `secret`, `token`) are redacted before reaching the LLM.
+- **SSRF & Loop Guards:** Replays are strictly restricted to your configured target URL, and Kera blocks self-forwarding loops (`x-kera-hop`).
+- **Protocol-Clean `stdio`:** All diagnostic logs write exclusively to `stderr` so MCP JSON-RPC messages on `stdout` are never corrupted.
+
+Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsible-use guidelines.
+
+---
+
+## Ecosystem Roadmap
+
+Kera is built around a single decoupled core engine (`src/core/`) powering three progressive interfaces:
+
+- **Phase 1 — `@kera/mcp` (Current):** Zero-config MCP stdio server for AI coding agents.
+- **Phase 2 — `kera` CLI (Planned):** Standalone terminal listener (`kera listen 3000`), live TUI stream, and optional opt-in tunneling.
+- **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 
 ---
 
 ## Documentation
 
-- [`docs/DESIGN.md`](docs/DESIGN.md) — Complete engineering design and implementation plan
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Module boundaries, request lifecycle, and core/adapter separation
-- [`docs/SECURITY.md`](docs/SECURITY.md) — Threat model, SSRF/loop protections, and redaction policy
-- [`docs/MCP_SETUP.md`](docs/MCP_SETUP.md) — Client setup guide for Claude Code, Cursor, Windsurf, and Cline
-- [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) — Startup flags, environment variables, and limits
-- [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — Webhook provider detection and extension guide
-- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — Contributor workflow and testing strategy
-- [`docs/GITHUB_PUBLISHING.md`](docs/GITHUB_PUBLISHING.md) — GitHub Actions release setup and npm provenance
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Phased product roadmap
-- [`AGENTS.md`](AGENTS.md) — Repository rules for AI coding agents
-- [`skills/webhook-debugging/SKILL.md`](skills/webhook-debugging/SKILL.md) — Agent skill for disciplined webhook debugging
+| Guide                                                  | Description                                                      |
+| :----------------------------------------------------- | :--------------------------------------------------------------- |
+| [docs/DESIGN.md](docs/DESIGN.md)                       | Engineering design, product phases, and technical specifications |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)           | Module boundaries, request lifecycle, and SQLite schema          |
+| [docs/MCP_SETUP.md](docs/MCP_SETUP.md)                 | Detailed setup instructions for supported MCP clients            |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md)         | Flags, environment variables, storage paths, and limits          |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Webhook provider detection (Stripe, GitHub) and extension guide  |
+| [docs/SECURITY.md](docs/SECURITY.md)                   | Redaction policy, SSRF protections, and local data handling      |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
+| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | Repository governance, releases, and launch checklist            |
+| [assets/README.md](assets/README.md)                   | Brand logos, icons, and monorepo asset guidelines                |
 
-## License
+---
 
-[MIT](LICENSE)
+## Contributing & License
+
+Contributions, bug reports, and new webhook provider integrations are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before submitting a pull request.
+
+Released under the [MIT License](LICENSE).

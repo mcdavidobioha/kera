@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 128" fill="none">
+  <g transform="translate(8, 0)">
+    <polygon points="56,16 72,16 78,112 50,112" fill="#0B111E"/>
+    <polygon points="18,32 50,64 18,96 32,64" fill="#10B981"/>
+    <polygon points="18,32 50,64 32,64" fill="#059669"/>
+    <polygon points="110,32 78,64 110,96 96,64" fill="#10B981"/>
+    <polygon points="110,32 78,64 96,64" fill="#059669"/>
+  </g>
+  <text x="148" y="88" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="76" font-weight="800" letter-spacing="-2" fill="#0B111E">kera</text>
+</svg>
