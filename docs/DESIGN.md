@@ -200,7 +200,7 @@ export interface WebhookProvider {
   name: string;
   detect(
     headers: Record<string, string | string[]>,
-    body?: Uint8Array
+    body?: Uint8Array,
   ): {
     matched: boolean;
     eventType?: string;
@@ -208,7 +208,7 @@ export interface WebhookProvider {
   resign?(
     rawBody: Uint8Array,
     headers: Record<string, string | string[]>,
-    secret: string
+    secret: string,
   ): Record<string, string | string[]>;
 }
 ```
@@ -294,6 +294,7 @@ Kera ships reusable agent skills under `skills/` (`skills/engineering-workflow/S
 ### 7.1 Skill: `webhook-debugging`
 
 Guides coding agents through a disciplined debugging loop:
+
 1. Confirm Kera's MCP tools are available.
 2. List recent requests (`list_requests`) and narrow by provider, status, or path.
 3. Inspect the relevant request (`inspect_request`) with redacted output first.
@@ -323,6 +324,7 @@ Keep documentation accurate to shipped behavior:
 ## 9. Coding-agent rules (`AGENTS.md`)
 
 Key repository invariants enforced by `AGENTS.md`:
+
 1. Preserve the strict boundary between `src/core/` and `src/mcp/`.
 2. Keep TypeScript strict (`no any`, narrow `unknown` at boundaries).
 3. Preserve raw request bytes and normalize headers to lowercase multi-value maps.
