@@ -98,7 +98,7 @@ function isListenHost(host: string): boolean {
   return isIP(host) !== 0 || (host.length <= 254 && hostnamePattern.test(host));
 }
 
-function canonicalHost(host: string): string {
+export function canonicalHost(host: string): string {
   const name = unbracket(host).toLowerCase();
   if (name === 'localhost.') return 'localhost';
   if (isIP(name) !== 6) return name;
@@ -135,6 +135,7 @@ async function resolveHost(host: string): Promise<string[]> {
 export async function rejectSelfTarget(
   config: Pick<KeraConfig, 'listenHost' | 'listenPort'>,
   target: URL,
+  resolvedTarget?: readonly string[],
 ): Promise<void> {
   const targetPort = target.port ? Number(target.port) : target.protocol === 'https:' ? 443 : 80;
   if (targetPort !== config.listenPort) return;
@@ -147,10 +148,10 @@ export async function rejectSelfTarget(
   );
   if (addressKey(targetHost) === addressKey(listenHost)) throw selfTarget;
 
-  let targetAddresses: string[];
+  let targetAddresses: readonly string[];
   let listenerAddresses: string[];
   try {
-    targetAddresses = await resolveHost(target.hostname);
+    targetAddresses = resolvedTarget ?? (await resolveHost(target.hostname));
     if (wildcard) {
       const interfaces = Object.values(networkInterfaces()).flatMap((entries) => entries ?? []);
       listenerAddresses = [

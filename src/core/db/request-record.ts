@@ -11,7 +11,7 @@ const headerValue = z.string().refine((value) => {
   }
 });
 const headerEntries = z.array(z.tuple([headerName, z.union([headerValue, z.array(headerValue)])]));
-const headerMapSchema = z.unknown().transform((input, context) => {
+export const headerMapSchema = z.unknown().transform((input, context) => {
   if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
     const prototype: unknown = Object.getPrototypeOf(input);
     if (prototype === Object.prototype || prototype === null) {
@@ -48,7 +48,7 @@ const nonnegativeInteger = z.number().int().safe().nonnegative();
 export const requestIdSchema = z.string().min(1);
 export const statusSchema = z.number().int().min(100).max(999);
 const nullableText = z.string().nullable();
-const bodySchema = z
+export const bodySchema = z
   .custom<Uint8Array>((value) => value instanceof Uint8Array && ArrayBuffer.isView(value))
   .nullable();
 const summarySchema = z.object({

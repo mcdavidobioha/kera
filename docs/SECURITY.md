@@ -31,3 +31,27 @@ explicitly sets `redactionPolicy: 'allow-unredacted-raw'` or
 `KERA_REDACTION_POLICY=allow-unredacted-raw` at startup. That option can expose live secrets to
 callers who request raw inspection. Compressed output always redacts, and inspection callers
 cannot override the startup policy.
+
+## Replay destinations
+
+Replay uses only the configured `targetUrl` origin over HTTP or HTTPS. Callers may override
+body bytes or headers, but cannot override the protocol, host, or port. Kera regenerates
+authority and framing headers and rejects a destination that overlaps its listener.
+
+- A normal hostname must resolve only to eligible public addresses. Setting the target to
+  `localhost` explicitly allows loopback answers; setting it to a specific loopback or
+  private IP literal allows that address. Other domain names cannot resolve into those
+  ranges. For `localhost` with both families, Kera prefers IPv4; use `http://[::1]:PORT`
+  for an IPv6-only listener.
+- Link-local, multicast, unspecified, and known metadata addresses are blocked even when
+  explicitly configured. IPv4-mapped IPv6 addresses are evaluated as IPv4.
+- Kera validates DNS answers for each replay, pins one approved address for the connection,
+  and checks the socket peer's address and port before sending the HTTP request. HTTPS still
+  verifies the TLS certificate against the configured host.
+- Redirects are never followed. Same-origin redirects are recorded as upstream responses;
+  an invalid, ambiguous, or cross-origin `Location` on `301`, `302`, `303`, `307`, or `308`
+  returns `UNSAFE_REDIRECT`. Redirects to metadata addresses are rejected without probing them.
+
+Replay can invoke the upstream handler again. A timeout or upstream error does not mean the
+handler had no side effects. Kera sends each replay once and never automatically retries.
+Payload diffs always redact sensitive JSON fields, regardless of the inspection policy.

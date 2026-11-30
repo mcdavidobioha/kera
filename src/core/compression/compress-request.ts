@@ -1,7 +1,12 @@
 import type { RedactionPolicy } from '../../config/config.js';
 import type { HeaderMap } from '../capture/types.js';
 import type { RequestRecord, RequestSummary } from '../db/request-record.js';
-import { parseRedactedJson, redactHeaders, redactQuery } from '../redaction/redact.js';
+import {
+  parseRedactedJson,
+  redactHeaders,
+  redactQuery,
+  type JsonValue,
+} from '../redaction/redact.js';
 import { summarizeHtml } from './summarize-html.js';
 
 const KiB = 1024;
@@ -27,8 +32,6 @@ const noisyHeaders = new Set([
 ]);
 const usefulHeader =
   /^(?:content-type|user-agent|x-request-id|x-forwarded-for|x-kera-hop)$|stripe|github|x-hub-|webhook|signature/;
-
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export type BodyPreview =
   | { format: 'json'; value: JsonValue }

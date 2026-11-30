@@ -7,6 +7,8 @@ import {
 import { compressRequest, type RequestInspection } from '../compression/compress-request.js';
 import { requestIdSchema } from '../db/request-record.js';
 import type { ListRequestOptions, RequestRepository } from '../db/request-repository.js';
+import { ReplayService, type ReplayOptions, type ReplayResult } from '../replay/replay-service.js';
+import { diffPayloads, type PayloadDiffResult } from './diff-payloads.js';
 
 const MAX_LIST_LIMIT = 1000;
 const inspectOptions = z.object({ raw: z.boolean().default(false) }).strict();
@@ -31,15 +33,34 @@ export type InspectRequestResult =
 
 export class KeraService {
   readonly #redactionPolicy: RedactionPolicy;
+  readonly #replay?: ReplayService;
 
   constructor(
     private readonly repository: Pick<
       RequestRepository,
       'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan'
-    >,
-    config: Pick<KeraConfig, 'redactionPolicy'> = {},
+    > &
+      Partial<Pick<RequestRepository, 'insert'>>,
+    config: Pick<KeraConfig, 'redactionPolicy'> &
+      Partial<Pick<KeraConfig, 'targetUrl' | 'listenHost' | 'listenPort' | 'maxBodyBytes'>> = {},
   ) {
     this.#redactionPolicy = redactionPolicySchema.parse(config.redactionPolicy);
+    const { targetUrl, listenHost, listenPort, maxBodyBytes } = config;
+    if (
+      targetUrl !== undefined &&
+      listenHost !== undefined &&
+      listenPort !== undefined &&
+      maxBodyBytes !== undefined &&
+      repository.insert !== undefined
+    ) {
+      this.#replay = new ReplayService(
+        {
+          getById: repository.getById.bind(repository),
+          insert: repository.insert.bind(repository),
+        },
+        { targetUrl, listenHost, listenPort, maxBodyBytes },
+      );
+    }
   }
 
   listRequests(filters: ListRequestOptions = {}): RequestListItem[] {
@@ -70,6 +91,25 @@ export class KeraService {
       };
     }
     return { ok: true, request: compressRequest(record, raw, this.#redactionPolicy) };
+  }
+
+  replayRequest(id: string, options: ReplayOptions = {}): Promise<ReplayResult> {
+    if (!this.#replay) {
+      return Promise.resolve({
+        ok: false,
+        error: {
+          code: 'REPLAY_UNAVAILABLE',
+          message: 'Replay requires a validated local config and a writable request repository.',
+        },
+      });
+    }
+    return this.#replay.replayRequest(id, options);
+  }
+
+  diffPayloads(idA: string, idB: string): PayloadDiffResult {
+    const a = requestIdSchema.parse(idA);
+    const b = requestIdSchema.parse(idB);
+    return diffPayloads(this.repository.getById(a), this.repository.getById(b));
   }
 
   clearTraffic(options: { olderThanMinutes?: number } = {}): { deletedCount: number } {

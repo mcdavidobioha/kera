@@ -16,7 +16,7 @@ Milestones 1–6 implement their modules:
 Kera is structured around a strict boundary between **core domain services** (`src/core/`) and **interface adapters** (`src/mcp/`, and future CLI/Dashboard adapters):
 
 1. **Core Engine (`src/core/`):** Owns HTTP proxying, raw request/response capture, SQLite persistence, replay execution, destination/loop guards, redaction, compression, and webhook provider detection. It has zero knowledge of MCP transport or CLI formatting.
-2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes `listRequests`, `inspectRequest`, and `clearTraffic` to adapters.
+2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes `listRequests`, `inspectRequest`, `replayRequest`, `diffPayloads`, and `clearTraffic` to adapters.
 3. **MCP Adapter (`src/mcp/`):** Validates incoming tool arguments with Zod, delegates execution to `KeraService`, and formats structured responses over `stdio`.
 
 ## Future workspaces
@@ -114,6 +114,37 @@ Where applicable `originalChars` reports the longest clipped string's UTF-16 len
 applied. The existing `requestBodyTruncated` and `responseBodyTruncated` flags refer to capture
 at the proxy. A larger raw preview cannot recover bytes the proxy did not store. Neither mode
 changes the underlying row.
+
+## Replay and payload diffs
+
+`new KeraService(repository, config)` enables `await service.replayRequest(id, options)`.
+Replay uses the original method, path, query and captured bytes. `overrideBody` accepts a
+`Uint8Array`, a UTF-8 string, or `null` to remove the body. An incomplete stored body requires
+an override. `overrideHeaders` replaces values by case-insensitive name and accepts repeated
+values. The engine strips connection-specific and stale framing headers, regenerates `Host`
+and body length, and sets `x-kera-hop: 1` and `x-kera-replay-of: <id>`.
+
+Each replay uses one fresh connection, a 30-second deadline covering address resolution and
+the HTTP exchange, and a request/response byte cap of `min(maxBodyBytes, 8 MiB)`. The engine
+never follows a redirect or retries a request. See [Replay destinations](SECURITY.md#replay-destinations)
+for the address and redirect policy.
+
+The engine stores a new capture with `replayedFromId` pointing to the original. It also
+saves failed exchanges that reached the HTTP attempt, including partial responses, when
+storage is available. A completed exchange returns `{ ok: true, id, responseStatus, durationMs }`
+after the response is received and the row saved. `ok` describes the exchange: an upstream
+`500` is still recorded and returned as `responseStatus: 500`. A failure returns
+`{ ok: false, error }` with the replay ID and observed status when available. Inspect the new ID
+to view the response under the usual redaction policy.
+
+`service.diffPayloads(idA, idB)` compares complete stored request bodies as UTF-8 JSON.
+It returns `added`, `removed`, and `changed` entries with JSON Pointer paths. Arrays are
+compared by index and object key order does not matter. Sensitive values and subtrees use
+the centralized JSON mask, even when unredacted raw inspection is enabled. An empty,
+incomplete, binary, or invalid JSON body returns a structured error identifying side `a` or
+`b`. The diff accepts up to 1 MiB per input and limits nesting to 64 levels. Its result
+contains at most 200 entries within a 48 KiB entry budget; `truncated: true` indicates that
+some entries did not fit.
 
 ## SQLite persistence
 

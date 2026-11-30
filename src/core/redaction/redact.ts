@@ -25,6 +25,9 @@ const jsonNames = new Set([
   'authorization',
 ]);
 
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
 function normalizedName(name: string): string {
   return name.toLowerCase().replace(/[-_]/g, '');
 }
@@ -61,9 +64,23 @@ export function redactQuery(query: string): string {
 export function parseRedactedJson(text: string): { value: unknown; changed: boolean } {
   let changed = false;
   const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''), (key, entry: unknown): unknown => {
-    if (!jsonNames.has(normalizedName(key))) return entry;
+    if (!isSensitiveJsonKey(key)) return entry;
     changed = true;
     return MASK;
   });
   return { value, changed };
+}
+
+export function isSensitiveJsonKey(key: string): boolean {
+  return jsonNames.has(normalizedName(key));
+}
+
+export function redactJsonValue(value: JsonValue, key = ''): JsonValue {
+  if (isSensitiveJsonKey(key)) return MASK;
+  if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((child) => redactJsonValue(child));
+  return Object.fromEntries(
+    Object.entries(value).map(([name, child]) => [name, redactJsonValue(child, name)]),
+  );
 }

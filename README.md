@@ -45,10 +45,10 @@ External Webhook / HTTP Client
 
 ## Quickstart (10 Seconds)
 
-**Current status: Milestone 3.** The library provides [local proxy and capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture)
-and [`KeraService` for listing, inspecting, and clearing captures](docs/ARCHITECTURE.md#core-services).
-Inspection redacts and compresses output by default. The MCP examples below describe the
-planned Phase 1 interface.
+**Current status: Milestone 4.** The library provides [local proxy and capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
+[redacted inspection](docs/ARCHITECTURE.md#core-services), and
+[bounded replay and JSON payload comparison](docs/ARCHITECTURE.md#replay-and-payload-diffs).
+The MCP examples below describe the planned Phase 1 interface.
 
 Point Kera at your local application port (for example, `http://localhost:3000`) inside your MCP client configuration. No account, API key, or global install required.
 

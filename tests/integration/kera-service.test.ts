@@ -24,6 +24,26 @@ afterEach(() => {
 });
 
 describe('KeraService', () => {
+  it('diffs stored request bodies and identifies a missing side', () => {
+    for (const [id, value] of [
+      ['left', 'before'],
+      ['right', 'after'],
+    ] as const) {
+      const body = Buffer.from(JSON.stringify({ value, token: value }));
+      repository.insert(requestRecord({ id, requestBody: body, requestBodySize: body.length }));
+    }
+    expect(service.diffPayloads('left', 'right')).toMatchObject({
+      ok: true,
+      changed: [
+        { path: '/token', before: '[REDACTED]', after: '[REDACTED]' },
+        { path: '/value', before: 'before', after: 'after' },
+      ],
+    });
+    expect(service.diffPayloads('left', 'missing')).toMatchObject({
+      ok: false,
+      error: { code: 'REQUEST_NOT_FOUND', side: 'b' },
+    });
+  });
   it('lists compact summaries using composable filters without selecting bodies or headers', () => {
     repository.insert(
       requestRecord({

@@ -66,15 +66,17 @@ export class Capture {
     repository: Pick<RequestRepository, 'insert'>,
     response: CapturedResponse | null,
     errorMessage: string | null,
-  ): void {
+    replayedFromId: string | null = null,
+  ): { id: string; durationMs: number } | null {
     const requestBody = this.requestBody.snapshot();
     const responseBody = this.responseBody.snapshot();
+    const durationMs = Math.round(performance.now() - this.#startedAt);
     try {
       repository.insert({
         ...this.request,
         id: this.#id,
         timestamp: this.#timestamp,
-        durationMs: Math.round(performance.now() - this.#startedAt),
+        durationMs,
         requestBody: requestBody.body,
         requestBodySize: requestBody.size,
         requestBodyTruncated: requestBody.truncated,
@@ -86,10 +88,12 @@ export class Capture {
         errorMessage,
         provider: null,
         eventType: null,
-        replayedFromId: null,
+        replayedFromId,
       });
+      return { id: this.#id, durationMs };
     } catch {
       console.error(`Kera could not save capture ${this.#id}. Check the SQLite database.`);
+      return null;
     }
   }
 }
