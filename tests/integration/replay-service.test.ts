@@ -1,5 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer, type IncomingMessage, type RequestListener, type Server } from 'node:http';
+import {
+  ClientRequest,
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type Server,
+} from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
@@ -277,6 +283,24 @@ describe('replay service', () => {
     });
   });
 
+  it('closes an unfinished upload after receiving a complete early response', async () => {
+    const destroyRequest = vi.spyOn(ClientRequest.prototype, 'destroy');
+    const port = await fixture((request, response) => {
+      request.once('data', () => {
+        request.pause();
+        response.writeHead(413, { 'content-length': '0', connection: 'keep-alive' }).end();
+      });
+    });
+    repository.insert(requestRecord());
+    const maxBytes = 8 * 1024 * 1024;
+    const service = new ReplayService(repository, await config(port, maxBytes));
+    const result = await service.replayRequest('capture-1', {
+      overrideBody: Buffer.alloc(maxBytes, 0x61),
+    });
+    expect(result).toMatchObject({ ok: true, responseStatus: 413 });
+    expect(destroyRequest).toHaveBeenCalledOnce();
+  });
+
   it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
     'returns the actual HTTP 500 and never retries %s',
     async (method) => {
@@ -297,7 +321,29 @@ describe('replay service', () => {
     },
   );
 
-  it.each([301, 302, 307, 308])(
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'records a dropped response without retrying %s after the upload',
+    async (method) => {
+      const upstream = vi.fn<RequestListener>((request, response) => {
+        request.resume().once('end', () => response.destroy());
+      });
+      const port = await fixture(upstream);
+      repository.insert(requestRecord({ method }));
+      const service = new KeraService(repository, await config(port));
+      const result = await service.replayRequest('capture-1', { overrideBody: 'payload' });
+      expect(result).toMatchObject({ ok: false, error: { code: 'UPSTREAM_ERROR' } });
+      expect(upstream).toHaveBeenCalledOnce();
+      if (!result.id) throw new Error('Expected the replay attempt to be saved');
+      expect(repository.getById(result.id)).toMatchObject({
+        replayedFromId: 'capture-1',
+        responseStatus: null,
+        errorMessage: 'The upstream replay exchange was interrupted.',
+      });
+      expect(repository.listSummaries()).toHaveLength(2);
+    },
+  );
+
+  it.each([301, 302, 303, 307, 308])(
     'blocks a cross-origin %i redirect without connecting to it',
     async (status) => {
       const other = vi.fn<RequestListener>((_request, response) => response.end('unexpected'));
@@ -330,6 +376,36 @@ describe('replay service', () => {
       responseStatus: 307,
     });
     expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { kind: 'ambiguous', locations: ['/first', '/second'] },
+    { kind: 'empty', locations: [''] },
+  ])('rejects a $kind redirect location without a second request', async ({ locations }) => {
+    const upstream = vi.fn<RequestListener>((_request, response) =>
+      response.writeHead(307, { location: locations }).end(),
+    );
+    const port = await fixture(upstream);
+    repository.insert(requestRecord());
+    const service = new KeraService(repository, await config(port));
+    expect(await service.replayRequest('capture-1')).toMatchObject({
+      ok: false,
+      error: { code: 'UNSAFE_REDIRECT' },
+      responseStatus: 307,
+    });
+    expect(upstream).toHaveBeenCalledOnce();
+  });
+
+  it('preserves repeated response fields within the HTTP header byte limit', async () => {
+    const values = Array.from({ length: 2100 }, () => 'v');
+    const port = await fixture((_request, response) => {
+      response.writeHead(200, { x: values }).end();
+    });
+    repository.insert(requestRecord());
+    const service = new KeraService(repository, await config(port));
+    const result = await service.replayRequest('capture-1');
+    if (!result.ok) throw new Error(result.error.message);
+    expect(repository.getById(result.id)?.responseHeaders?.x).toEqual(values);
   });
 
   it('rejects a redirect to metadata without contacting that address', async () => {

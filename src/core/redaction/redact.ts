@@ -9,7 +9,7 @@ const credentialHeaders = new Set([
   'set-cookie',
   'x-shopify-hmac-sha256',
 ]);
-const jsonNames = new Set([
+const secretFieldNames = new Set([
   'password',
   'passwd',
   'secret',
@@ -20,8 +20,12 @@ const jsonNames = new Set([
   'privatekey',
   'clientsecret',
   'authorization',
+  'proxyauthorization',
+  'cookie',
+  'setcookie',
+  'sig',
+  'signature',
 ]);
-const queryNames = new Set([...jsonNames, 'sig', 'signature']);
 
 export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -54,7 +58,9 @@ export function redactQuery(query: string): string {
       if (separator < 0) return part;
       const rawName = part.slice(0, separator);
       const name = new URLSearchParams(`name=${rawName}`).get('name') ?? '';
-      return queryNames.has(normalizedName(name)) ? `${rawName}=${encodeURIComponent(MASK)}` : part;
+      return secretFieldNames.has(normalizedName(name))
+        ? `${rawName}=${encodeURIComponent(MASK)}`
+        : part;
     })
     .join('&');
 }
@@ -66,7 +72,7 @@ export function parseRedactedJson(text: string): unknown {
 }
 
 export function isSensitiveJsonKey(key: string): boolean {
-  return jsonNames.has(normalizedName(key));
+  return secretFieldNames.has(normalizedName(key));
 }
 
 export function redactJsonValue(value: JsonValue, key = ''): JsonValue {

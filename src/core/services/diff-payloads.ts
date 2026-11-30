@@ -53,6 +53,17 @@ function parsePayload(record: RequestRecord | undefined, side: 'a' | 'b'): Parse
       error: { code: 'NON_JSON_PAYLOAD', side, message: 'The captured request body is empty.' },
     };
   }
+  const encodings = [record.requestHeaders['content-encoding'] ?? []].flat();
+  if (encodings.some((value) => value.trim().toLowerCase() !== 'identity')) {
+    return {
+      ok: false,
+      error: {
+        code: 'NON_JSON_PAYLOAD',
+        side,
+        message: 'The captured request body has a content encoding; the diff requires UTF-8 JSON.',
+      },
+    };
+  }
   if (requestBody.byteLength > MAX_INPUT_BYTES) {
     return {
       ok: false,

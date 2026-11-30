@@ -66,6 +66,22 @@ describe('JSON payload diff', () => {
     });
   });
 
+  it('masks credentials throughout both values when a nested field changes shape', () => {
+    const a = payload('{"event":[{"signature":"old","private_key":"fixture-key"}]}');
+    const b = payload('{"event":{"auth":{"Proxy-Authorization":"fake","cookie":"fake"}}}');
+
+    expect(diffPayloads(a, b)).toMatchObject({
+      ok: true,
+      changed: [
+        {
+          path: '/event',
+          before: [{ signature: '[REDACTED]', private_key: '[REDACTED]' }],
+          after: { auth: { 'Proxy-Authorization': '[REDACTED]', cookie: '[REDACTED]' } },
+        },
+      ],
+    });
+  });
+
   it.each([
     ['empty', requestRecord()],
     ['binary', payload(Buffer.from([0xff, 0, 1]))],
@@ -75,6 +91,19 @@ describe('JSON payload diff', () => {
     expect(diffPayloads(payload('{}'), record)).toMatchObject({
       ok: false,
       error: { code: 'NON_JSON_PAYLOAD', side: 'b' },
+    });
+  });
+
+  it('reports declared content encodings even when the stored bytes parse as JSON', () => {
+    const a = payload('{"a":1}', { requestHeaders: { 'content-encoding': 'IDENTITY' } });
+    const b = payload('{"a":2}', { requestHeaders: { 'content-encoding': ['identity', 'gzip'] } });
+    expect(diffPayloads(a, b)).toEqual({
+      ok: false,
+      error: {
+        code: 'NON_JSON_PAYLOAD',
+        side: 'b',
+        message: 'The captured request body has a content encoding; the diff requires UTF-8 JSON.',
+      },
     });
   });
 

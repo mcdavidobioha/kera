@@ -15,8 +15,12 @@
 | Surface                               | Masked values                                                                                                                                                                                                                                    |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | HTTP headers                          | `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `x-shopify-hmac-sha256`, and names containing `token`, `secret`, `key`, `password`, or `signature`. Header names stay identifiable and lowercase; repeated values stay separate. |
-| Query and URL-encoded form parameters | The JSON field names below, plus `sig` and `signature`. Kera matches decoded names and retains the original spelling, order, and unrelated parameters.                                                                                           |
-| JSON bodies                           | `password`, `passwd`, `secret`, `token`, `access_token`, `refresh_token`, `api_key`, `apikey`, `private_key`, `client_secret`, and `authorization` at any level, including entries within arrays. The entire matching value is replaced.         |
+| Query and URL-encoded form parameters | The credential fields listed below. Kera matches decoded names and retains the original spelling, order, and unrelated parameters.                                                                                                               |
+| JSON bodies                           | The credential fields listed below at any depth, including within arrays. The entire matching value is replaced.                                                                                                                                 |
+
+Credential fields include `password`, `passwd`, `secret`, `token`, `access_token`,
+`refresh_token`, `api_key`, `apikey`, `private_key`, `client_secret`, `authorization`,
+`proxy-authorization`, `cookie`, `set-cookie`, `sig`, and `signature`.
 
 Names are matched case-insensitively; query, form, and JSON matching also ignores hyphens and
 underscores. Matching values are replaced with `[REDACTED]` (percent-encoded in query and form
@@ -49,7 +53,7 @@ authority and framing headers and rejects a destination that overlaps its listen
   and checks the socket peer's address and port before sending the HTTP request. HTTPS still
   verifies the TLS certificate against the configured host.
 - Redirects are never followed. Same-origin redirects are recorded as upstream responses;
-  an invalid, ambiguous, or cross-origin `Location` on `301`, `302`, `303`, `307`, or `308`
+  an empty, malformed, ambiguous, or cross-origin `Location` on `301`, `302`, `303`, `307`, or `308`
   returns `UNSAFE_REDIRECT`. Redirects to metadata addresses are rejected without probing them.
 
 Replay can invoke the upstream handler again. A timeout or upstream error does not mean the

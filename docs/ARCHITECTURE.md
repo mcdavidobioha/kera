@@ -156,7 +156,8 @@ storage is available. A completed exchange returns `{ ok: true, id, responseStat
 after the response is received and the row saved. `ok` describes the exchange: an upstream
 `500` is still recorded and returned as `responseStatus: 500`. A failure returns
 `{ ok: false, error }` with the replay ID and observed status when available. Inspect the new ID
-to view the response under the usual redaction policy.
+to view the response under the usual redaction policy. If the upstream sends a complete response
+before the upload finishes, Kera records that response and closes the unfinished upload.
 
 Replay captures are classified from their effective headers and body. For an originally signed
 webhook, an attempted replay with changed body bytes or a replacement for a truncated body
@@ -166,8 +167,8 @@ adds `warnings: [{ code: 'SIGNATURE_MAY_BE_INVALID', message }]` to the result.
 It returns `added`, `removed`, and `changed` entries with JSON Pointer paths. Arrays are
 compared by index and object key order does not matter. Sensitive values and subtrees use
 the centralized JSON mask, even when unredacted raw inspection is enabled. An empty,
-incomplete, binary, or invalid JSON body returns a structured error identifying side `a` or
-`b`. The diff accepts up to 1 MiB per input and limits nesting to 64 levels. Its result
+incomplete, content-encoded, binary, or invalid JSON body returns a structured error identifying
+side `a` or `b`. The diff accepts up to 1 MiB per input and limits nesting to 64 levels. Its result
 contains at most 200 entries within a 48 KiB entry budget; `truncated: true` indicates that
 some entries did not fit.
 

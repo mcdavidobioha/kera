@@ -356,8 +356,12 @@ function exchange(
         });
         incoming.once('end', () => {
           finish(null);
+          // A complete early response can leave an upload waiting on a peer that stopped reading.
+          if (!request.writableFinished) request.destroy();
         });
       });
+      // Keep Node's header byte limit while preserving all fields, including repeated Location.
+      request.maxHeadersCount = 0;
       request.on('error', interrupted);
       request.on('upgrade', (_incoming, socket) => {
         finish({

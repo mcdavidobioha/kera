@@ -105,12 +105,15 @@ export async function resolveReplayDestination(
     },
     matches: ({ remoteAddress, remotePort }) =>
       remoteAddress !== undefined &&
-      canonicalHost(remoteAddress) === address &&
-      remotePort === port,
+      remotePort === port &&
+      isIP(remoteAddress) !== 0 &&
+      !remoteAddress.includes('%') &&
+      canonicalHost(remoteAddress) === address,
   };
 }
 
 export function isSafeReplayRedirect(target: URL, location: string): boolean {
+  if (!location || /[^\x21-\x7e]/.test(location) || location.includes('\\')) return false;
   try {
     const redirect = new URL(location, target);
     return (
