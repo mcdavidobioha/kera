@@ -11,6 +11,7 @@ import {
   type RequestRecord,
 } from '../db/request-record.js';
 import type { RequestRepository } from '../db/request-repository.js';
+import { detectWebhook } from '../providers/registry.js';
 import { forwardHeaders, HOP_HEADER, unsupportedTransferCoding } from '../proxy/http-headers.js';
 import {
   isSafeReplayRedirect,
@@ -51,11 +52,18 @@ type ReplayErrorCode =
   | 'CAPTURE_FAILED';
 
 type ReplayError = { code: ReplayErrorCode; message: string };
-export type ReplayResult =
+type ReplayWarning = { code: 'SIGNATURE_MAY_BE_INVALID'; message: string };
+export type ReplayResult = (
   | { ok: true; id: string; responseStatus: number; durationMs: number }
-  | { ok: false; error: ReplayError; id?: string; responseStatus?: number };
+  | { ok: false; error: ReplayError; id?: string; responseStatus?: number }
+) & { warnings?: ReplayWarning[] };
 
 const timeoutError: ReplayError = { code: 'REPLAY_TIMEOUT', message: 'The replay timed out.' };
+const signatureWarning: ReplayWarning = {
+  code: 'SIGNATURE_MAY_BE_INVALID',
+  message:
+    'Kera replayed a replacement body without re-signing the webhook. Signature verification upstream may fail.',
+};
 
 export class ReplayService {
   readonly #targetConfig: ReplayTargetConfig;
@@ -110,11 +118,10 @@ export class ReplayService {
     }
 
     const { overrideBody, overrideHeaders } = parsed.data;
-    if (
-      overrideBody === undefined &&
-      (original.requestBodyTruncated ||
-        (original.requestBody?.byteLength ?? 0) !== original.requestBodySize)
-    ) {
+    const incompleteBody =
+      original.requestBodyTruncated ||
+      (original.requestBody?.byteLength ?? 0) !== original.requestBodySize;
+    if (overrideBody === undefined && incompleteBody) {
       return {
         ok: false,
         error: {
@@ -193,7 +200,18 @@ export class ReplayService {
         this.#maxBytes,
         signal,
       );
-      const saved = capture.persist(this.repository, response, error?.message ?? null, original.id);
+      const bodyChanged =
+        overrideBody !== undefined &&
+        (incompleteBody ||
+          size !== original.requestBodySize ||
+          (body !== null && original.requestBody !== null && !body.equals(original.requestBody)));
+      const warnings =
+        bodyChanged && detectWebhook(original.requestHeaders).signed
+          ? { warnings: [{ ...signatureWarning }] }
+          : {};
+      const saved = capture.persist(this.repository, response, error?.message ?? null, {
+        replayedFromId: original.id,
+      });
       const status = response === null ? {} : { responseStatus: response.status };
       if (saved === null) {
         return {
@@ -204,11 +222,13 @@ export class ReplayService {
               'The replay ran but could not be saved. Check the SQLite database before trying again.',
           },
           ...status,
+          ...warnings,
         };
       }
-      if (error !== null) return { ok: false, error: { ...error }, id: saved.id, ...status };
+      if (error !== null)
+        return { ok: false, error: { ...error }, id: saved.id, ...status, ...warnings };
       if (response === null) throw new Error('A completed replay must have a response.');
-      return { ok: true, ...saved, responseStatus: response.status };
+      return { ok: true, ...saved, responseStatus: response.status, ...warnings };
     } finally {
       clearTimeout(timer);
     }

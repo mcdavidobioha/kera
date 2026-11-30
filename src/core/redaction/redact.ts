@@ -2,7 +2,13 @@ import type { HeaderMap } from '../capture/types.js';
 
 const MASK = '[REDACTED]';
 const sensitiveHeader = /token|secret|key|password|signature/i;
-const credentialHeaders = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie']);
+const credentialHeaders = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-shopify-hmac-sha256',
+]);
 const queryNames = new Set([
   'token',
   'accesstoken',

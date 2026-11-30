@@ -13,6 +13,7 @@ import {
 } from '../../src/index.js';
 import { ReplayService } from '../../src/core/replay/replay-service.js';
 import { requestRecord } from '../fixtures/request-record.js';
+import { githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
 
 let dataDir: string;
 let database: ReturnType<typeof openDatabase>;
@@ -199,6 +200,40 @@ describe('replay service', () => {
       requestBodyTruncated: false,
     });
     expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns when removing a signed legacy capture body, and skips unsigned GitHub warnings', async () => {
+    const port = await fixture((_request, response) => response.end());
+    const service = new KeraService(repository, await config(port));
+    const stripeBody = Buffer.from(stripeWebhook.body);
+    repository.insert(
+      requestRecord({
+        id: 'legacy-stripe',
+        provider: null,
+        requestHeaders: stripeWebhook.headers,
+        requestBody: stripeBody,
+        requestBodySize: stripeBody.length,
+      }),
+    );
+    const githubBody = Buffer.from(githubWebhook.body);
+    repository.insert(
+      requestRecord({
+        id: 'unsigned-github',
+        provider: 'github',
+        requestHeaders: { 'x-github-event': 'pull_request' },
+        requestBody: githubBody,
+        requestBodySize: githubBody.length,
+      }),
+    );
+
+    const removed = await service.replayRequest('legacy-stripe', { overrideBody: null });
+    expect(removed).toMatchObject({
+      ok: true,
+      warnings: [{ code: 'SIGNATURE_MAY_BE_INVALID' }],
+    });
+    const unsigned = await service.replayRequest('unsigned-github', { overrideBody: null });
+    expect(unsigned).toMatchObject({ ok: true });
+    expect(unsigned).not.toHaveProperty('warnings');
   });
 
   it('times out mid-response and saves the partial exchange', async () => {

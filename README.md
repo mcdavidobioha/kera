@@ -43,20 +43,25 @@ External Webhook / HTTP Client
 
 ---
 
-## Quickstart (10 Seconds)
+## Quickstart
 
-**Current status: Milestone 5.** The library provides [local proxy and capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
-[redacted inspection](docs/ARCHITECTURE.md#core-services), and
-[bounded replay and JSON payload comparison](docs/ARCHITECTURE.md#replay-and-payload-diffs).
-The [MCP setup guide](docs/MCP_SETUP.md) shows how to run the built `stdio` server from a
-checkout. The `npx` examples below apply once the package is published.
+**Phase 1 is complete.** Kera provides [local capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
+[provider detection](docs/PROVIDERS.md), [redacted inspection](docs/ARCHITECTURE.md#core-services),
+and [bounded replay and JSON diffs](docs/ARCHITECTURE.md#replay-and-payload-diffs) over MCP `stdio`.
+Publication is pending owner approval. Build the server from a checkout using Node.js 20 or newer:
 
-Point Kera at your local application port (for example, `http://localhost:3000`) inside your MCP client configuration. No account, API key, or global install required.
+```bash
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+Replace `/absolute/path/to/kera` with your checkout path and point `--target` at your local app.
+After npm publication, the same entrypoint will be available via `npx -y @kera/mcp`.
 
 ### Claude Code
 
 ```bash
-claude mcp add kera -- npx -y @kera/mcp --target http://localhost:3000
+claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000
 ```
 
 ### Cursor (`.cursor/mcp.json`)
@@ -65,8 +70,9 @@ claude mcp add kera -- npx -y @kera/mcp --target http://localhost:3000
 {
   "mcpServers": {
     "kera": {
-      "command": "npx",
-      "args": ["-y", "@kera/mcp", "--target", "http://localhost:3000"]
+      "type": "stdio",
+      "command": "node",
+      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
@@ -78,8 +84,8 @@ claude mcp add kera -- npx -y @kera/mcp --target http://localhost:3000
 {
   "mcpServers": {
     "kera": {
-      "command": "npx",
-      "args": ["-y", "@kera/mcp", "--target", "http://localhost:3000"]
+      "command": "node",
+      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
@@ -91,14 +97,14 @@ claude mcp add kera -- npx -y @kera/mcp --target http://localhost:3000
 {
   "mcpServers": {
     "kera": {
-      "command": "npx",
-      "args": ["-y", "@kera/mcp", "--target", "http://localhost:3000"]
+      "command": "node",
+      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
 ```
 
-Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards every request transparently to your app while recording the exchange.
+Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards requests to your app and records the exchange. For Cline and more client details, see [MCP setup](docs/MCP_SETUP.md).
 
 ---
 
@@ -110,45 +116,50 @@ Ask your AI coding assistant:
 
 Your agent uses Kera's MCP tools in sequence:
 
-1. **`list_requests`** (`status: 500`) — Finds the failed `POST /webhooks/stripe` (`invoice.payment_failed`) request.
-2. **`inspect_request`** (`id: "req_..."`) — Reads the redacted headers, compressed JSON payload, and stack trace without leaking secrets into context.
-3. **Code Fix** — Patches the null-pointer bug in your local handler.
-4. **`replay_request`** (`id: "req_..."`) — Re-fires the exact captured HTTP bytes at `http://localhost:3000/webhooks/stripe` and confirms a `200 OK` response.
+1. **`list_requests`** (`{"status":500,"provider":"stripe"}`) — Finds the failed `POST /webhooks/stripe` capture and its event type and ID.
+2. **`inspect_request`** — Uses that ID to review redacted headers, compressed request and response bodies, and any proxy error. Uses local app logs and code to diagnose the `500`.
+3. **Code fix** — Patches the bug in the handler.
+4. **`replay_request`** — After approval if there may be external side effects, uses the original ID and omits body overrides. Checks the upstream `responseStatus`, then inspects the replay ID to verify the outcome.
 
 ---
 
 ## Available MCP Tools
 
-| Tool                  | Parameters                                         | Description                                                                                       |
-| :-------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------------------ |
-| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries of recent captured HTTP requests.                                         |
-| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default). |
-| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays a captured request against your configured local target and records the new result.       |
-| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two JSON request payloads and highlights added, removed, or changed fields.              |
-| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                |
+| Tool                  | Parameters                                         | Description                                                                                              |
+| :-------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
+| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name](docs/PROVIDERS.md), such as `stripe` or `paystack`. |
+| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).        |
+| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.           |
+| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                    |
+| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                       |
+
+`override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
+to strings or arrays of strings. Omit `older_than_minutes` to preview all stored traffic.
 
 ---
 
 ## Configuration & CLI Flags
 
-| Flag                   | Environment Variable       | Default      | Description                                                     |
-| :--------------------- | :------------------------- | :----------- | :-------------------------------------------------------------- |
-| `--target <url>`       | `KERA_TARGET_URL`          | _(Required)_ | Upstream local application URL (e.g., `http://localhost:3000`). |
-| `--port <number>`      | `KERA_LISTEN_PORT`         | `4000`       | Local port Kera listens on.                                     |
-| `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                 |
-| `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).              |
-| `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum requests kept in the transactional ring buffer.         |
-| `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                      |
-| `--log-level <lvl>`    | `KERA_LOG_LEVEL`           | `info`       | Diagnostic log level written strictly to `stderr`.              |
+| Flag                   | Environment Variable       | Default      | Description                                                                    |
+| :--------------------- | :------------------------- | :----------- | :----------------------------------------------------------------------------- |
+| `--target <url>`       | `KERA_TARGET_URL`          | _(Required)_ | Upstream local application URL (e.g., `http://localhost:3000`).                |
+| `--port <number>`      | `KERA_LISTEN_PORT`         | `4000`       | Local port Kera listens on.                                                    |
+| `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                                |
+| `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).                             |
+| `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum retained captures, including failures.                                 |
+| `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                                     |
+| `--log-level <lvl>`    | `KERA_LOG_LEVEL`           | `info`       | `info` and `debug` show readiness on `stderr`; `warn` and `error` suppress it. |
+| —                      | `KERA_REDACTION_POLICY`    | `redact`     | Set `allow-unredacted-raw` only if raw inspection may expose sensitive data.   |
 
-See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for complete configuration details.
+Flags take precedence over environment variables. See [Configuration](docs/CONFIGURATION.md)
+for accepted values and storage permissions.
 
 ---
 
 ## Security & Privacy by Default
 
-- **Local-First Storage:** All traffic is stored locally in `~/.kera/traffic.db` (`0600` permissions) — never sent to external servers.
-- **Automatic Secret Redaction:** `Authorization`, `Cookie`, `Set-Cookie`, API keys, and sensitive JSON fields (`password`, `secret`, `token`) are redacted before reaching the LLM.
+- **Local-First Storage:** Captures are stored locally in `~/.kera/traffic.db` by default (`0600` permissions on POSIX). The proxy sends traffic to your configured target.
+- **Automatic Secret Redaction:** Default inspection masks credential headers, webhook signatures, and recognized sensitive query and body fields.
 - **SSRF & Loop Guards:** Replays are strictly restricted to your configured target URL, and Kera blocks self-forwarding loops (`x-kera-hop`).
 - **Protocol-Clean `stdio`:** All diagnostic logs write exclusively to `stderr` so MCP JSON-RPC messages on `stdout` are never corrupted.
 
@@ -160,7 +171,7 @@ Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsi
 
 Kera is built around a single decoupled core engine (`src/core/`) powering three progressive interfaces:
 
-- **Phase 1 — `@kera/mcp` (Current):** Zero-config MCP stdio server for AI coding agents.
+- **Phase 1 — `@kera/mcp` (Complete):** Local MCP stdio server for AI coding agents.
 - **Phase 2 — `kera` CLI (Planned):** Standalone terminal listener (`kera listen 3000`), live TUI stream, and optional opt-in tunneling.
 - **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
 

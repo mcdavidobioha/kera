@@ -96,11 +96,30 @@ Test the packed tarball in an isolated temporary directory before releasing:
 ```bash
 smoke_dir=$(mktemp -d)
 pnpm pack --pack-destination "$smoke_dir"
-(cd "$smoke_dir" && npx --yes --package ./kera-mcp-0.1.0.tgz kera-mcp --help)
+cd "$smoke_dir"
+npm_config_cache="$smoke_dir/npm-cache" npx --yes --package ./kera-mcp-0.1.0.tgz -- \
+  kera-mcp --target http://127.0.0.1:3000 --port 4400 --data-dir "$smoke_dir/data"
 ```
 
-Replace the tarball version with the one printed by `pnpm pack`. After publication, end users can
-launch the package with `npx @kera/mcp`, `pnpx @kera/mcp`, or `bunx @kera/mcp`.
+Replace the tarball version with the one printed by `pnpm pack`, and choose a free port. Send
+this line over stdin and check for a JSON-RPC result with `serverInfo.name: "kera"` on stdout.
+Close stdin after receiving the result. The upstream need not be running for the handshake.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "initialize",
+  "params": {
+    "protocolVersion": "2025-11-25",
+    "capabilities": {},
+    "clientInfo": { "name": "kera-smoke", "version": "1.0.0" }
+  }
+}
+```
+
+After owner-approved publication, end users can launch the package with `npx @kera/mcp`,
+`pnpx @kera/mcp`, or `bunx @kera/mcp`.
 
 ---
 

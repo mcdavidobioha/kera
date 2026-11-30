@@ -8,7 +8,9 @@
 - [x] **Milestone 3:** Core query services, centralized redaction & LLM context compression
 - [x] **Milestone 4:** Safe replay engine & JSON payload diff
 - [x] **Milestone 5:** MCP `stdio` server & Phase 1 tool suite
-- [ ] **Milestone 6:** Stripe/GitHub provider detection, smoke tests & npm release readiness
+- [x] **Milestone 6:** Detection for [eight webhook providers](PROVIDERS.md), replay warnings, debugging skill, and packed-package smoke tests
+
+Phase 1 is complete. npm publication and a public GitHub release require owner approval.
 
 ## Phase 2 — Standalone `kera` CLI (Planned)
 

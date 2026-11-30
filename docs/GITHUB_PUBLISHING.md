@@ -1,6 +1,6 @@
 # Publishing Kera from GitHub Actions
 
-Kera is published to the public npm registry. Contributors and the release workflow use the pnpm
+Kera is packaged for the public npm registry. Contributors and the release workflow use the pnpm
 version pinned in `package.json`. End users can run `npx @kera/mcp`, `pnpx @kera/mcp`, or
 `bunx @kera/mcp` after publication.
 
@@ -18,6 +18,10 @@ The release workflow runs on a GitHub-hosted runner with `id-token: write`. It s
 the public GitHub repository running the workflow.
 
 ## Cut a release
+
+Obtain explicit project-owner approval before publishing to npm or creating a public GitHub
+release. A normal push to `main` can trigger publication of an unpublished version. Milestone
+pushes before approval use `[skip ci]` after running the quality gates locally.
 
 1. Run `pnpm install` and `pnpm run check` locally. Use `pnpm test` to run only the tests.
 2. Run `pnpm changeset` for a publishable change. Include the generated file in the pull request.

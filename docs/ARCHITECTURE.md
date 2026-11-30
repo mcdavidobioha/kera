@@ -86,9 +86,9 @@ const server = await startProxyServer(config, repository);
    interrupted response. The row stores upstream status and headers when available, along with
    the elapsed time and a safe error message; it does not store the generated gateway response
    as upstream traffic.
-6. On response finish or disconnect, the capture service inserts the row through
-   `RequestRepository`. A SQLite write error is logged to stderr with the capture ID and does
-   not change the HTTP response.
+6. On response finish or disconnect, the capture service derives [provider metadata](PROVIDERS.md)
+   from request headers and available body bytes, then inserts the row through `RequestRepository`.
+   A SQLite write error is logged to stderr with the capture ID and does not change the HTTP response.
 
 ## Core services
 
@@ -153,6 +153,10 @@ after the response is received and the row saved. `ok` describes the exchange: a
 `500` is still recorded and returned as `responseStatus: 500`. A failure returns
 `{ ok: false, error }` with the replay ID and observed status when available. Inspect the new ID
 to view the response under the usual redaction policy.
+
+Replay captures are classified from their effective headers and body. For an originally signed
+webhook, an attempted replay with changed body bytes or a replacement for a truncated body
+adds `warnings: [{ code: 'SIGNATURE_MAY_BE_INVALID', message }]` to the result.
 
 `service.diffPayloads(idA, idB)` compares complete stored request bodies as UTF-8 JSON.
 It returns `added`, `removed`, and `changed` entries with JSON Pointer paths. Arrays are

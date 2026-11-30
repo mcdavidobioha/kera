@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { RequestRepository } from '../db/request-repository.js';
+import { detectWebhook } from '../providers/registry.js';
 import type { CapturedRequest, CapturedResponse, HeaderMap } from './types.js';
 
 export function captureHeaders(rawHeaders: readonly string[]): HeaderMap {
@@ -66,12 +67,22 @@ export class Capture {
     repository: Pick<RequestRepository, 'insert'>,
     response: CapturedResponse | null,
     errorMessage: string | null,
-    replayedFromId: string | null = null,
+    {
+      replayedFromId = null,
+      requestComplete = true,
+    }: {
+      replayedFromId?: string | null;
+      requestComplete?: boolean;
+    } = {},
   ): { id: string; durationMs: number } | null {
     const requestBody = this.requestBody.snapshot();
     const responseBody = this.responseBody.snapshot();
     const durationMs = Math.round(performance.now() - this.#startedAt);
     try {
+      const { provider, eventType } = detectWebhook(
+        this.request.requestHeaders,
+        requestComplete && !requestBody.truncated ? (requestBody.body ?? undefined) : undefined,
+      );
       repository.insert({
         ...this.request,
         id: this.#id,
@@ -86,8 +97,8 @@ export class Capture {
         responseBodySize: responseBody.size,
         responseBodyTruncated: responseBody.truncated,
         errorMessage,
-        provider: null,
-        eventType: null,
+        provider,
+        eventType,
         replayedFromId,
       });
       return { id: this.#id, durationMs };

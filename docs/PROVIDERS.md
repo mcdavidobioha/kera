@@ -1,10 +1,48 @@
 # Webhook Providers
 
-> **Status:** Planned for Milestone 6.
+Kera labels incoming captures and replay captures using request headers and, where applicable, the
+body. This is a debugging aid: provider labels do not authenticate the sender. Kera forwards and
+stores the original request bytes and does not verify or regenerate provider signatures.
 
-Kera detects webhook providers automatically from normalized request headers and payloads via the `WebhookProvider` plugin interface in `src/core/providers/`:
+| `provider`     | Match (normalized request headers)                | `eventType`                                                                                              |
+| -------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `stripe`       | `stripe-signature`                                | JSON `type`, e.g. `invoice.payment_failed`                                                               |
+| `github`       | `x-github-event`                                  | Event header plus JSON `action` if present, e.g. `pull_request.opened`; otherwise the event header alone |
+| `shopify`      | `x-shopify-topic`                                 | Topic header, e.g. `orders/create`                                                                       |
+| `svix`         | `svix-id`, `svix-timestamp`, and `svix-signature` | JSON `type` when supplied, e.g. `user.created` for a Clerk event delivered by Svix                       |
+| `twilio`       | `x-twilio-signature`                              | `null`; callback types vary by Twilio product                                                            |
+| `paystack`     | `x-paystack-signature`                            | JSON `event`, e.g. `charge.success`                                                                      |
+| `paddle`       | `paddle-signature`                                | JSON `event_type`, e.g. `transaction.completed`                                                          |
+| `lemonsqueezy` | `x-signature` and a usable `x-event-name`         | Event header, e.g. `order_created`                                                                       |
 
-- **Stripe:** Detected via `stripe-signature`; extracts event `type`.
-- **GitHub:** Detected via `x-github-event`; extracts event name and `action`.
+The registry tries providers in table order; the first match wins. Unrecognized requests have
+`provider: null` and `eventType: null`. A matched provider is still stored when its event label is
+unavailable. Kera only reads body metadata from complete, unencoded UTF-8 JSON bodies up to
+1 MiB. Malformed JSON, invalid or ambiguous labels, and truncated bodies fall back to header
+metadata. Existing captures are not relabeled.
 
-Instructions for adding new providers (e.g., Clerk/Svix, Shopify, Twilio) and test fixtures will be added in Milestone 6.
+## Filter captures and replay signed deliveries
+
+Call `list_requests` with `{"provider":"stripe","limit":10}` to see matching captures, then pass
+a returned `id` to `inspect_request`. Filter values are exact, lowercase provider names.
+Captured signature headers are masked by default in agent-facing inspection.
+
+To keep a signed body intact, omit `override_body` from `replay_request`. If a replay attempts to
+send a changed or removed signed body, or replaces one that was only partially captured, the
+result includes `warnings[]` with code `SIGNATURE_MAY_BE_INVALID`. Kera has not re-signed the
+replacement, so upstream verification may fail. GitHub uses `x-hub-signature-256` or legacy
+`x-hub-signature` to identify signed deliveries; Shopify uses `x-shopify-hmac-sha256`. The
+remaining providers use the signature headers shown in the table. Even unchanged bytes
+may fail verification if the provider checks timestamps or the original delivery URL.
+
+## Add a provider
+
+1. Add a module in [`src/core/providers/`](../src/core/providers/) implementing `WebhookProvider`.
+   `detect(headers, body?)` receives lowercase, multi-value headers and optional captured bytes.
+   Return `{ matched: false }` for unrelated requests and `{ matched: true, eventType? }` for a
+   match. Keep labels bounded, and handle absent or malformed bodies.
+2. If the provider sends signatures, declare the lowercase `signatureHeaders` and verify that
+   [centralized redaction](../src/core/redaction/redact.ts) masks them.
+3. Register the implementation in [`registry.ts`](../src/core/providers/registry.ts) in the
+   desired precedence order. Use only synthetic payloads and non-authenticating signature
+   placeholders in fixtures and matching tests.

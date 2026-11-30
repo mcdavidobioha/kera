@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { WebhookProvider } from '../../src/core/providers/provider.js';
+import { detectWebhook } from '../../src/core/providers/registry.js';
+import { additionalWebhooks, githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
+
+describe('webhook provider registry', () => {
+  it.each([
+    { provider: 'stripe', ...stripeWebhook },
+    { provider: 'github', ...githubWebhook },
+    ...additionalWebhooks,
+  ])('detects $provider from normalized headers and extracts the event type', (fixture) => {
+    expect(detectWebhook(fixture.headers, Buffer.from(fixture.body))).toEqual({
+      provider: fixture.provider,
+      eventType: fixture.eventType,
+      signed: true,
+    });
+  });
+
+  it.each([
+    Buffer.from('{"type":"invoice.payment_failed"'),
+    Buffer.from([0xff]),
+    Buffer.from('{"type":42,"action":["opened"]}'),
+    Buffer.from('{"type":"   ","action":"bad\\naction"}'),
+    Buffer.from('null'),
+    undefined,
+  ])('retains header detection without a usable JSON event field (%s)', (body) => {
+    expect(detectWebhook(stripeWebhook.headers, body)).toMatchObject({
+      provider: 'stripe',
+      eventType: null,
+    });
+    expect(detectWebhook(githubWebhook.headers, body)).toMatchObject({
+      provider: 'github',
+      eventType: 'pull_request',
+    });
+  });
+
+  it('uses no body metadata when the bytes are too large or content-encoded', () => {
+    const oversizedJson = Buffer.from(`${stripeWebhook.body}${' '.repeat(1024 * 1024)}`);
+    expect(detectWebhook(stripeWebhook.headers, oversizedJson).eventType).toBeNull();
+    expect(
+      detectWebhook(
+        { ...githubWebhook.headers, 'content-encoding': 'gzip' },
+        Buffer.from(githubWebhook.body),
+      ).eventType,
+    ).toBe('pull_request');
+  });
+
+  it('recognizes unsigned GitHub requests and legacy GitHub signature headers', () => {
+    expect(detectWebhook({ 'x-github-event': 'push' })).toEqual({
+      provider: 'github',
+      eventType: 'push',
+      signed: false,
+    });
+    expect(
+      detectWebhook({
+        'x-github-event': ['push'],
+        'x-hub-signature': 'sha1=synthetic-github-signature',
+      }),
+    ).toEqual({ provider: 'github', eventType: 'push', signed: true });
+    expect(detectWebhook({ 'x-github-event': ['push', 'ping'] })).toEqual({
+      provider: 'github',
+      eventType: null,
+      signed: false,
+    });
+  });
+
+  it('does not classify ordinary JSON traffic without a provider header', () => {
+    expect(
+      detectWebhook({ 'content-type': 'application/json' }, Buffer.from(stripeWebhook.body)),
+    ).toEqual({ provider: null, eventType: null, signed: false });
+  });
+
+  it('requires all three branded Svix headers and handles ambiguous or unsigned Shopify topics', () => {
+    expect(detectWebhook({ 'svix-signature': 'synthetic-svix-signature' }).provider).toBeNull();
+    expect(detectWebhook({ 'x-shopify-topic': ['orders/create', 'orders/updated'] })).toEqual({
+      provider: 'shopify',
+      eventType: null,
+      signed: false,
+    });
+    expect(detectWebhook({ 'x-shopify-topic': 'orders/create' })).toEqual({
+      provider: 'shopify',
+      eventType: 'orders/create',
+      signed: false,
+    });
+  });
+
+  it('requires both Lemon Squeezy headers and a usable event name', () => {
+    expect(detectWebhook({ 'x-signature': 'synthetic-unrelated-signature' }).provider).toBeNull();
+    expect(detectWebhook({ 'x-event-name': 'order_created' }).provider).toBeNull();
+    expect(
+      detectWebhook({ 'x-event-name': ' ', 'x-signature': 'synthetic-signature' }).provider,
+    ).toBeNull();
+  });
+
+  it('uses the first match and accepts an ordered list of additional implementations', () => {
+    expect(detectWebhook({ ...githubWebhook.headers, ...stripeWebhook.headers }).provider).toBe(
+      'stripe',
+    );
+    const skipped: WebhookProvider = { name: 'skip', detect: () => ({ matched: false }) };
+    const matched: WebhookProvider = {
+      name: 'custom',
+      detect: () => ({ matched: true, eventType: 'test.event' }),
+    };
+    const unreachable = vi.fn<WebhookProvider['detect']>();
+    expect(
+      detectWebhook({}, undefined, [skipped, matched, { name: 'last', detect: unreachable }]),
+    ).toEqual({ provider: 'custom', eventType: 'test.event', signed: false });
+    expect(unreachable).not.toHaveBeenCalled();
+  });
+});

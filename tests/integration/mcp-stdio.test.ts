@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { z } from 'zod';
 import { openDatabase, RequestRepository } from '../../src/index.js';
 import { requestRecord } from '../fixtures/request-record.js';
+import { additionalWebhooks, githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
 
 let buildDir: string;
 let executable: string;
@@ -137,7 +138,7 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = execut
           throw new Error(`Unexpected JSON-RPC error for ${method}`);
         return response.result;
       },
-      { timeout: 5000 },
+      { timeout: method === 'initialize' ? 8000 : 5000 },
     );
   }
   async function initialize() {
@@ -232,8 +233,22 @@ describe('built MCP stdio entrypoint', () => {
       'replay_request',
     ]);
     expect(
-      advertised.tools.find(({ name }) => name === 'clear_traffic')?.inputSchema.properties,
-    ).toHaveProperty('confirm');
+      Object.fromEntries(
+        advertised.tools.map(({ name, inputSchema }) => [
+          name,
+          {
+            parameters: Object.keys(inputSchema.properties ?? {}),
+            required: inputSchema.required ?? [],
+          },
+        ]),
+      ),
+    ).toEqual({
+      list_requests: { parameters: ['limit', 'status', 'provider', 'path_contains'], required: [] },
+      inspect_request: { parameters: ['id', 'raw'], required: ['id'] },
+      replay_request: { parameters: ['id', 'override_body', 'override_headers'], required: ['id'] },
+      diff_payloads: { parameters: ['id_a', 'id_b'], required: ['id_a', 'id_b'] },
+      clear_traffic: { parameters: ['older_than_minutes', 'confirm'], required: [] },
+    });
 
     const original = JSON.stringify({ nested: { value: 1 }, token: fixtureSecret });
     const response = await fetch(`${url(listenPort)}/hook?token=${fixtureSecret}`, {
@@ -280,6 +295,7 @@ describe('built MCP stdio entrypoint', () => {
       override_headers: { 'X-Example': ['a', 'b'] },
     });
     expect(replay.structuredContent).toMatchObject({ ok: true, responseStatus: 201 });
+    expect(replay.structuredContent).not.toHaveProperty('warnings');
     const replayId = zId.parse(replay.structuredContent).id;
     expect(upstreamRequests).toEqual([
       {
@@ -334,6 +350,175 @@ describe('built MCP stdio entrypoint', () => {
     expect(app.stdout()).not.toContain(fixtureSecret);
     expect(app.stdout()).not.toContain('different-fixture-token');
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');
+  }, 15_000);
+
+  it('persists Stripe and GitHub metadata, filters by provider, and warns on modified signed replays', async () => {
+    const upstream = await listen((request, response) => {
+      void buffer(request).then(
+        (bytes) => {
+          const changedGithub =
+            request.url === '/github' && bytes.toString() !== githubWebhook.body;
+          response.writeHead(changedGithub ? 401 : 200).end();
+        },
+        () => response.destroy(),
+      );
+    });
+    const listenPort = await unusedPort();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(listenPort),
+      '--data-dir',
+      dataDir,
+      '--max-body-bytes',
+      '512',
+    ]);
+    await app.initialize();
+
+    const fixtures = [
+      ['stripe', stripeWebhook],
+      ['github', githubWebhook],
+    ] as const;
+    for (const [provider, { headers, body }] of fixtures) {
+      const response = await fetch(`${url(listenPort)}/${provider}`, {
+        method: 'POST',
+        headers,
+        body,
+      });
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+
+    const captures = [];
+    for (const [provider, webhook] of fixtures) {
+      const listed = await app.call('list_requests', { provider });
+      expect(listed.structuredContent?.requests).toMatchObject([
+        { path: `/${provider}`, provider, eventType: webhook.eventType, responseStatus: 200 },
+      ]);
+      const [item] = zList.parse(listed.structuredContent?.requests);
+      if (!item) throw new Error(`Expected a ${provider} capture`);
+      captures.push({ ...item, provider, webhook });
+    }
+
+    for (const { id, provider, webhook } of captures) {
+      const signatureHeader = provider === 'stripe' ? 'stripe-signature' : 'x-hub-signature-256';
+      const inspected = await app.call('inspect_request', { id, raw: true });
+      expect(inspected.structuredContent).toMatchObject({
+        request: {
+          provider,
+          eventType: webhook.eventType,
+          requestHeaders: { [signatureHeader]: '[REDACTED]' },
+        },
+      });
+      const same = await app.call('replay_request', { id, override_body: webhook.body });
+      expect(same.structuredContent).toMatchObject({ ok: true, responseStatus: 200 });
+      expect(same.structuredContent).not.toHaveProperty('warnings');
+
+      const override =
+        provider === 'stripe'
+          ? webhook.body.replace('invoice.payment_failed', 'invoice.payment_action')
+          : webhook.body.replace('opened', 'edited');
+      const modified = await app.call('replay_request', { id, override_body: override });
+      expect(modified.structuredContent).toMatchObject({
+        ok: true,
+        responseStatus: provider === 'stripe' ? 200 : 401,
+        warnings: [
+          {
+            code: 'SIGNATURE_MAY_BE_INVALID',
+            message:
+              'Kera replayed a replacement body without re-signing the webhook. Signature verification upstream may fail.',
+          },
+        ],
+      });
+      const replayed = await app.call('inspect_request', {
+        id: zId.parse(modified.structuredContent).id,
+      });
+      expect(replayed.structuredContent).toMatchObject({
+        request: {
+          replayedFromId: id,
+          provider,
+          eventType: provider === 'stripe' ? 'invoice.payment_action' : 'pull_request.edited',
+        },
+      });
+    }
+
+    const incompleteBodies = [
+      ['malformed', '{"type":"invoice.payment_failed"'],
+      ['truncated', stripeWebhook.body.padEnd(513)],
+    ] as const;
+    for (const [path, body] of incompleteBodies) {
+      const response = await fetch(`${url(listenPort)}/${path}`, {
+        method: 'POST',
+        headers: stripeWebhook.headers,
+        body,
+      });
+      expect(response.status).toBe(200);
+      await response.text();
+      const listed = await app.call('list_requests', {
+        provider: 'stripe',
+        path_contains: `/${path}`,
+      });
+      expect(listed.structuredContent?.requests).toMatchObject([
+        { path: `/${path}`, provider: 'stripe', eventType: null },
+      ]);
+    }
+
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    expect(app.stdout()).not.toContain('synthetic-stripe-signature');
+    expect(app.stdout()).not.toContain('synthetic-github-signature');
+    const database = openDatabase(dataDir);
+    try {
+      const repository = new RequestRepository(database, 100);
+      for (const { id, webhook } of captures) {
+        expect(repository.getById(id)?.requestBody).toEqual(Buffer.from(webhook.body));
+      }
+    } finally {
+      database.close();
+    }
+  }, 15_000);
+
+  it('filters additional providers and masks their signature headers', async () => {
+    const upstream = await listen((request, response) => {
+      request.resume().once('end', () => response.end());
+    });
+    const listenPort = await unusedPort();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(listenPort),
+      '--data-dir',
+      dataDir,
+    ]);
+    await app.initialize();
+    for (const { provider, headers, body, eventType, signatureHeader } of additionalWebhooks) {
+      const response = await fetch(`${url(listenPort)}/${provider}`, {
+        method: 'POST',
+        headers,
+        body,
+      });
+      await response.text();
+      expect(response.status).toBe(200);
+      const listed = await app.call('list_requests', { provider });
+      expect(listed.structuredContent?.requests).toMatchObject([
+        { path: `/${provider}`, provider, eventType },
+      ]);
+      const [item] = zList.parse(listed.structuredContent?.requests);
+      if (!item) throw new Error(`Expected a ${provider} capture`);
+      const inspected = await app.call('inspect_request', { id: item.id });
+      expect(inspected.structuredContent).toMatchObject({
+        request: { requestHeaders: { [signatureHeader]: '[REDACTED]' } },
+      });
+      const replayed = await app.call('replay_request', { id: item.id, override_body: null });
+      expect(replayed.structuredContent).toMatchObject({
+        ok: true,
+        warnings: [{ code: 'SIGNATURE_MAY_BE_INVALID' }],
+      });
+    }
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
   }, 15_000);
 
   it.each(['SIGINT', 'SIGTERM'] as const)(
@@ -448,7 +633,7 @@ describe('built MCP stdio entrypoint', () => {
     expect(Buffer.byteLength(JSON.stringify(result.structuredContent))).toBeLessThan(25 * 1024);
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
-  });
+  }, 12_000);
 
   it('reports invalid startup arguments on stderr without echoing their contents', async () => {
     const app = launch([`--${fixtureSecret}`]);

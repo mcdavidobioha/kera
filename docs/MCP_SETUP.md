@@ -95,7 +95,7 @@ stdout. Look at the client's MCP logs for startup errors on stderr. If startup r
 
 | Tool              | Inputs                                             | Behavior                                                                                             |
 | ----------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `list_requests`   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries; `truncated: true` marks a list limited by the output budget.                |
+| `list_requests`   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries; use a [provider name](PROVIDERS.md) to filter detected webhooks.            |
 | `inspect_request` | `id`, `raw?`                                       | Shows a bounded capture, redacted by default.                                                        |
 | `replay_request`  | `id`, `override_body?`, `override_headers?`        | Replays once against the configured origin. The override body is UTF-8 text, or `null` to remove it. |
 | `diff_payloads`   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive values.                                |
@@ -104,3 +104,6 @@ stdout. Look at the client's MCP logs for startup errors on stderr. If startup r
 For `clear_traffic`, omit `older_than_minutes` to select all captures. Review the reported
 scope before confirming with the same arguments. Confirmed calls return the scope and exact
 `deletedCount`. Ask before replaying requests with external side effects.
+
+Omit `override_body` to replay the captured bytes. If a replay changes a signed webhook body,
+check `warnings` for `SIGNATURE_MAY_BE_INVALID` before interpreting the upstream response.

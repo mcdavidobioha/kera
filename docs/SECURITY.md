@@ -12,11 +12,11 @@
 
 ## Inspection redaction
 
-| Surface                               | Masked values                                                                                                                                                                                                                                                                       |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP headers                          | `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, and names containing `token`, `secret`, `key`, `password`, or `signature`. Header names stay identifiable and lowercase; repeated values stay separate. This includes `stripe-signature` and `x-hub-signature-256`. |
-| Query and URL-encoded form parameters | `token`, `access_token`, `api_key`, `apikey`, `secret`, `password`, `sig`, and `signature`. Kera matches decoded names and retains the original spelling, order, and unrelated parameters.                                                                                          |
-| JSON bodies                           | `password`, `passwd`, `secret`, `token`, `access_token`, `refresh_token`, `api_key`, `apikey`, `private_key`, `client_secret`, and `authorization` at any level, including entries within arrays. The entire matching value is replaced.                                            |
+| Surface                               | Masked values                                                                                                                                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HTTP headers                          | `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `x-shopify-hmac-sha256`, and names containing `token`, `secret`, `key`, `password`, or `signature`. Header names stay identifiable and lowercase; repeated values stay separate. |
+| Query and URL-encoded form parameters | `token`, `access_token`, `api_key`, `apikey`, `secret`, `password`, `sig`, and `signature`. Kera matches decoded names and retains the original spelling, order, and unrelated parameters.                                                       |
+| JSON bodies                           | `password`, `passwd`, `secret`, `token`, `access_token`, `refresh_token`, `api_key`, `apikey`, `private_key`, `client_secret`, and `authorization` at any level, including entries within arrays. The entire matching value is replaced.         |
 
 Names are matched case-insensitively; query, form, and JSON matching also ignores hyphens and
 underscores. Matching values are replaced with `[REDACTED]` (percent-encoded in query and form

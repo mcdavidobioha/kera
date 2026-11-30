@@ -85,7 +85,9 @@ export function forward(
         errorMessage ??= 'Upstream responded before the request body finished.';
         incoming.socket.destroySoon();
       }
-      capture.persist(repository, responseMeta, errorMessage);
+      capture.persist(repository, responseMeta, errorMessage, {
+        requestComplete: !uploading || incoming.readableEnded,
+      });
       resolve();
     }
 

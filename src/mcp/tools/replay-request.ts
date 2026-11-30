@@ -8,7 +8,7 @@ export function replayRequestTool(service: KeraService) {
     {
       name: 'replay_request',
       description:
-        'Send a captured request once to the configured target. Ask the user before a replay with external side effects. An optional UTF-8 string replaces the body; null removes it.',
+        'Send a captured request once to the configured target. Ask before replaying with external side effects. An optional UTF-8 string replaces the body; null removes it. Changing a signed body can return a signature warning.',
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,
