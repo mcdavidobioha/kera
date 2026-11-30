@@ -1,8 +1,18 @@
-export { loadConfig, type KeraConfig } from './config/config.js';
+export { loadConfig, type KeraConfig, type RedactionPolicy } from './config/config.js';
+export {
+  type BodyPreview,
+  type InspectionTruncation,
+  type RequestInspection,
+} from './core/compression/compress-request.js';
 export { openDatabase } from './core/db/database.js';
 export { type RequestRecord, type RequestSummary } from './core/db/request-record.js';
 export { RequestRepository, type ListRequestOptions } from './core/db/request-repository.js';
 export { startProxyServer } from './core/proxy/proxy-server.js';
+export {
+  KeraService,
+  type InspectRequestResult,
+  type RequestListItem,
+} from './core/services/kera-service.js';
 
 export const KERA_VERSION = '0.1.0';
 

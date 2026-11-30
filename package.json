@@ -84,6 +84,7 @@
     "better-sqlite3": "^11.7.0",
     "fastmcp": "^1.20.5",
     "hono": "^4.6.15",
+    "parse5": "^7.3.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {

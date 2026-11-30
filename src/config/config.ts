@@ -10,6 +10,9 @@ const decimalInteger = (schema: z.ZodNumber) =>
     schema.int().safe(),
   );
 
+export const redactionPolicySchema = z.enum(['redact', 'allow-unredacted-raw']).default('redact');
+export type RedactionPolicy = z.output<typeof redactionPolicySchema>;
+
 const configSchema = z
   .object({
     targetUrl: z
@@ -28,11 +31,15 @@ const configSchema = z
     dataDir: dataDirSchema.default(DEFAULT_DATA_DIR),
     maxStoredRequests: decimalInteger(z.number().positive()).default(1000),
     maxBodyBytes: decimalInteger(z.number().positive()).default(1_048_576),
+    redactionPolicy: redactionPolicySchema,
     logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
   })
   .strict();
 
-export type KeraConfig = z.output<typeof configSchema>;
+type LoadedConfig = z.output<typeof configSchema>;
+export type KeraConfig = Omit<LoadedConfig, 'redactionPolicy'> & {
+  redactionPolicy?: RedactionPolicy;
+};
 
 export function parseTargetUrl(value: string): URL {
   if (/^https?:\/\/[^/\\]/i.test(value)) {
@@ -51,7 +58,7 @@ const overridesSchema = z.record(z.unknown());
 export async function loadConfig(
   overrides: unknown = {},
   env: NodeJS.ProcessEnv = process.env,
-): Promise<KeraConfig> {
+): Promise<LoadedConfig> {
   const explicit = overridesSchema.safeParse(overrides);
   if (!explicit.success) throw new Error('Kera startup options must be an object.');
 
@@ -62,6 +69,7 @@ export async function loadConfig(
     dataDir: env.KERA_DATA_DIR,
     maxStoredRequests: env.KERA_MAX_STORED_REQUESTS,
     maxBodyBytes: env.KERA_MAX_BODY_BYTES,
+    redactionPolicy: env.KERA_REDACTION_POLICY,
     logLevel: env.KERA_LOG_LEVEL,
   };
   const definedOverrides = Object.entries(explicit.data).filter(([, value]) => value !== undefined);

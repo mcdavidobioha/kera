@@ -5,7 +5,7 @@
 - [x] **Milestone 0:** TypeScript ESM foundation, quality gates, CI, agent rules, skills, and design documentation
 - [x] **Milestone 1:** Configuration validation & SQLite persistence with migrations and ring-buffer pruning
 - [x] **Milestone 2:** Local HTTP reverse proxy & faithful byte/header capture
-- [ ] **Milestone 3:** Centralized redaction & LLM context compression
+- [x] **Milestone 3:** Core query services, centralized redaction & LLM context compression
 - [ ] **Milestone 4:** Safe replay engine & JSON payload diff
 - [ ] **Milestone 5:** MCP `stdio` server & Phase 1 tool suite
 - [ ] **Milestone 6:** Stripe/GitHub provider detection, smoke tests & npm release readiness

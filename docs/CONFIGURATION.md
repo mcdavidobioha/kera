@@ -11,11 +11,16 @@ over environment variables, then defaults. No command-line argument parsing is i
 | `dataDir`           | `KERA_DATA_DIR`            | `~/.kera/`  | Nonempty directory path. `~/` expands to the user's home directory.           |
 | `maxStoredRequests` | `KERA_MAX_STORED_REQUESTS` | `1000`      | Positive integer; all retained rows count, including failures.                |
 | `maxBodyBytes`      | `KERA_MAX_BODY_BYTES`      | `1048576`   | Positive integer; the capture limit is per request or response body.          |
+| `redactionPolicy`   | `KERA_REDACTION_POLICY`    | `redact`    | `redact` or `allow-unredacted-raw`; compressed inspection always redacts.     |
 | `logLevel`          | `KERA_LOG_LEVEL`           | `info`      | `error`, `warn`, `info`, or `debug`; diagnostics use `stderr`.                |
 
 Numeric environment values are parsed as decimal integers. `loadConfig` returns an absolute
 `dataDir` path; other relative directory paths are resolved from the process working directory.
 An explicit target port must be in `1..65535`.
+
+Pass the loaded config to `new KeraService(repository, config)` to apply the startup
+redaction policy. Inspection requests accept only `raw`; they cannot change the policy.
+See [Security](SECURITY.md#inspection-redaction) for the implications of allowing unredacted output.
 
 On POSIX platforms, Kera creates the data directory with mode `0700`. An existing data directory
 must already have `0700` permissions. `<dataDir>/traffic.db` and its SQLite sidecar files use

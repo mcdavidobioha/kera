@@ -1,0 +1,200 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KeraService, loadConfig, openDatabase, RequestRepository } from '../../src/index.js';
+import { requestRecord } from '../fixtures/request-record.js';
+
+let dataDir: string;
+let database: ReturnType<typeof openDatabase>;
+let repository: RequestRepository;
+let service: KeraService;
+
+beforeEach(() => {
+  dataDir = mkdtempSync(join(tmpdir(), 'kera-service-'));
+  database = openDatabase(dataDir);
+  repository = new RequestRepository(database, 2000);
+  service = new KeraService(repository);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  database.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+describe('KeraService', () => {
+  it('lists compact summaries using composable filters without selecting bodies or headers', () => {
+    repository.insert(
+      requestRecord({
+        id: 'match',
+        path: '/hooks/%stripe',
+        provider: 'stripe',
+        eventType: 'invoice.failed',
+        responseStatus: 500,
+        replayedFromId: 'older-capture',
+        errorMessage: 'Upstream response was interrupted.',
+      }),
+    );
+    repository.insert(
+      requestRecord({
+        id: 'similar',
+        path: '/hooks/stripe',
+        provider: 'stripe',
+        responseStatus: 500,
+      }),
+    );
+    repository.insert(
+      requestRecord({
+        id: 'different-provider',
+        path: '/hooks/%stripe',
+        provider: 'github',
+        responseStatus: 500,
+      }),
+    );
+    repository.insert(
+      requestRecord({ id: 'different-status', path: '/hooks/%stripe', provider: 'stripe' }),
+    );
+    repository.insert(requestRecord({ id: 'failure', responseStatus: null }));
+
+    const prepare = vi.spyOn(database, 'prepare');
+    expect(
+      service.listRequests({ limit: 2, provider: 'stripe', status: 500, pathContains: '%stripe' }),
+    ).toEqual([
+      {
+        id: 'match',
+        timestamp: 1_700_000_000_000,
+        method: 'POST',
+        path: '/hooks/%stripe',
+        provider: 'stripe',
+        eventType: 'invoice.failed',
+        responseStatus: 500,
+        durationMs: 12,
+        replayedFromId: 'older-capture',
+        hasError: true,
+      },
+    ]);
+    expect(service.listRequests({ limit: 1 })[0]?.id).toBe('failure');
+    expect(service.listRequests({ status: null })).toMatchObject([
+      { id: 'failure', hasError: false },
+    ]);
+    expect(prepare).toHaveBeenCalledTimes(3);
+    for (const [sql] of prepare.mock.calls) {
+      expect(sql).not.toMatch(
+        /\b(?:request_body|response_body|request_headers_json|response_headers_json)\b|SELECT\s+\*/i,
+      );
+    }
+    expect(() => service.listRequests({ limit: 0 })).toThrow();
+    expect(() => service.listRequests({ limit: 1.5 })).toThrow();
+    expect(() => service.listRequests({ limit: 1001 })).toThrow('at most 1000');
+  });
+
+  it('limits the default list to 100 rows and accepts an explicit limit up to 1000', () => {
+    database.transaction(() => {
+      for (let index = 0; index < 105; index++) {
+        repository.insert(requestRecord({ id: `capture-${String(index)}` }));
+      }
+    })();
+    expect(service.listRequests()).toHaveLength(100);
+    expect(service.listRequests({ limit: 1000 })).toHaveLength(105);
+  });
+
+  it('inspects redacted previews and bounded raw output without updating any column or stored BLOB', async () => {
+    const body = Buffer.from(' {\n "token": "test-body-token", "visible": "kept" }\n');
+    const html = Buffer.from('<title>Example</title><h1>Server error</h1>');
+    const record = requestRecord({
+      rawQuery: 'keep=1&%61pi_key=test-query-key',
+      requestHeaders: {
+        'content-type': 'application/json',
+        'accept-language': 'en',
+        'x-api-key': 'test-header-key',
+      },
+      requestBody: body,
+      requestBodySize: body.length,
+      responseStatus: 500,
+      responseHeaders: { 'content-type': 'text/html', 'set-cookie': ['one=1', 'two=2'] },
+      responseBody: html,
+      responseBodySize: html.length,
+    });
+    repository.insert(record);
+    const select = database.prepare<[string]>('SELECT * FROM requests WHERE id = ?');
+    const before = select.get(record.id);
+    const totalChanges = database.prepare('SELECT total_changes()').pluck();
+    const beforeChanges = totalChanges.get();
+
+    expect(service.inspectRequest(record.id)).toMatchObject({
+      ok: true,
+      request: {
+        mode: 'compressed',
+        redacted: true,
+        rawQuery: 'keep=1&%61pi_key=%5BREDACTED%5D',
+        requestHeaders: { 'content-type': 'application/json', 'x-api-key': '[REDACTED]' },
+        requestBody: { format: 'json', value: { token: '[REDACTED]', visible: 'kept' } },
+        responseStatus: 500,
+        responseBody: { format: 'html-summary', title: 'Example', text: 'Server error' },
+      },
+    });
+    const raw = service.inspectRequest(record.id, { raw: true });
+    expect(raw).toMatchObject({
+      ok: true,
+      request: {
+        mode: 'raw',
+        redacted: true,
+        rawQuery: 'keep=1&%61pi_key=%5BREDACTED%5D',
+        requestHeaders: { 'accept-language': 'en', 'x-api-key': '[REDACTED]' },
+        requestBody: { format: 'text', value: '{"token":"[REDACTED]","visible":"kept"}' },
+        responseHeaders: { 'set-cookie': ['[REDACTED]', '[REDACTED]'] },
+        responseBody: { format: 'text', value: html.toString() },
+      },
+    });
+    expect(JSON.stringify(raw)).not.toContain('test-body-token');
+    expect(JSON.stringify(raw)).not.toContain('test-query-key');
+    expect(JSON.stringify(raw)).not.toContain('test-header-key');
+
+    const config = await loadConfig(
+      { dataDir, targetUrl: 'http://127.0.0.1:3000', redactionPolicy: 'allow-unredacted-raw' },
+      {},
+    );
+    const localService = new KeraService(repository, config);
+    expect(localService.inspectRequest(record.id)).toEqual(service.inspectRequest(record.id));
+    expect(localService.inspectRequest(record.id, { raw: true })).toMatchObject({
+      ok: true,
+      request: {
+        redacted: false,
+        rawQuery: record.rawQuery,
+        requestHeaders: record.requestHeaders,
+        requestBody: { format: 'text', value: body.toString() },
+        responseHeaders: record.responseHeaders,
+      },
+    });
+    const override = { raw: true, redactionPolicy: 'allow-unredacted-raw' };
+    expect(() => service.inspectRequest(record.id, override)).toThrow('redactionPolicy');
+    expect(select.get(record.id)).toEqual(before);
+    expect(totalChanges.get()).toBe(beforeChanges);
+    expect(repository.getById(record.id)).toEqual(record);
+  });
+
+  it('returns a structured not-found result and rejects invalid inspection input', () => {
+    expect(service.inspectRequest('missing')).toEqual({
+      ok: false,
+      error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
+    });
+    expect(() => service.inspectRequest('')).toThrow();
+  });
+
+  it('clears the requested age window or all remaining rows and returns exact counts', () => {
+    const now = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    repository.insert(requestRecord({ id: 'old', timestamp: now - 60_001 }));
+    repository.insert(requestRecord({ id: 'boundary', timestamp: now - 60_000 }));
+    repository.insert(requestRecord({ id: 'new', timestamp: now }));
+    expect(() => service.clearTraffic({ olderThanMinutes: -1 })).toThrow();
+    expect(() => service.clearTraffic({ olderThanMinutes: 1.5 })).toThrow();
+    expect(service.listRequests()).toHaveLength(3);
+    expect(service.clearTraffic({ olderThanMinutes: 1 })).toEqual({ deletedCount: 1 });
+    expect(service.listRequests().map(({ id }) => id)).toEqual(['new', 'boundary']);
+    expect(service.clearTraffic({ olderThanMinutes: 1 })).toEqual({ deletedCount: 0 });
+    expect(service.clearTraffic()).toEqual({ deletedCount: 2 });
+    expect(service.clearTraffic()).toEqual({ deletedCount: 0 });
+  });
+});

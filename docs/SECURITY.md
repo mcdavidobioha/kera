@@ -5,5 +5,29 @@
 1. **Network Exposure:** Kera binds to `127.0.0.1` by default so local traffic and webhook endpoints are not exposed to external networks.
 2. **SSRF & Redirect Protection:** Phase 1 restricts `replay_request` strictly to the startup-configured target URL. Arbitrary hosts are rejected, redirects to untrusted destinations are blocked, and timeouts/size caps prevent resource exhaustion.
 3. **Forwarding Loop Prevention:** Startup validates that the target URL does not resolve to Kera's own listener, and `x-kera-hop` headers prevent recursive proxy loops.
-4. **Secret Redaction:** Sensitive headers (`authorization`, `cookie`, `set-cookie`, API keys) and secret-like fields (`password`, `token`, `secret`, `api_key`) are redacted centrally before reaching MCP tool outputs.
-5. **Local Data Sensitivity:** Raw traffic in `~/.kera/` may contain sensitive development payloads. Users can clear stored data via `clear_traffic` or by deleting the local SQLite database.
+4. **Secret Redaction:** The application service applies the same redaction rules to request and
+   response inspection output. Captured data is untrusted, including text found in error pages.
+5. **Local Data Sensitivity:** SQLite retains the original headers and captured bytes in
+   `~/.kera/`. `KeraService.clearTraffic()` deletes captures; inspection never writes to SQLite.
+
+## Inspection redaction
+
+| Surface                               | Masked values                                                                                                                                                                                                                                                                       |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP headers                          | `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, and names containing `token`, `secret`, `key`, `password`, or `signature`. Header names stay identifiable and lowercase; repeated values stay separate. This includes `stripe-signature` and `x-hub-signature-256`. |
+| Query and URL-encoded form parameters | `token`, `access_token`, `api_key`, `apikey`, `secret`, `password`, `sig`, and `signature`. Kera matches decoded names and retains the original spelling, order, and unrelated parameters.                                                                                          |
+| JSON bodies                           | `password`, `passwd`, `secret`, `token`, `access_token`, `refresh_token`, `api_key`, `apikey`, `private_key`, `client_secret`, and `authorization` at any level, including entries within arrays. The entire matching value is replaced.                                            |
+
+Names are matched case-insensitively; query, form, and JSON matching also ignores hyphens and
+underscores. Matching values are replaced with `[REDACTED]` (percent-encoded in query and form
+strings). Declared JSON and bodies that look like JSON objects or arrays are withheld if they
+cannot be safely parsed, including when capture cuts them short. Binary, content-encoded, and
+non-UTF-8 bodies are summarized by metadata under the default policy. Redaction is name-based:
+secrets placed in paths, arbitrary header values, or unstructured text and HTML are not detected.
+
+`raw: true` preserves header and body detail up to the byte caps in
+[Architecture](ARCHITECTURE.md#core-services). It still masks values unless the operator
+explicitly sets `redactionPolicy: 'allow-unredacted-raw'` or
+`KERA_REDACTION_POLICY=allow-unredacted-raw` at startup. That option can expose live secrets to
+callers who request raw inspection. Compressed output always redacts, and inspection callers
+cannot override the startup policy.

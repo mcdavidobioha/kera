@@ -16,7 +16,7 @@ Milestones 1–6 implement their modules:
 Kera is structured around a strict boundary between **core domain services** (`src/core/`) and **interface adapters** (`src/mcp/`, and future CLI/Dashboard adapters):
 
 1. **Core Engine (`src/core/`):** Owns HTTP proxying, raw request/response capture, SQLite persistence, replay execution, destination/loop guards, redaction, compression, and webhook provider detection. It has zero knowledge of MCP transport or CLI formatting.
-2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes clean, typed operations (`listRequests`, `inspectRequest`, `replayRequest`, `diffPayloads`, `clearTraffic`) consumed by any adapter.
+2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes `listRequests`, `inspectRequest`, and `clearTraffic` to adapters.
 3. **MCP Adapter (`src/mcp/`):** Validates incoming tool arguments with Zod, delegates execution to `KeraService`, and formats structured responses over `stdio`.
 
 ## Future workspaces
@@ -72,6 +72,48 @@ const server = await startProxyServer(config, repository);
 6. On response finish or disconnect, the capture service inserts the row through
    `RequestRepository`. A SQLite write error is logged to stderr with the capture ID and does
    not change the HTTP response.
+
+## Core services
+
+```ts
+import { KeraService } from '@kera/mcp';
+
+const service = new KeraService(repository, config);
+const [latest] = service.listRequests({ status: 500, limit: 1 });
+const result = latest && service.inspectRequest(latest.id);
+```
+
+- `listRequests({ limit, status, provider, pathContains })` uses the SQLite summary projection
+  without loading bodies or headers. The default limit is 100, with a valid range of 1–1000.
+  `status: null` matches records without an upstream response, `pathContains` is a literal
+  substring, and `hasError` reflects the presence of a recorded proxy error.
+- `inspectRequest(id, { raw })` returns `{ ok: true, request }` or
+  `{ ok: false, error: { code: 'REQUEST_NOT_FOUND', message } }`.
+- `clearTraffic({ olderThanMinutes })` returns `{ deletedCount }` for rows strictly older than
+  the cutoff. Calling `clearTraffic()` deletes all rows. An adapter must handle any user
+  confirmation before calling this method.
+
+Inspection redacts before compression. The compressed view removes low-signal browser and
+cache headers, prioritizes diagnostic and webhook headers, and extracts text and title from HTML
+responses using an inert parser. Markup, scripts, styles, and comments are excluded from the HTML
+summary. JSON previews keep at most 20 entries per array and 512 UTF-16 code units per string,
+and limit nesting and total nodes. Large JSON previews can fall back to bounded JSON text.
+
+`raw: true` skips noisy-header filtering, HTML summarization, and JSON structural compaction.
+It returns UTF-8 body text, re-serializing JSON when masking changes it. Opaque bodies are
+represented by size and an omission reason by default, or a bounded base64 prefix when the
+operator allows unredacted raw output. Both modes adjust body display and metadata to bound the
+entire serialized inspection to 24 KiB (compressed) or 64 KiB (raw); body previews have separate
+4 KiB or 16 KiB budgets per side. At most 1 MiB of stored bytes per side is considered for text
+or JSON processing. See [inspection redaction](SECURITY.md#inspection-redaction) for rules.
+
+`request.truncations[]` identifies each shortened field with `truncated: true`,
+`originalBytes`, and a `hint`. Body entries report the original byte count and `capturedBytes`.
+Where applicable `originalChars` reports the longest clipped string's UTF-16 length, and
+`originalItems` reports the longest clipped array or the number of headers before the budget was
+applied. The existing `requestBodyTruncated` and `responseBodyTruncated` flags refer to capture
+at the proxy. A larger raw preview cannot recover bytes the proxy did not store. Neither mode
+changes the underlying row.
 
 ## SQLite persistence
 

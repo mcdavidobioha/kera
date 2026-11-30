@@ -44,6 +44,7 @@ describe('loadConfig', () => {
       dataDir: join(home, '.kera'),
       maxStoredRequests: 1000,
       maxBodyBytes: 1_048_576,
+      redactionPolicy: 'redact',
       logLevel: 'info',
     });
     expect(statSync(config.dataDir).isDirectory()).toBe(true);
@@ -59,6 +60,7 @@ describe('loadConfig', () => {
       KERA_DATA_DIR: '~/custom/captures',
       KERA_MAX_STORED_REQUESTS: '25',
       KERA_MAX_BODY_BYTES: '2048',
+      KERA_REDACTION_POLICY: 'allow-unredacted-raw',
       KERA_LOG_LEVEL: 'warn',
     };
 
@@ -69,12 +71,16 @@ describe('loadConfig', () => {
       dataDir: join(home, 'custom', 'captures'),
       maxStoredRequests: 40,
       maxBodyBytes: 2048,
+      redactionPolicy: 'allow-unredacted-raw',
       logLevel: 'warn',
     });
     const explicit = join(home, 'explicit');
-    await expect(loadConfig({ dataDir: explicit }, env)).resolves.toMatchObject({
+    await expect(
+      loadConfig({ dataDir: explicit, redactionPolicy: 'redact' }, env),
+    ).resolves.toMatchObject({
       dataDir: explicit,
       maxStoredRequests: 25,
+      redactionPolicy: 'redact',
     });
   });
 
@@ -95,6 +101,7 @@ describe('loadConfig', () => {
     ['maxStoredRequests', 0],
     ['maxStoredRequests', '1.5'],
     ['maxBodyBytes', Infinity],
+    ['redactionPolicy', 'disabled'],
     ['logLevel', 'trace'],
   ])('rejects an invalid %s without creating a data directory', async (field, value) => {
     await expect(loadConfig({ targetUrl: defaultTarget, [field]: value }, {})).rejects.toThrow(

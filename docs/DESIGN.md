@@ -6,7 +6,7 @@
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
 
-**Status:** Implemented through Milestone 2 (reverse proxy and byte-level capture)
+**Status:** Implemented through Milestone 3 (core services, redaction, and context compression)
 
 ---
 
@@ -201,7 +201,7 @@ Implement an extensible `WebhookProvider` interface with initial detection for *
 
 ## 6. Context compression
 
-Presentation-only layer (never mutates raw stored bytes) applied after redaction: keeps high-signal headers, removes boilerplate browser/transport headers, summarizes HTML error pages safely, truncates oversized bodies/arrays with explicit truncation metadata, and preserves `raw: true` opt-in within safety bounds.
+Presentation-only layer (never mutates raw stored bytes) applied after redaction: keeps high-signal headers, removes boilerplate browser/transport headers, summarizes HTML error pages, and truncates oversized bodies and arrays with explicit metadata. Bounded `raw: true` inspection skips header filtering and HTML summarization and redacts by default. See [Core services](ARCHITECTURE.md#core-services) for response shapes and limits.
 
 ---
 
