@@ -181,7 +181,7 @@ Use SQLite with versioned migrations and indexes on timestamp, status, provider,
 - Use the configured target as the sole destination in Phase 1.
 - Preserve method, path, query, and body unless overridden; regenerate stale `host` and `content-length` headers and strip hop-by-hop headers.
 - Attach `x-kera-hop: 1` and verify target host/port does not point back to Kera's listener.
-- Record the replay as a distinct exchange linked to `original_request_id`.
+- Record the replay as a distinct exchange with `replayed_from_id` set to the original request ID.
 - Never claim a replay succeeded until the upstream response is actually received.
 
 ### 4.6 Provider detection and signatures
@@ -192,14 +192,12 @@ Implement an extensible `WebhookProvider` interface with initial detection for *
 
 ## 5. Security and privacy requirements
 
+Security is a product requirement, not a later polish task.
+
 - **Redaction:** Centralize redaction of `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, API key headers, secret query params, and secret JSON keys (`password`, `secret`, `token`, `api_key`) in normal MCP output.
 - **SSRF Protection:** Restrict replay to the configured target in Phase 1; validate protocol, resolved IP addresses (blocking unauthorized private/link-local/metadata ranges), DNS rebinding, redirects, timeouts, and payload limits.
 - **Network Exposure:** Bind to `127.0.0.1` by default; no automatic public tunnels in Phase 1.
 - **MCP `stdio` Isolation:** Reserve `stdout` exclusively for MCP JSON-RPC frames; emit all logs to `stderr`.
-
-## 5. Security and privacy requirements
-
-Security is a product requirement, not a later polish task.
 
 ### 5.1 Redaction
 
@@ -261,7 +259,13 @@ When running as an MCP stdio server:
 
 ---
 
-## 10. Testing strategy
+## 6. Context compression
+
+Presentation-only layer (never mutates raw stored bytes) applied after redaction: keeps high-signal headers, removes boilerplate browser/transport headers, summarizes HTML error pages, and truncates oversized bodies and arrays with explicit metadata. Bounded `raw: true` inspection skips header filtering and HTML summarization and redacts by default. See [Core services](ARCHITECTURE.md#core-services) for response shapes and limits.
+
+---
+
+## 7. Testing strategy
 
 Use unit, integration, and end-to-end tests. Prefer deterministic local fixtures; tests must not depend on live Stripe, GitHub, or other external services.
 
@@ -312,19 +316,9 @@ Before merging or completing a milestone:
 
 ---
 
-## 11. Implementation sequence and milestones
+## 8. Implementation milestones
 
 Build in vertical slices so each milestone leaves the repository in a working state.
-
----
-
-## 6. Context compression
-
-Presentation-only layer (never mutates raw stored bytes) applied after redaction: keeps high-signal headers, removes boilerplate browser/transport headers, summarizes HTML error pages, and truncates oversized bodies and arrays with explicit metadata. Bounded `raw: true` inspection skips header filtering and HTML summarization and redacts by default. See [Core services](ARCHITECTURE.md#core-services) for response shapes and limits.
-
----
-
-## 7. Implementation milestones
 
 - **Milestone 0:** Repository foundation, strict ESM TypeScript setup, quality scripts, CI, agent rules, skills, and docs skeleton.
 - **Milestone 1:** Configuration validation, `~/.kera/` data directory, SQLite migrations, repository, and retention pruning.
