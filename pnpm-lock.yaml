@@ -11,6 +11,9 @@ importers:
       '@hono/node-server':
         specifier: ^1.13.7
         version: 1.19.19(hono@4.13.23)
+      '@types/better-sqlite3':
+        specifier: ^7.6.12
+        version: 7.6.13
       better-sqlite3:
         specifier: ^11.7.0
         version: 11.10.0
@@ -30,9 +33,6 @@ importers:
       '@eslint/js':
         specifier: ^9.17.0
         version: 9.39.5
-      '@types/better-sqlite3':
-        specifier: ^7.6.12
-        version: 7.6.13
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.7

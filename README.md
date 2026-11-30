@@ -8,10 +8,13 @@ Kera is a local-first HTTP reverse proxy, webhook receiver, request-capture stor
 
 ## Project Status
 
-- **Current Stage:** Milestone 0 — Repository Foundation
+- **Current Stage:** Milestone 2 — Local HTTP reverse proxy and byte-level SQLite capture
 - **Phase 1 (`@kera/mcp`):** In active development (MCP server, local reverse proxy, SQLite capture store, safe redaction, and replay engine).
 - **Phase 2 (`kera` CLI):** Planned — standalone terminal listener, live request stream, and replay commands sharing the same core engine.
 - **Phase 3 (Kera Dashboard & Relay):** Planned — companion local browser UI and optional hosted webhook relay.
+
+The local proxy is available through the [`startProxyServer` library API](docs/ARCHITECTURE.md#reverse-proxy-and-capture).
+The MCP tools below describe the planned Phase 1 interface.
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full implementation plan.
 

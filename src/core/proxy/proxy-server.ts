@@ -1,0 +1,90 @@
+import { createServer, type Server } from 'node:http';
+import { getRequestListener, RequestError, type HttpBindings } from '@hono/node-server';
+import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response';
+import { Hono } from 'hono';
+import { parseTargetUrl, rejectSelfTarget, type KeraConfig } from '../../config/config.js';
+import type { RequestRepository } from '../db/request-repository.js';
+import { forward } from './forwarding.js';
+
+export async function startProxyServer(
+  config: KeraConfig,
+  repository: Pick<RequestRepository, 'insert'>,
+  { upstreamTimeoutMs = 30_000 }: { upstreamTimeoutMs?: number } = {},
+): Promise<Server> {
+  const target = await validateProxyConfig(config, upstreamTimeoutMs);
+
+  const app = new Hono<{ Bindings: HttpBindings }>();
+  app.use(async ({ env: { incoming, outgoing } }) => {
+    await forward(incoming, outgoing, target, config, repository, upstreamTimeoutMs);
+    return RESPONSE_ALREADY_SENT;
+  });
+  app.onError((_error, context) => {
+    console.error('Kera could not handle an incoming HTTP request.');
+    const { outgoing } = context.env;
+    if (!outgoing.headersSent && !outgoing.destroyed) {
+      outgoing.writeHead(500, { connection: 'close' }).end('Internal Server Error');
+    } else {
+      outgoing.destroy();
+    }
+    return RESPONSE_ALREADY_SENT;
+  });
+  const handleRequest = getRequestListener(app.fetch, {
+    hostname: config.listenHost,
+    overrideGlobalObjects: false,
+    autoCleanupIncoming: false,
+    errorHandler: (error) => {
+      if (error instanceof RequestError) return new Response('Bad Request', { status: 400 });
+      console.error('Kera could not dispatch an incoming HTTP request.');
+      return new Response('Internal Server Error', { status: 500 });
+    },
+  });
+  const server = createServer((incoming, outgoing) => {
+    void handleRequest(incoming, outgoing).catch(() => {
+      console.error('Kera could not dispatch an incoming HTTP request.');
+      outgoing.destroy();
+    });
+  });
+
+  const { listenHost, listenPort } = config;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(listenPort, listenHost, () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+  } catch (cause) {
+    const address = `${listenHost.includes(':') ? `[${listenHost}]` : listenHost}:${String(listenPort)}`;
+    const inUse = cause instanceof Error && 'code' in cause && cause.code === 'EADDRINUSE';
+    const message = inUse
+      ? `Kera cannot listen on ${address}: address already in use (EADDRINUSE). Stop the other listener or change KERA_LISTEN_PORT.`
+      : `Kera could not listen on ${address}. Check KERA_LISTEN_HOST, KERA_LISTEN_PORT, and local permissions.`;
+    console.error(message);
+    throw new Error(message, { cause });
+  }
+  server.on('error', () => {
+    console.error('Kera HTTP listener encountered an error.');
+  });
+  return server;
+}
+
+async function validateProxyConfig(config: KeraConfig, timeoutMs: number): Promise<URL> {
+  try {
+    if (!Number.isSafeInteger(config.maxBodyBytes) || config.maxBodyBytes < 1) {
+      throw new Error('Set maxBodyBytes (KERA_MAX_BODY_BYTES) to a positive safe integer.');
+    }
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2 ** 31 - 1) {
+      throw new Error('Set upstreamTimeoutMs to an integer from 1 to 2147483647.');
+    }
+    const target = parseTargetUrl(config.targetUrl);
+    await rejectSelfTarget(config, target);
+    return target;
+  } catch (error) {
+    console.error(
+      'Kera could not start the HTTP listener:',
+      error instanceof Error ? error.message : 'Invalid configuration.',
+    );
+    throw error;
+  }
+}

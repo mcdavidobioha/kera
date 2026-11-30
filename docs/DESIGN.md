@@ -3,9 +3,10 @@
 **Working name:** Kera  
 **Package (Phase 1):** `@kera/mcp` _(pre-approved fallbacks: `@kera-dev/mcp`, `kera-mcp` if `@kera` npm org handle is unavailable)_  
 **Tagline:** Your local webhook and network antenna for AI coding agents.  
-**Status:** Proposed implementation plan (Milestone 0 foundation initialized)  
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
+
+**Status:** Implemented through Milestone 2 (reverse proxy and byte-level capture)
 
 ---
 
@@ -112,7 +113,11 @@ External webhook / HTTP client
 
 ### Core boundaries
 
-- `config`: parse and validate startup configuration; resolve data directory; reject self-loop targets.
+Phase 1 uses a single package. Startup configuration lives in `src/config/`, shared logic in
+`src/core/`, and the MCP adapter in `src/mcp/`. See [Architecture](ARCHITECTURE.md) for the
+workspace layout planned for later phases.
+
+- `src/config/`: parse and validate startup configuration; resolve data directory; reject self-loop targets.
 - `proxy`: accept incoming HTTP requests, enforce `x-kera-hop` loop detection, and forward to the configured target.
 - `capture`: coordinate capture of request and response metadata, normalized lowercase multi-value headers, and raw bytes.
 - `db`: own SQLite connection, schema migrations, and persistence queries.
@@ -143,7 +148,7 @@ Support configuring:
 **Startup & concurrency safeguards:**
 
 - Reject startup immediately if the configured target host/port resolves to Kera's own listening socket (preventing infinite forwarding loops).
-- If the listening port is already bound (`EADDRINUSE`)—for example when multiple MCP editor windows launch simultaneously—fail fast with a clear, actionable `stderr` message explaining how to pass `--port` (or enable an explicit shared-DB reader mode if configured).
+- If the listening port is already bound (`EADDRINUSE`), fail fast with a clear, actionable `stderr` message explaining how to change `KERA_LISTEN_PORT`.
 
 ### 4.2 Reverse proxy and capture
 

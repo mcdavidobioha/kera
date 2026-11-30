@@ -1,0 +1,312 @@
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openDatabase, RequestRepository, type RequestRecord } from '../../src/index.js';
+
+let dataDir: string;
+const openConnections = new Set<Database.Database>();
+
+function connect(): Database.Database {
+  const database = openDatabase(dataDir);
+  openConnections.add(database);
+  return database;
+}
+
+function record(id: string, changes: Partial<RequestRecord> = {}): RequestRecord {
+  return {
+    id,
+    timestamp: 1_700_000_000_000,
+    method: 'POST',
+    path: '/hooks/example',
+    rawQuery: 'value=%2b&value=%20',
+    provider: 'github',
+    eventType: 'push',
+    requestHeaders: {},
+    requestBody: null,
+    requestBodySize: 0,
+    requestBodyTruncated: false,
+    responseStatus: 200,
+    responseHeaders: {},
+    responseBody: null,
+    responseBodySize: 0,
+    responseBodyTruncated: false,
+    durationMs: 11,
+    errorMessage: null,
+    replayedFromId: null,
+    ...changes,
+  };
+}
+
+beforeEach(() => {
+  dataDir = mkdtempSync(join(tmpdir(), 'kera-db-'));
+});
+
+afterEach(() => {
+  for (const database of openConnections) if (database.open) database.close();
+  openConnections.clear();
+  vi.restoreAllMocks();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+describe('SQLite traffic database', () => {
+  it('rejects an empty data directory instead of opening a database in the working directory', () => {
+    expect(() => openDatabase('')).toThrow('nonempty directory path');
+  });
+
+  it('migrates an empty database, enables WAL, and keeps metadata on reopen', () => {
+    const database = connect();
+    expect(database.pragma('journal_mode', { simple: true })).toBe('wal');
+    expect(database.pragma('user_version', { simple: true })).toBe(1);
+    expect(
+      database
+        .prepare(
+          `
+      SELECT name FROM sqlite_schema WHERE type = 'index' AND name LIKE 'requests_%' ORDER BY name
+    `,
+        )
+        .pluck()
+        .all(),
+    ).toEqual([
+      'requests_path_idx',
+      'requests_provider_idx',
+      'requests_response_status_idx',
+      'requests_timestamp_idx',
+    ]);
+    new RequestRepository(database, 10).insert(record('before-reopen'));
+    database.close();
+
+    const reopened = connect();
+    expect(reopened.pragma('user_version', { simple: true })).toBe(1);
+    expect(new RequestRepository(reopened, 10).getById('before-reopen')).toEqual(
+      record('before-reopen'),
+    );
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps the database and WAL files private', () => {
+    const database = connect();
+    new RequestRepository(database, 10).insert(record('permissions'));
+    for (const file of ['traffic.db', 'traffic.db-wal', 'traffic.db-shm']) {
+      expect(statSync(join(dataDir, file)).mode & 0o777).toBe(0o600);
+    }
+
+    const databaseFiles = ['traffic.db', 'traffic.db-wal', 'traffic.db-shm'].map((file) =>
+      join(dataDir, file),
+    );
+    for (const file of databaseFiles) chmodSync(file, 0o644);
+    const reopened = connect();
+    for (const file of databaseFiles) expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(new RequestRepository(reopened, 10).getById('permissions')).toEqual(
+      record('permissions'),
+    );
+  });
+
+  it('opens an up-to-date database while another connection has a write transaction', () => {
+    const writer = connect();
+    writer.exec('BEGIN IMMEDIATE');
+    try {
+      const reader = connect();
+      expect(reader.pragma('user_version', { simple: true })).toBe(1);
+      expect(new RequestRepository(reader, 10).listSummaries()).toEqual([]);
+    } finally {
+      writer.exec('ROLLBACK');
+    }
+  });
+
+  it('rolls back the schema and version when the initial migration fails', () => {
+    const path = join(dataDir, 'traffic.db');
+    const existing = new Database(path);
+    openConnections.add(existing);
+    existing.exec(`
+      CREATE TABLE existing_metadata (path TEXT);
+      CREATE INDEX requests_path_idx ON existing_metadata (path);
+    `);
+
+    expect(() => connect()).toThrow('already exists');
+    expect(existing.pragma('user_version', { simple: true })).toBe(0);
+    expect(
+      existing.prepare("SELECT name FROM sqlite_schema WHERE name = 'requests'").get(),
+    ).toBeUndefined();
+  });
+
+  it('rejects a database with a newer schema version', () => {
+    const database = connect();
+    database.pragma('user_version = 2');
+    database.close();
+    expect(() => connect()).toThrow('requires a newer version');
+  });
+
+  it.skipIf(process.platform === 'win32')('does not open a symbolic link as the database', () => {
+    const otherFile = join(dataDir, 'other-file');
+    writeFileSync(otherFile, 'not a database');
+    symlinkSync(otherFile, join(dataDir, 'traffic.db'));
+    expect(() => connect()).toThrow('symbolic link');
+    expect(readFileSync(otherFile, 'utf8')).toBe('not a database');
+  });
+});
+
+describe('RequestRepository', () => {
+  it('round-trips binary views, raw query strings, and multi-value headers across a reopen', () => {
+    const requestBody = Uint8Array.of(9, 0xff, 0x00, 0x80, 9).subarray(1, 4);
+    const responseBody = Buffer.from([0xfe, 0x00, 0xc0]);
+    const database = connect();
+    const repository = new RequestRepository(database, 10);
+    const item = record('binary', {
+      requestHeaders: {
+        'Content-Type': 'application/octet-stream',
+        RePeAt: 'one',
+        repeat: ['two'],
+      },
+      requestBody,
+      requestBodySize: 8,
+      requestBodyTruncated: true,
+      responseHeaders: { 'Set-Cookie': ['a=1', 'b=2'] },
+      responseBody,
+      responseBodySize: responseBody.length,
+    });
+    repository.insert(item);
+    expect(
+      database
+        .prepare<[string]>(
+          `SELECT request_headers_json, response_headers_json,
+             typeof(request_body) AS request_type, typeof(response_body) AS response_type,
+             request_body_size, request_body_truncated
+           FROM requests WHERE id = ?`,
+        )
+        .get(item.id),
+    ).toEqual({
+      request_headers_json: '{"content-type":"application/octet-stream","repeat":["one","two"]}',
+      response_headers_json: '{"set-cookie":["a=1","b=2"]}',
+      request_type: 'blob',
+      response_type: 'blob',
+      request_body_size: 8,
+      request_body_truncated: 1,
+    });
+    database.close();
+
+    const stored = new RequestRepository(connect(), 10).getById(item.id);
+    expect(stored).toEqual({
+      ...item,
+      requestBody: Buffer.from(requestBody),
+      requestHeaders: { 'content-type': 'application/octet-stream', repeat: ['one', 'two'] },
+      responseHeaders: { 'set-cookie': ['a=1', 'b=2'] },
+    });
+  });
+
+  it('lists compact summaries with composable filters and no header or body fields', () => {
+    const database = connect();
+    const repository = new RequestRepository(database, 10);
+    repository.insert(record('first', { responseStatus: 204, path: '/hooks/first%value' }));
+    repository.insert(record('second', { responseStatus: 204, path: '/hooks/second_value' }));
+    repository.insert(
+      record('failure', {
+        provider: 'stripe',
+        responseStatus: null,
+        responseHeaders: null,
+        errorMessage: 'No upstream response',
+      }),
+    );
+
+    const prepare = vi.spyOn(database, 'prepare');
+    expect(repository.listSummaries({ limit: 1 }).map(({ id }) => id)).toEqual(['failure']);
+    const [summary] = repository.listSummaries({
+      status: 204,
+      provider: 'github',
+      pathContains: '%value',
+    });
+    expect(summary?.id).toBe('first');
+    expect(summary).not.toHaveProperty('requestBody');
+    expect(summary).not.toHaveProperty('responseBody');
+    expect(summary).not.toHaveProperty('requestHeaders');
+    expect(repository.listSummaries({ status: null }).map(({ id }) => id)).toEqual(['failure']);
+    expect(prepare.mock.calls).toHaveLength(3);
+    for (const [sql] of prepare.mock.calls) {
+      expect(sql).not.toMatch(
+        /\b(?:request_body|response_body|request_headers_json|response_headers_json)\b|SELECT\s+\*/i,
+      );
+    }
+  });
+
+  it('rejects metadata that disagrees with captured bytes on insert or read', () => {
+    const database = connect();
+    const repository = new RequestRepository(database, 10);
+    expect(() => {
+      repository.insert(record('bad-size', { requestBody: Uint8Array.of(1), requestBodySize: 0 }));
+    }).toThrow('requestBody');
+    expect(() => {
+      repository.insert(
+        record('bad-flag', { responseBody: Buffer.from([1]), responseBodySize: 2 }),
+      );
+    }).toThrow('responseBody');
+
+    repository.insert(record('valid', { responseBody: Buffer.from([1]), responseBodySize: 1 }));
+    database.prepare('UPDATE requests SET response_body_truncated = 1 WHERE id = ?').run('valid');
+    expect(() => repository.getById('valid')).toThrow('responseBody');
+  });
+
+  it('rejects invalid HTTP header data on insert and read', () => {
+    const database = connect();
+    const repository = new RequestRepository(database, 10);
+    expect(() => {
+      repository.insert(record('invalid', { requestHeaders: { x: 'line\r\nbreak' } }));
+    }).toThrow('requestHeaders');
+    repository.insert(record('valid'));
+    database
+      .prepare('UPDATE requests SET request_headers_json = ? WHERE id = ?')
+      .run('{"set-cookie":17}', 'valid');
+    expect(() => repository.getById('valid')).toThrow('Invalid data in the Kera traffic database');
+    expect(repository.listSummaries().map(({ id }) => id)).toEqual(['valid']);
+  });
+
+  it('retains the most recent rows, counting failures and breaking timestamp ties by insertion', () => {
+    const database = connect();
+    const repository = new RequestRepository(database, 2);
+    repository.insert(record('old'));
+    repository.insert(record('failed', { responseStatus: null, errorMessage: 'No response' }));
+    repository.insert(record('new'));
+    repository.insert(record('older', { timestamp: 0 }));
+    expect(repository.getById('old')).toBeUndefined();
+    expect(repository.getById('older')).toBeUndefined();
+    expect(repository.listSummaries().map(({ id }) => id)).toEqual(['new', 'failed']);
+
+    expect(new RequestRepository(database, 1).prune()).toBe(1);
+    expect(repository.listSummaries().map(({ id }) => id)).toEqual(['new']);
+  });
+
+  it('rolls back insertion if pruning cannot complete', () => {
+    const database = connect();
+    const repository = new RequestRepository(database, 1);
+    repository.insert(record('kept'));
+    database.exec(`
+      CREATE TRIGGER block_prune BEFORE DELETE ON requests
+      BEGIN
+        SELECT RAISE(ABORT, 'prune failed');
+      END
+    `);
+    expect(() => {
+      repository.insert(record('rolled-back'));
+    }).toThrow('prune failed');
+    expect(repository.listSummaries().map(({ id }) => id)).toEqual(['kept']);
+  });
+
+  it('deletes strictly older rows and returns counts for both deletion modes', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(120_000);
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('older', { timestamp: 59_999 }));
+    repository.insert(record('at-cutoff', { timestamp: 60_000 }));
+    repository.insert(record('newer', { timestamp: 60_001 }));
+    expect(repository.deleteOlderThan(1)).toBe(1);
+    expect(repository.listSummaries().map(({ id }) => id)).toEqual(['newer', 'at-cutoff']);
+    expect(repository.deleteAll()).toBe(2);
+    expect(repository.listSummaries()).toEqual([]);
+  });
+});
