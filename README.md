@@ -45,10 +45,11 @@ External Webhook / HTTP Client
 
 ## Quickstart (10 Seconds)
 
-**Current status: Milestone 4.** The library provides [local proxy and capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
+**Current status: Milestone 5.** The library provides [local proxy and capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
 [redacted inspection](docs/ARCHITECTURE.md#core-services), and
 [bounded replay and JSON payload comparison](docs/ARCHITECTURE.md#replay-and-payload-diffs).
-The MCP examples below describe the planned Phase 1 interface.
+The [MCP setup guide](docs/MCP_SETUP.md) shows how to run the built `stdio` server from a
+checkout. The `npx` examples below apply once the package is published.
 
 Point Kera at your local application port (for example, `http://localhost:3000`) inside your MCP client configuration. No account, API key, or global install required.
 
@@ -71,7 +72,7 @@ claude mcp add kera -- npx -y @kera/mcp --target http://localhost:3000
 }
 ```
 
-### Windsurf (`~/.codeium/windsurf/mcp_config.json`)
+### Windsurf (Cascade's **Open MCP config file**)
 
 ```json
 {
@@ -124,7 +125,7 @@ Your agent uses Kera's MCP tools in sequence:
 | **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default). |
 | **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays a captured request against your configured local target and records the new result.       |
 | **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two JSON request payloads and highlights added, removed, or changed fields.              |
-| **`clear_traffic`**   | `older_than_minutes?`                              | Deletes all captured traffic or entries older than the given threshold.                           |
+| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                |
 
 ---
 

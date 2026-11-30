@@ -1,18 +1,106 @@
 # MCP Client Setup Guide
 
-> **Status:** Planned for Milestone 5 (`@kera/mcp`).
+Kera runs as a local MCP `stdio` process on Node.js 20 or newer. Start your application
+(for example, at `http://127.0.0.1:3000`) and point the MCP client at the built entrypoint.
+From a repository checkout, run:
 
-Once Phase 1 is built, Kera will connect to any MCP-compatible coding assistant over `stdio` using `npx`:
+```bash
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+Replace `/absolute/path/to/kera` below with the checkout path. Once `@kera/mcp` is published,
+the same process can be launched with `npx -y @kera/mcp` followed by the Kera flags.
+Run one MCP instance per capture port. See [Configuration](CONFIGURATION.md) for flags
+and `KERA_*` environment variables.
+
+## Claude Code
+
+Add this entry to the project’s `.mcp.json`, or register it with `claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000`.
+Use `/mcp` to check the connection.
 
 ```json
 {
   "mcpServers": {
     "kera": {
-      "command": "npx",
-      "args": ["-y", "@kera/mcp", "--target", "http://127.0.0.1:3000", "--port", "4000"]
+      "type": "stdio",
+      "command": "node",
+      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
 ```
 
-Client-specific configuration snippets for **Claude Code**, **Cursor**, **Windsurf**, and **Cline** will be documented here in Milestone 5.
+## Cursor
+
+Add the entry to `.cursor/mcp.json` for the project, or `~/.cursor/mcp.json` for your user.
+
+```json
+{
+  "mcpServers": {
+    "kera": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/absolute/path/to/kera/dist/index.js"],
+      "env": {
+        "KERA_TARGET_URL": "http://127.0.0.1:3000",
+        "KERA_LISTEN_PORT": "4000"
+      }
+    }
+  }
+}
+```
+
+## Windsurf
+
+In Cascade’s MCP menu, choose **Open MCP config file** and add the following entry to the
+`mcp_config.json` it opens. Refresh the MCP server list.
+
+```json
+{
+  "mcpServers": {
+    "kera": {
+      "command": "node",
+      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
+    }
+  }
+}
+```
+
+## Cline
+
+Open **MCP Servers → Configure → Configure MCP Servers** and add the entry to
+`cline_mcp_settings.json`.
+
+```json
+{
+  "mcpServers": {
+    "kera": {
+      "command": "node",
+      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"],
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
+
+## Verify the connection
+
+With the MCP client connected, send a test request to `http://127.0.0.1:4000` instead of
+your app’s port. Call `list_requests`, then pass the returned ID to `inspect_request`.
+The proxy port is for application traffic; the client exchanges MCP messages over stdin and
+stdout. Look at the client's MCP logs for startup errors on stderr. If startup reports
+`EADDRINUSE`, stop the other process or choose another `--port`.
+
+| Tool              | Inputs                                             | Behavior                                                                                             |
+| ----------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `list_requests`   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries; `truncated: true` marks a list limited by the output budget.                |
+| `inspect_request` | `id`, `raw?`                                       | Shows a bounded capture, redacted by default.                                                        |
+| `replay_request`  | `id`, `override_body?`, `override_headers?`        | Replays once against the configured origin. The override body is UTF-8 text, or `null` to remove it. |
+| `diff_payloads`   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive values.                                |
+| `clear_traffic`   | `older_than_minutes?`, `confirm?`                  | Returns the scope and deletes nothing until called with `confirm: true`.                             |
+
+For `clear_traffic`, omit `older_than_minutes` to select all captures. Review the reported
+scope before confirming with the same arguments. Confirmed calls return the scope and exact
+`deletedCount`. Ask before replaying requests with external side effects.

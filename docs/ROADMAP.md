@@ -7,7 +7,7 @@
 - [x] **Milestone 2:** Local HTTP reverse proxy & faithful byte/header capture
 - [x] **Milestone 3:** Core query services, centralized redaction & LLM context compression
 - [x] **Milestone 4:** Safe replay engine & JSON payload diff
-- [ ] **Milestone 5:** MCP `stdio` server & Phase 1 tool suite
+- [x] **Milestone 5:** MCP `stdio` server & Phase 1 tool suite
 - [ ] **Milestone 6:** Stripe/GitHub provider detection, smoke tests & npm release readiness
 
 ## Phase 2 — Standalone `kera` CLI (Planned)

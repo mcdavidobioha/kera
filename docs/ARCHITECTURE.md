@@ -19,6 +19,23 @@ Kera is structured around a strict boundary between **core domain services** (`s
 2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes `listRequests`, `inspectRequest`, `replayRequest`, `diffPayloads`, and `clearTraffic` to adapters.
 3. **MCP Adapter (`src/mcp/`):** Validates incoming tool arguments with Zod, delegates execution to `KeraService`, and formats structured responses over `stdio`.
 
+## MCP stdio lifecycle
+
+Running `dist/index.js` directly starts the MCP process; importing the package keeps the
+library API side-effect free. Startup parses [flags and environment settings](CONFIGURATION.md),
+opens SQLite, and starts the proxy before connecting the MCP SDK stdio transport. Stdout carries
+one JSON-RPC message per line; startup and error diagnostics go to stderr.
+
+MCP handlers validate tool inputs and return structured data plus a JSON text representation
+for clients that read text results. List output is capped at 24 KiB of summaries and tool
+payloads at 64 KiB. Tool errors include a code and message; unexpected failures receive a
+generic diagnostic. `clear_traffic` returns the requested scope without deleting anything
+unless `confirm: true` is supplied.
+
+On `SIGINT`, `SIGTERM`, or stdin closure, Kera stops accepting MCP calls and HTTP
+connections. It allows active tool calls to finish and gives active HTTP connections up to
+five seconds to drain before closing SQLite.
+
 ## Future workspaces
 
 The root `pnpm-workspace.yaml` includes `.` and `packages/*`. Phase 2 will move the existing core

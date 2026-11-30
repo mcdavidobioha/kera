@@ -1,0 +1,477 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
+import { fileURLToPath } from 'node:url';
+import {
+  CallToolResultSchema,
+  InitializeResultSchema,
+  JSONRPCMessageSchema,
+  ListToolsResultSchema,
+  LATEST_PROTOCOL_VERSION,
+  isJSONRPCResultResponse,
+} from '@modelcontextprotocol/sdk/types.js';
+import { build } from 'tsup';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { openDatabase, RequestRepository } from '../../src/index.js';
+import { requestRecord } from '../fixtures/request-record.js';
+
+let buildDir: string;
+let executable: string;
+let dataDir: string;
+const servers = new Set<Server>();
+const children = new Set<ReturnType<typeof launch>>();
+const host = '127.0.0.1';
+const fixtureSecret = 'fixture-token-should-not-appear';
+const zId = z.object({ id: z.string() });
+const zList = z.array(zId);
+
+beforeAll(async () => {
+  buildDir = mkdtempSync(join(tmpdir(), 'kera-mcp-build-'));
+  symlinkSync(
+    fileURLToPath(new URL('../../node_modules', import.meta.url)),
+    join(buildDir, 'node_modules'),
+    'junction',
+  );
+  writeFileSync(join(buildDir, 'package.json'), '{"type":"module"}');
+  await build({ outDir: join(buildDir, 'dist'), dts: false, silent: true });
+  executable = join(buildDir, 'dist', 'index.js');
+}, 30_000);
+
+afterAll(() => {
+  rmSync(buildDir, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  dataDir = mkdtempSync(join(tmpdir(), 'kera-mcp-data-'));
+});
+
+afterEach(async () => {
+  for (const { child, closed } of children) {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    await closed;
+  }
+  children.clear();
+  for (const server of servers) {
+    await new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+      server.closeAllConnections();
+    });
+  }
+  servers.clear();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+async function listen(
+  listener: RequestListener = (_request, response) => response.end(),
+): Promise<Server> {
+  const server = createServer(listener);
+  servers.add(server);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject).listen(0, host, resolve);
+  });
+  return server;
+}
+
+function port(server: Server): number {
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('Expected a TCP server');
+  return address.port;
+}
+
+async function unusedPort(): Promise<number> {
+  const server = await listen();
+  const value = port(server);
+  await new Promise<void>((resolve) => {
+    server.close(() => {
+      resolve();
+    });
+  });
+  servers.delete(server);
+  return value;
+}
+
+function url(port: number): string {
+  return `http://${host}:${String(port)}`;
+}
+
+function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = executable) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith('KERA_')),
+  );
+  const child = spawn(process.execPath, [entry, ...args], { env: { ...env, ...settings } });
+  const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolve, reject) => {
+      child.once('error', reject).once('close', (code, signal) => {
+        resolve({ code, signal });
+      });
+    },
+  );
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    stdout += chunk;
+  });
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr += chunk;
+  });
+  let requestId = 0;
+  function messages() {
+    const lines = stdout.split('\n');
+    lines.pop();
+    return lines.map((line) => JSONRPCMessageSchema.parse(JSON.parse(line)));
+  }
+  async function rpc(method: string, params?: Record<string, unknown>) {
+    const id = ++requestId;
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+    return await vi.waitFor(
+      () => {
+        const response = messages().find((message) => 'id' in message && message.id === id);
+        if (!response) throw new Error(`No response for ${method}. Server stderr: ${stderr}`);
+        if (!isJSONRPCResultResponse(response))
+          throw new Error(`Unexpected JSON-RPC error for ${method}`);
+        return response.result;
+      },
+      { timeout: 5000 },
+    );
+  }
+  async function initialize() {
+    const result = InitializeResultSchema.parse(
+      await rpc('initialize', {
+        protocolVersion: LATEST_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: 'kera-test', version: '1.0.0' },
+      }),
+    );
+    expect(result.serverInfo.name).toBe('kera');
+    child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+  }
+  async function call(name: string, args?: Record<string, unknown>) {
+    const result = CallToolResultSchema.parse(await rpc('tools/call', { name, arguments: args }));
+    expect(result.content).toEqual([
+      { type: 'text', text: JSON.stringify(result.structuredContent) },
+    ]);
+    return result;
+  }
+  const instance = {
+    child,
+    closed,
+    initialize,
+    rpc,
+    call,
+    messages,
+    stdout: () => stdout,
+    stderr: () => stderr,
+  };
+  children.add(instance);
+  return instance;
+}
+
+describe('built MCP stdio entrypoint', () => {
+  it('captures through the proxy, calls all five tools, and emits only JSON-RPC on stdout', async () => {
+    const upstreamRequests: {
+      body: string;
+      authorization: string | undefined;
+      replayOf: string | undefined;
+      exampleHeaders: string[] | undefined;
+    }[] = [];
+    const upstream = await listen((request, response) => {
+      void buffer(request).then(
+        (bytes) => {
+          upstreamRequests.push({
+            body: bytes.toString(),
+            authorization: request.headers.authorization,
+            replayOf: request.headersDistinct['x-kera-replay-of']?.[0],
+            exampleHeaders: request.headersDistinct['x-example'],
+          });
+          response
+            .writeHead(201, [
+              'Content-Type',
+              'application/json',
+              'Set-Cookie',
+              'one=fake',
+              'Set-Cookie',
+              'two=fake',
+            ])
+            .end('{"ok":true}');
+        },
+        () => response.destroy(),
+      );
+    });
+    const listenPort = await unusedPort();
+    const app = launch(
+      [
+        '--target',
+        url(port(upstream)),
+        '--port',
+        String(listenPort),
+        '--host',
+        host,
+        '--data-dir',
+        dataDir,
+        '--max-requests=20',
+        '--max-body-bytes',
+        '2048',
+        '--log-level',
+        'debug',
+      ],
+      { KERA_TARGET_URL: 'invalid-if-env-wins', KERA_LISTEN_PORT: '0' },
+    );
+    await app.initialize();
+    const advertised = ListToolsResultSchema.parse(await app.rpc('tools/list'));
+    expect(advertised.tools.map(({ name }) => name).sort()).toEqual([
+      'clear_traffic',
+      'diff_payloads',
+      'inspect_request',
+      'list_requests',
+      'replay_request',
+    ]);
+    expect(
+      advertised.tools.find(({ name }) => name === 'clear_traffic')?.inputSchema.properties,
+    ).toHaveProperty('confirm');
+
+    const original = JSON.stringify({ nested: { value: 1 }, token: fixtureSecret });
+    const response = await fetch(`${url(listenPort)}/hook?token=${fixtureSecret}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${fixtureSecret}`, 'content-type': 'application/json' },
+      body: original,
+    });
+    expect(response.status).toBe(201);
+    await response.text();
+    const listed = await app.call('list_requests', {
+      status: 201,
+      path_contains: '/hook',
+      limit: 1,
+    });
+    const listItem = listed.structuredContent?.requests;
+    expect(listItem).toMatchObject([{ method: 'POST', path: '/hook', responseStatus: 201 }]);
+    const list = zList.parse(listItem);
+    const id = list[0]?.id;
+    if (!id) throw new Error('Expected to discover the capture ID');
+    const inspection = await app.call('inspect_request', { id, raw: true });
+    expect(inspection.structuredContent).toMatchObject({
+      ok: true,
+      request: {
+        requestHeaders: { authorization: '[REDACTED]' },
+        responseHeaders: { 'set-cookie': ['[REDACTED]', '[REDACTED]'] },
+        rawQuery: 'token=%5BREDACTED%5D',
+      },
+    });
+    const missing = await app.call('inspect_request', { id: 'not-found' });
+    expect(missing).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: 'REQUEST_NOT_FOUND' } },
+    });
+    const invalid = await app.call('list_requests', { limit: 0, [fixtureSecret]: fixtureSecret });
+    expect(invalid).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: 'INVALID_ARGUMENTS' } },
+    });
+
+    const override = JSON.stringify({ nested: { value: 2 }, token: 'different-fixture-token' });
+    const replay = await app.call('replay_request', {
+      id,
+      override_body: override,
+      override_headers: { 'X-Example': ['a', 'b'] },
+    });
+    expect(replay.structuredContent).toMatchObject({ ok: true, responseStatus: 201 });
+    const replayId = zId.parse(replay.structuredContent).id;
+    expect(upstreamRequests).toEqual([
+      {
+        body: original,
+        authorization: `Bearer ${fixtureSecret}`,
+        replayOf: undefined,
+        exampleHeaders: undefined,
+      },
+      {
+        body: override,
+        authorization: `Bearer ${fixtureSecret}`,
+        replayOf: id,
+        exampleHeaders: ['a', 'b'],
+      },
+    ]);
+    const diff = await app.call('diff_payloads', { id_a: id, id_b: replayId });
+    expect(diff.structuredContent).toMatchObject({
+      ok: true,
+      changed: [
+        { path: '/nested/value', before: 1, after: 2 },
+        { path: '/token', before: '[REDACTED]', after: '[REDACTED]' },
+      ],
+    });
+    expect((await app.call('clear_traffic')).structuredContent).toMatchObject({
+      scope: { type: 'all' },
+      confirmationRequired: true,
+      deletedCount: 0,
+    });
+    expect(
+      (await app.call('clear_traffic', { older_than_minutes: 60, confirm: true }))
+        .structuredContent,
+    ).toMatchObject({
+      scope: { type: 'older_than', minutes: 60 },
+      confirmationRequired: false,
+      deletedCount: 0,
+    });
+    expect((await app.call('clear_traffic', { confirm: true })).structuredContent).toMatchObject({
+      scope: { type: 'all' },
+      confirmationRequired: false,
+      deletedCount: 2,
+    });
+    expect((await app.call('list_requests')).structuredContent).toEqual({
+      ok: true,
+      requests: [],
+      truncated: false,
+    });
+
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    expect(app.stdout().endsWith('\n')).toBe(true);
+    expect(app.messages()).toHaveLength(12);
+    expect(app.stdout()).not.toContain(fixtureSecret);
+    expect(app.stdout()).not.toContain('different-fixture-token');
+    expect(app.stderr()).toBe('Kera MCP server is ready.\n');
+  }, 15_000);
+
+  it.each(['SIGINT', 'SIGTERM'] as const)(
+    'closes the HTTP port and SQLite on %s',
+    async (signal) => {
+      const upstream = await listen();
+      const listenPort = await unusedPort();
+      const app = launch([], {
+        KERA_TARGET_URL: url(port(upstream)),
+        KERA_LISTEN_PORT: String(listenPort),
+        KERA_LISTEN_HOST: host,
+        KERA_DATA_DIR: dataDir,
+        KERA_LOG_LEVEL: 'error',
+      });
+      await app.initialize();
+      const response = await fetch(`${url(listenPort)}/signal`);
+      await response.text();
+      app.child.kill(signal);
+      expect(await app.closed).toEqual({ code: 0, signal: null });
+      expect(app.messages()).toHaveLength(1);
+      expect(app.stderr()).toBe('');
+      const database = openDatabase(dataDir);
+      try {
+        expect(new RequestRepository(database, 10).listSummaries()).toMatchObject([
+          { path: '/signal', responseStatus: 200 },
+        ]);
+      } finally {
+        database.close();
+      }
+      await expect(fetch(url(listenPort))).rejects.toThrow();
+    },
+    10_000,
+  );
+
+  it('persists a replay already in progress when the MCP process receives SIGTERM', async () => {
+    let upstreamResponse: ServerResponse | undefined;
+    const upstream = await listen((_request, response) => {
+      upstreamResponse = response;
+    });
+    const database = openDatabase(dataDir);
+    try {
+      new RequestRepository(database, 100).insert(requestRecord({ id: 'before-shutdown' }));
+    } finally {
+      database.close();
+    }
+
+    const listenPort = await unusedPort();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(listenPort),
+      '--data-dir',
+      dataDir,
+    ]);
+    await app.initialize();
+    app.child.stdin.write(
+      `${JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'replay_request', arguments: { id: 'before-shutdown' } },
+      })}\n`,
+    );
+    const response = await vi.waitFor(() => {
+      if (!upstreamResponse) throw new Error('The local fixture has not received the replay');
+      return upstreamResponse;
+    });
+    app.child.kill('SIGTERM');
+    await vi.waitFor(async () => {
+      await expect(fetch(url(listenPort))).rejects.toThrow();
+    });
+    response.writeHead(201).end('completed during shutdown');
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    expect(app.messages()).toHaveLength(1);
+    const reopened = openDatabase(dataDir);
+    try {
+      expect(new RequestRepository(reopened, 100).listSummaries()[0]).toMatchObject({
+        replayedFromId: 'before-shutdown',
+        responseStatus: 201,
+      });
+    } finally {
+      reopened.close();
+    }
+  }, 10_000);
+
+  it('bounds list output when captures have long paths', async () => {
+    const database = openDatabase(dataDir);
+    const path = `/${'x'.repeat(2000)}`;
+    try {
+      const repository = new RequestRepository(database, 100);
+      for (let index = 0; index < 20; index++)
+        repository.insert(requestRecord({ id: `row-${String(index)}`, path }));
+    } finally {
+      database.close();
+    }
+    const upstream = await listen();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(await unusedPort()),
+      '--data-dir',
+      dataDir,
+    ]);
+    await app.initialize();
+    const result = await app.call('list_requests');
+    expect(result.structuredContent).toMatchObject({ ok: true, truncated: true });
+    const requests = zList.parse(result.structuredContent?.requests);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.length).toBeLessThan(20);
+    expect(Buffer.byteLength(JSON.stringify(result.structuredContent))).toBeLessThan(25 * 1024);
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+  });
+
+  it('reports invalid startup arguments on stderr without echoing their contents', async () => {
+    const app = launch([`--${fixtureSecret}`]);
+    expect(await app.closed).toEqual({ code: 1, signal: null });
+    expect(app.stdout()).toBe('');
+    expect(app.stderr()).toContain('Check the startup flags');
+    expect(app.stderr()).not.toContain(fixtureSecret);
+  });
+
+  it('keeps bind errors off stdout', async () => {
+    const occupied = await listen();
+    const upstream = await listen();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(port(occupied)),
+      '--data-dir',
+      dataDir,
+    ]);
+    expect(await app.closed).toEqual({ code: 1, signal: null });
+    expect(app.stdout()).toBe('');
+    expect(app.stderr()).toContain('EADDRINUSE');
+    expect(app.stderr()).not.toContain(dataDir);
+  });
+});
