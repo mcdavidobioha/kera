@@ -22,6 +22,13 @@ describe('inspection presentation', () => {
         etag: 'test',
         'if-none-match': 'test',
         'if-modified-since': 'test',
+        connection: 'keep-alive',
+        'keep-alive': 'timeout=5',
+        'proxy-connection': 'keep-alive',
+        te: 'trailers',
+        trailer: 'x-timing',
+        trailers: 'x-timing',
+        upgrade: 'example',
         'content-type': 'application/json',
         'user-agent': 'test agent',
         'x-request-id': 'request-1',
@@ -29,7 +36,10 @@ describe('inspection presentation', () => {
         'stripe-signature': 'fake-signature',
       },
       responseStatus: 500,
-      responseHeaders: { 'content-type': 'Text/HTML; charset=UTF-8' },
+      responseHeaders: {
+        'content-type': 'Text/HTML; charset=UTF-8',
+        'transfer-encoding': 'chunked',
+      },
       responseBody: html,
       responseBodySize: html.length,
     });
@@ -46,7 +56,11 @@ describe('inspection presentation', () => {
       title: 'Server & API error',
       text: '500 Try again later. Tom © 🚀',
     });
+    expect(preview.responseHeaders).toEqual({ 'content-type': 'Text/HTML; charset=UTF-8' });
     expect(preview.truncations).toEqual([]);
+    const raw = compressRequest(record, true, 'redact');
+    expect(raw.requestHeaders.connection).toBe('keep-alive');
+    expect(raw.responseHeaders?.['transfer-encoding']).toBe('chunked');
   });
 
   it('bounds JSON strings and arrays and reports the sizes before truncation', () => {
@@ -217,7 +231,7 @@ describe('inspection presentation', () => {
 
   it('recognizes mislabeled JSON and redacts form fields in default and raw previews', () => {
     const json = Buffer.from('\ufeff  [{"token":"test-json"}]');
-    const form = Buffer.from('event=push&%70assword=test-form');
+    const form = Buffer.from('event=push&%70assword=test-form&private_key=test-key');
     const record = requestRecord({
       requestBody: json,
       requestBodySize: json.length,
@@ -230,9 +244,27 @@ describe('inspection presentation', () => {
       expect(JSON.stringify(preview.requestBody)).toContain('[REDACTED]');
       expect(preview.responseBody).toEqual({
         format: 'text',
-        value: 'event=push&%70assword=%5BREDACTED%5D',
+        value: 'event=push&%70assword=%5BREDACTED%5D&private_key=%5BREDACTED%5D',
       });
       expect(JSON.stringify(preview)).not.toContain('test-json');
     }
+  });
+
+  it('renders parsed JSON in redacted raw mode, including when no surviving value needs masking', () => {
+    const text = ' { "status": "queued", "status": "delivered" }\n';
+    const body = Buffer.from(text);
+    const record = requestRecord({
+      requestHeaders: { 'content-type': 'application/json' },
+      requestBody: body,
+      requestBodySize: body.length,
+    });
+    expect(compressRequest(record, true, 'redact').requestBody).toEqual({
+      format: 'text',
+      value: '{"status":"delivered"}',
+    });
+    expect(compressRequest(record, true, 'allow-unredacted-raw').requestBody).toEqual({
+      format: 'text',
+      value: text,
+    });
   });
 });

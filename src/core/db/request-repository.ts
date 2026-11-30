@@ -44,7 +44,7 @@ const listOptionsSchema = z
 export type ListRequestOptions = z.input<typeof listOptionsSchema>;
 
 const retentionLimit = z.number().int().safe().positive();
-const ageInMinutes = z
+export const ageInMinutesSchema = z
   .number()
   .int()
   .min(0)
@@ -123,7 +123,7 @@ export class RequestRepository {
   }
 
   deleteOlderThan(minutes: number): number {
-    const cutoff = Date.now() - ageInMinutes.parse(minutes) * 60_000;
+    const cutoff = Date.now() - ageInMinutesSchema.parse(minutes) * 60_000;
     return this.database.prepare<[number]>('DELETE FROM requests WHERE timestamp < ?').run(cutoff)
       .changes;
   }

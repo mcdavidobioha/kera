@@ -9,15 +9,6 @@ const credentialHeaders = new Set([
   'set-cookie',
   'x-shopify-hmac-sha256',
 ]);
-const queryNames = new Set([
-  'token',
-  'accesstoken',
-  'apikey',
-  'secret',
-  'password',
-  'sig',
-  'signature',
-]);
 const jsonNames = new Set([
   'password',
   'passwd',
@@ -30,6 +21,7 @@ const jsonNames = new Set([
   'clientsecret',
   'authorization',
 ]);
+const queryNames = new Set([...jsonNames, 'sig', 'signature']);
 
 export type JsonValue =
   string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -67,14 +59,10 @@ export function redactQuery(query: string): string {
     .join('&');
 }
 
-export function parseRedactedJson(text: string): { value: unknown; changed: boolean } {
-  let changed = false;
-  const value: unknown = JSON.parse(text.replace(/^\uFEFF/, ''), (key, entry: unknown): unknown => {
-    if (!isSensitiveJsonKey(key)) return entry;
-    changed = true;
-    return MASK;
-  });
-  return { value, changed };
+export function parseRedactedJson(text: string): unknown {
+  return JSON.parse(text.replace(/^\uFEFF/, ''), (key, entry: unknown): unknown =>
+    isSensitiveJsonKey(key) ? MASK : entry,
+  );
 }
 
 export function isSensitiveJsonKey(key: string): boolean {

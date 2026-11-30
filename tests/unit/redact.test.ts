@@ -54,10 +54,15 @@ describe('redaction', () => {
       '%74OkEn',
       'token',
       'access_token',
+      'refresh-token',
       'api_key',
       'apikey',
+      'private_key',
+      'CLIENT_SECRET',
       'secret',
       'password',
+      'passwd',
+      'authorization',
       'sig',
       'signature',
     ];
@@ -74,26 +79,23 @@ describe('redaction', () => {
         '"client_secret":"fake","Authorization":["fake"],"event":"kept"}]],"__proto__":{"token":"fake"}}',
     );
     expect(result).toEqual({
-      changed: true,
-      value: {
-        items: [
-          { PASSword: mask, passwd: mask, secret: mask },
-          { token: mask },
-          [
-            {
-              access_token: mask,
-              'refresh-token': mask,
-              api_key: mask,
-              apiKey: mask,
-              private_key: mask,
-              client_secret: mask,
-              Authorization: mask,
-              event: 'kept',
-            },
-          ],
+      items: [
+        { PASSword: mask, passwd: mask, secret: mask },
+        { token: mask },
+        [
+          {
+            access_token: mask,
+            'refresh-token': mask,
+            api_key: mask,
+            apiKey: mask,
+            private_key: mask,
+            client_secret: mask,
+            Authorization: mask,
+            event: 'kept',
+          },
         ],
-        ['__proto__']: { token: mask },
-      },
+      ],
+      ['__proto__']: { token: mask },
     });
   });
 });

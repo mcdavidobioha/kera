@@ -6,13 +6,17 @@ import {
 } from '../../config/config.js';
 import { compressRequest, type RequestInspection } from '../compression/compress-request.js';
 import { requestIdSchema } from '../db/request-record.js';
-import type { ListRequestOptions, RequestRepository } from '../db/request-repository.js';
+import {
+  ageInMinutesSchema,
+  type ListRequestOptions,
+  type RequestRepository,
+} from '../db/request-repository.js';
 import { ReplayService, type ReplayOptions, type ReplayResult } from '../replay/replay-service.js';
 import { diffPayloads, type PayloadDiffResult } from './diff-payloads.js';
 
 const MAX_LIST_LIMIT = 1000;
 const inspectOptions = z.object({ raw: z.boolean().default(false) }).strict();
-const clearOptions = z.object({ olderThanMinutes: z.number().optional() }).strict();
+const clearOptions = z.object({ olderThanMinutes: ageInMinutesSchema.optional() }).strict();
 
 export interface RequestListItem {
   id: string;
@@ -27,9 +31,14 @@ export interface RequestListItem {
   hasError: boolean;
 }
 
+type OperationFailed = { ok: false; error: { code: 'OPERATION_FAILED'; message: string } };
+
 export type InspectRequestResult =
   | { ok: true; request: RequestInspection }
-  | { ok: false; error: { code: 'REQUEST_NOT_FOUND'; message: string } };
+  | { ok: false; error: { code: 'REQUEST_NOT_FOUND'; message: string } }
+  | OperationFailed;
+
+export type ClearTrafficResult = { deletedCount: number } | OperationFailed;
 
 export class KeraService {
   readonly #redactionPolicy: RedactionPolicy;
@@ -83,14 +92,26 @@ export class KeraService {
 
   inspectRequest(id: string, options: { raw?: boolean } = {}): InspectRequestResult {
     const { raw } = inspectOptions.parse(options);
-    const record = this.repository.getById(requestIdSchema.parse(id));
-    if (record === undefined) {
+    const requestId = requestIdSchema.parse(id);
+    try {
+      const record = this.repository.getById(requestId);
+      if (record === undefined) {
+        return {
+          ok: false,
+          error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
+        };
+      }
+      return { ok: true, request: compressRequest(record, raw, this.#redactionPolicy) };
+    } catch {
+      console.error('Kera could not inspect the capture.');
       return {
         ok: false,
-        error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
+        error: {
+          code: 'OPERATION_FAILED',
+          message: 'Could not inspect the capture. Check the local SQLite database.',
+        },
       };
     }
-    return { ok: true, request: compressRequest(record, raw, this.#redactionPolicy) };
   }
 
   replayRequest(id: string, options: ReplayOptions = {}): Promise<ReplayResult> {
@@ -112,12 +133,23 @@ export class KeraService {
     return diffPayloads(this.repository.getById(a), this.repository.getById(b));
   }
 
-  clearTraffic(options: { olderThanMinutes?: number } = {}): { deletedCount: number } {
+  clearTraffic(options: { olderThanMinutes?: number } = {}): ClearTrafficResult {
     const { olderThanMinutes } = clearOptions.parse(options);
-    const deletedCount =
-      olderThanMinutes === undefined
-        ? this.repository.deleteAll()
-        : this.repository.deleteOlderThan(olderThanMinutes);
-    return { deletedCount };
+    try {
+      const deletedCount =
+        olderThanMinutes === undefined
+          ? this.repository.deleteAll()
+          : this.repository.deleteOlderThan(olderThanMinutes);
+      return { deletedCount };
+    } catch {
+      console.error('Kera could not clear captured traffic.');
+      return {
+        ok: false,
+        error: {
+          code: 'OPERATION_FAILED',
+          message: 'Could not clear captured traffic. Check the local SQLite database.',
+        },
+      };
+    }
   }
 }

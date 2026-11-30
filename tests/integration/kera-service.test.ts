@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeraService, loadConfig, openDatabase, RequestRepository } from '../../src/index.js';
+import { clearTrafficTool } from '../../src/mcp/tools/clear-traffic.js';
+import { inspectRequestTool } from '../../src/mcp/tools/inspect-request.js';
 import { requestRecord } from '../fixtures/request-record.js';
 
 let dataDir: string;
@@ -45,6 +47,7 @@ describe('KeraService', () => {
     });
   });
   it('lists compact summaries using composable filters without selecting bodies or headers', () => {
+    const body = Buffer.alloc(2 * 1024 * 1024, 0xff);
     repository.insert(
       requestRecord({
         id: 'match',
@@ -54,6 +57,10 @@ describe('KeraService', () => {
         responseStatus: 500,
         replayedFromId: 'older-capture',
         errorMessage: 'Upstream response was interrupted.',
+        requestBody: body,
+        requestBodySize: body.length,
+        responseBody: body,
+        responseBodySize: body.length,
       }),
     );
     repository.insert(
@@ -200,6 +207,51 @@ describe('KeraService', () => {
       error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
     });
     expect(() => service.inspectRequest('')).toThrow();
+  });
+
+  it('returns safe service and MCP errors for failed inspection and deletion', async () => {
+    const failure = new Error(`Cannot access ${join(dataDir, 'traffic.db')}\n    at fixture`);
+    const read = vi.spyOn(repository, 'getById').mockImplementation(() => {
+      throw failure;
+    });
+    const remove = vi.spyOn(repository, 'deleteAll').mockImplementation(() => {
+      throw failure;
+    });
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const inspectionFailure = {
+      ok: false,
+      error: {
+        code: 'OPERATION_FAILED',
+        message: 'Could not inspect the capture. Check the local SQLite database.',
+      },
+    };
+    const clearFailure = {
+      ok: false,
+      error: {
+        code: 'OPERATION_FAILED',
+        message: 'Could not clear captured traffic. Check the local SQLite database.',
+      },
+    };
+    expect(service.inspectRequest('failed')).toEqual(inspectionFailure);
+    expect(service.clearTraffic()).toEqual(clearFailure);
+    expect(await inspectRequestTool(service).call({ id: 'failed' })).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: JSON.stringify(inspectionFailure) }],
+      structuredContent: inspectionFailure,
+    });
+    expect(await clearTrafficTool(service).call({ confirm: true })).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: JSON.stringify(clearFailure) }],
+      structuredContent: clearFailure,
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(stderr.mock.calls).toEqual([
+      ['Kera could not inspect the capture.'],
+      ['Kera could not clear captured traffic.'],
+      ['Kera could not inspect the capture.'],
+      ['Kera could not clear captured traffic.'],
+    ]);
   });
 
   it('clears the requested age window or all remaining rows and returns exact counts', () => {

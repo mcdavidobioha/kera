@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ageInMinutesSchema } from '../../core/db/request-repository.js';
 import type { KeraService } from '../../core/services/kera-service.js';
 import { defineTool } from './tool.js';
 
@@ -17,12 +18,7 @@ export function clearTrafficTool(service: KeraService) {
     },
     z
       .object({
-        older_than_minutes: z
-          .number()
-          .int()
-          .min(0)
-          .max(Math.floor(Number.MAX_SAFE_INTEGER / 60_000))
-          .optional(),
+        older_than_minutes: ageInMinutesSchema.optional(),
         confirm: z.boolean().default(false),
       })
       .strict(),
@@ -41,6 +37,7 @@ export function clearTrafficTool(service: KeraService) {
       const result = service.clearTraffic(
         minutes === undefined ? {} : { olderThanMinutes: minutes },
       );
+      if ('error' in result) return result;
       return { ok: true, scope, confirmationRequired: false, ...result };
     },
   );

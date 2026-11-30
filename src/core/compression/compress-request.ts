@@ -29,6 +29,14 @@ const noisyHeaders = new Set([
   'etag',
   'if-none-match',
   'if-modified-since',
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'trailers',
+  'transfer-encoding',
+  'upgrade',
 ]);
 const usefulHeader =
   /^(?:content-type|user-agent|x-request-id|x-forwarded-for|x-kera-hop)$|stripe|github|x-hub-|webhook|signature/;
@@ -269,10 +277,10 @@ function presentBody(
       });
     }
     try {
-      const { value, changed } = parseRedactedJson(text);
+      const value = parseRedactedJson(text);
       if (raw) {
-        const displayed = changed ? JSON.stringify(value) : text;
-        return finish({ format: 'text', value: bounded(displayed, budget) });
+        // Render only the parsed, redacted value; not all source members survive parsing.
+        return finish({ format: 'text', value: bounded(JSON.stringify(value), budget) });
       }
       const compact = compactJson(value);
       shortened ||= compact.shortened;

@@ -277,6 +277,15 @@ describe('built MCP stdio entrypoint', () => {
         rawQuery: 'token=%5BREDACTED%5D',
       },
     });
+    const policyOverride = await app.call('inspect_request', {
+      id,
+      raw: true,
+      redactionPolicy: 'allow-unredacted-raw',
+    });
+    expect(policyOverride).toMatchObject({
+      isError: true,
+      structuredContent: { error: { code: 'INVALID_ARGUMENTS' } },
+    });
     const missing = await app.call('inspect_request', { id: 'not-found' });
     expect(missing).toMatchObject({
       isError: true,
@@ -346,7 +355,7 @@ describe('built MCP stdio entrypoint', () => {
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
     expect(app.stdout().endsWith('\n')).toBe(true);
-    expect(app.messages()).toHaveLength(12);
+    expect(app.messages()).toHaveLength(13);
     expect(app.stdout()).not.toContain(fixtureSecret);
     expect(app.stdout()).not.toContain('different-fixture-token');
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');

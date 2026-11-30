@@ -15,6 +15,7 @@ export { type ReplayOptions, type ReplayResult } from './core/replay/replay-serv
 export { type PayloadDiffResult } from './core/services/diff-payloads.js';
 export {
   KeraService,
+  type ClearTrafficResult,
   type InspectRequestResult,
   type RequestListItem,
 } from './core/services/kera-service.js';

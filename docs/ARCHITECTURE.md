@@ -110,15 +110,18 @@ const result = latest && service.inspectRequest(latest.id);
 - `clearTraffic({ olderThanMinutes })` returns `{ deletedCount }` for rows strictly older than
   the cutoff. Calling `clearTraffic()` deletes all rows. An adapter must handle any user
   confirmation before calling this method.
+- Operational failures in inspection and deletion return `{ ok: false, error: { code: 'OPERATION_FAILED', message } }`
+  with a safe message and a stderr diagnostic. Neither includes a filesystem path or stack trace.
 
 Inspection redacts before compression. The compressed view removes low-signal browser and
-cache headers, prioritizes diagnostic and webhook headers, and extracts text and title from HTML
-responses using an inert parser. Markup, scripts, styles, and comments are excluded from the HTML
+cache headers and connection framing headers, prioritizes diagnostic and webhook headers, and
+extracts text and title from HTML responses using an inert parser. Markup, scripts, styles, and
+comments are excluded from the HTML
 summary. JSON previews keep at most 20 entries per array and 512 UTF-16 code units per string,
 and limit nesting and total nodes. Large JSON previews can fall back to bounded JSON text.
 
 `raw: true` skips noisy-header filtering, HTML summarization, and JSON structural compaction.
-It returns UTF-8 body text, re-serializing JSON when masking changes it. Opaque bodies are
+It returns UTF-8 body text and re-serializes parsed JSON when redaction is enabled. Opaque bodies are
 represented by size and an omission reason by default, or a bounded base64 prefix when the
 operator allows unredacted raw output. Both modes adjust body display and metadata to bound the
 entire serialized inspection to 24 KiB (compressed) or 64 KiB (raw); body previews have separate

@@ -135,6 +135,8 @@ Your agent uses Kera's MCP tools in sequence:
 
 `override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
 to strings or arrays of strings. Omit `older_than_minutes` to preview all stored traffic.
+`inspect_request` with `raw: true` shows more detail within a byte limit. It still redacts by
+default and displays parsed JSON without changing the capture in SQLite.
 
 ---
 
