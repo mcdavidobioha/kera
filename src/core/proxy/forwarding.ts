@@ -22,10 +22,6 @@ export function forward(
   const method = incoming.method ?? 'GET';
   const requestTarget = incoming.url ?? '/';
   const requestHeaders = captureHeaders(incoming.rawHeaders);
-  if (Object.hasOwn(requestHeaders, HOP_HEADER)) {
-    outgoing.writeHead(508, { connection: 'close' }).end('Loop Detected');
-    return Promise.resolve();
-  }
   if (
     !requestTarget.startsWith('/') ||
     requestTarget.includes('#') ||
@@ -129,6 +125,8 @@ export function forward(
         });
         message.on('data', capture.responseBody.append).pipe(outgoing);
       });
+      // As on the listener, enforce Node's byte limit without dropping repeated fields.
+      upstream.maxHeadersCount = 0;
       upstream.on('error', (error: NodeJS.ErrnoException) => {
         if (error.code === 'ETIMEDOUT') fail(504, 'Upstream request timed out.');
         else if (error.code === 'ECONNREFUSED') fail(502, 'Upstream connection refused.');

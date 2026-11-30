@@ -75,6 +75,7 @@ function send(
         }, reject);
       },
     );
+    req.maxHeadersCount = 0;
     req.on('error', reject).end(body);
   });
 }
@@ -293,6 +294,30 @@ describe('HTTP reverse proxy and SQLite capture', () => {
     });
   });
 
+  it('preserves repeated fields within the HTTP header byte limit', async () => {
+    const values = Array.from({ length: 2100 }, () => 'v');
+    let received: string[] | undefined;
+    const upstream = await fixture((req, res) => {
+      received = req.headersDistinct.x;
+      res
+        .writeHead(
+          200,
+          values.flatMap((value) => ['y', value]),
+        )
+        .end();
+    });
+    upstream.maxHeadersCount = 0;
+    const { response } = await send(await proxy(port(upstream)), {
+      headers: values.flatMap((value) => ['x', value]),
+    });
+    expect(received).toEqual(values);
+    expect(response.headersDistinct.y).toEqual(values);
+    expect(readCapture()).toMatchObject({
+      requestHeaders: { x: values },
+      responseHeaders: { y: values },
+    });
+  });
+
   it('truncates both stored bodies without limiting what either peer receives', async () => {
     const payload = Buffer.alloc(2 * 1024 * 1024, 0xff);
     payload.write('original prefix');
@@ -307,6 +332,27 @@ describe('HTTP reverse proxy and SQLite capture', () => {
       responseBody: payload.subarray(0, 31),
       responseBodySize: payload.length,
       responseBodyTruncated: true,
+    });
+    expect(
+      database
+        .prepare('SELECT request_body_truncated, response_body_truncated FROM requests')
+        .get(),
+    ).toEqual({ request_body_truncated: 1, response_body_truncated: 1 });
+  });
+
+  it('keeps both bodies intact when they are exactly at the capture limit', async () => {
+    const payload = Buffer.from([0x00, 0x80, 0xff]);
+    const upstream = await fixture((req, res) => req.pipe(res));
+    const server = await proxy(port(upstream), { maxBodyBytes: payload.length });
+    const { body } = await send(server, { method: 'POST', body: payload });
+    expect(body).toEqual(payload);
+    expect(readCapture()).toMatchObject({
+      requestBody: payload,
+      requestBodySize: payload.length,
+      requestBodyTruncated: false,
+      responseBody: payload,
+      responseBodySize: payload.length,
+      responseBodyTruncated: false,
     });
   });
 
@@ -341,11 +387,76 @@ describe('HTTP reverse proxy and SQLite capture', () => {
     expect(readCapture().responseStatus).toBe(307);
   });
 
-  it('rejects an existing hop header, including an empty value', async () => {
+  it.each([undefined, '100-continue', 'unsupported'])(
+    'rejects an existing empty hop header before reading the body (Expect: %s)',
+    async (expectation) => {
+      const called = vi.fn<RequestListener>((_req, res) => res.end());
+      const upstream = await fixture(called);
+      const server = await proxy(port(upstream));
+      const continued = vi.fn();
+      const status = await new Promise<number | undefined>((resolve, reject) => {
+        const req = request(
+          {
+            host,
+            port: port(server),
+            method: 'POST',
+            headers: {
+              'X-Kera-Hop': '',
+              'Content-Length': '32',
+              ...(expectation ? { Expect: expectation } : {}),
+            },
+          },
+          (res) => {
+            void buffer(res).then(() => {
+              resolve(res.statusCode);
+            }, reject);
+          },
+        );
+        req.on('error', reject).on('continue', continued).flushHeaders();
+      });
+      expect(status).toBe(508);
+      expect(continued).not.toHaveBeenCalled();
+      expect(called).not.toHaveBeenCalled();
+      expect(repository.listSummaries()).toEqual([]);
+    },
+  );
+
+  it('handles 100-continue locally and forwards the body without Expect', async () => {
+    const payload = Buffer.from([0x00, 0x80, 0xff]);
+    let upstreamHeaders: IncomingMessage['headers'] | undefined;
+    const upstream = await fixture((req, res) => {
+      upstreamHeaders = req.headers;
+      req.pipe(res);
+    });
+    const server = await proxy(port(upstream));
+    const body = await new Promise<Buffer>((resolve, reject) => {
+      const req = request(
+        {
+          host,
+          port: port(server),
+          method: 'POST',
+          headers: { Expect: '100-continue', 'Content-Length': String(payload.length) },
+        },
+        (res) => void buffer(res).then(resolve, reject),
+      );
+      req
+        .on('error', reject)
+        .on('continue', () => req.end(payload))
+        .flushHeaders();
+    });
+    expect(body).toEqual(payload);
+    expect(upstreamHeaders).toBeDefined();
+    expect(upstreamHeaders?.expect).toBeUndefined();
+    expect(readCapture().requestBody).toEqual(payload);
+  });
+
+  it('rejects unsupported expectations without forwarding or capture', async () => {
     const called = vi.fn<RequestListener>((_req, res) => res.end());
     const upstream = await fixture(called);
-    const { response } = await send(await proxy(port(upstream)), { headers: ['X-Kera-Hop', ''] });
-    expect(response.statusCode).toBe(508);
+    const { response } = await send(await proxy(port(upstream)), {
+      headers: ['Expect', 'unsupported'],
+    });
+    expect(response.statusCode).toBe(417);
     expect(called).not.toHaveBeenCalled();
     expect(repository.listSummaries()).toEqual([]);
   });
@@ -449,12 +560,18 @@ describe('HTTP reverse proxy and SQLite capture', () => {
     const stdout = vi.spyOn(process.stdout, 'write');
     const upstream = await fixture((_req, res) => res.writeHead(202).end('still forwarded'));
     const server = await proxy(port(upstream));
-    database.close();
+    database.pragma('query_only = ON');
     for (const path of ['/first', '/second']) {
       const { body, response } = await send(server, { path });
       expect(response.statusCode).toBe(202);
       expect(body.toString()).toBe('still forwarded');
     }
+    expect(repository.listSummaries()).toEqual([]);
+
+    database.pragma('query_only = OFF');
+    const { response } = await send(server, { path: '/recovered' });
+    expect(response.statusCode).toBe(202);
+    expect(readCapture().path).toBe('/recovered');
     expect(stderr).toHaveBeenCalledTimes(2);
     expect(stderr).toHaveBeenCalledWith(expect.stringContaining('Check the SQLite database.'));
     expect(stdout).not.toHaveBeenCalled();
@@ -477,6 +594,32 @@ describe('HTTP reverse proxy and SQLite capture', () => {
     );
     expect(stderr).toHaveBeenCalledTimes(2);
     expect(stdout).not.toHaveBeenCalled();
+  });
+
+  it('binds to the configured IPv6 loopback address', async () => {
+    const upstream = await fixture();
+    const config = await loadConfig(
+      { dataDir, listenHost: '::1', targetUrl: `http://${host}:${String(port(upstream))}` },
+      {},
+    );
+    const server = await startProxyServer({ ...config, listenPort: 0 }, repository);
+    servers.add(server);
+    expect(server.address()).toMatchObject({ address: '::1', family: 'IPv6' });
+  });
+
+  it('rejects an empty bind address instead of listening on all interfaces', async () => {
+    const upstream = await fixture();
+    const config = await loadConfig(
+      { dataDir, targetUrl: `http://${host}:${String(port(upstream))}` },
+      {},
+    );
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(
+      startProxyServer({ ...config, listenHost: '', listenPort: 0 }, repository).then((server) => {
+        servers.add(server);
+      }),
+    ).rejects.toThrow(/KERA_LISTEN_HOST/);
+    expect(stderr).toHaveBeenCalledOnce();
   });
 
   it('rejects a self-target when starting the listener', async () => {

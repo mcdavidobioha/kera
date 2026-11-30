@@ -89,7 +89,8 @@ function unbracket(host: string): string {
   return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
 }
 
-function isListenHost(host: string): boolean {
+export function isListenHost(host: unknown): host is string {
+  if (typeof host !== 'string') return false;
   if (host.includes('%')) return false;
   const unbracketed = unbracket(host);
   if (unbracketed !== host) return isIP(unbracketed) === 6;

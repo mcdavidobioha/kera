@@ -64,8 +64,9 @@ const server = await startProxyServer(config, repository);
 ```
 
 1. Hono and `@hono/node-server` accept HTTP on `listenHost` and `listenPort`. Startup rejects a
-   target that points to the listener and writes bind failures to stderr. A client request with
-   any `x-kera-hop` header receives `508 Loop Detected` without forwarding or capture.
+   missing or invalid bind host or a target that points to the listener, and writes bind failures
+   to stderr. A client request with any `x-kera-hop` header receives `508 Loop Detected` before
+   Kera reads the body or sends `100 Continue`, with no forwarding or capture.
 2. The proxy assigns a UUID and records the start time. It forwards the original method,
    origin-form path, and query (including escaping and separators) using Node's raw HTTP bindings.
    Only the configured target's HTTP or HTTPS origin is used. Upstream redirects are returned to
@@ -73,9 +74,9 @@ const server = await startProxyServer(config, repository);
 3. Both directions remove connection-specific headers, including every field named by any
    `Connection` header. Outbound requests get the upstream `Host`, `x-kera-hop: 1`, and fresh
    framing: a streamed request body uses chunked transfer encoding instead of the client's
-   `Content-Length` or transfer framing. Node handles `Expect: 100-continue` at the listener.
+   `Content-Length` or transfer framing. Kera handles `Expect: 100-continue` at the listener.
    The captured header maps use the original headers on each side, with lowercase keys and
-   separate values for repeated headers such as `Set-Cookie`.
+   separate values for repeated headers such as `Set-Cookie`. Node's header byte limit still applies.
 4. The proxy streams both bodies with backpressure. Capture retains up to `maxBodyBytes` per body
    while counting all observed bytes. A truncation flag means the capture limit was exceeded.
    Interrupted streams also record an error and the number of bytes received before interruption.

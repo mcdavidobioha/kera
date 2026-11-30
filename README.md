@@ -160,7 +160,7 @@ for accepted values and storage permissions.
 
 - **Local-First Storage:** Captures are stored locally in `~/.kera/traffic.db` by default (`0600` permissions on POSIX). The proxy sends traffic to your configured target.
 - **Automatic Secret Redaction:** Default inspection masks credential headers, webhook signatures, and recognized sensitive query and body fields.
-- **SSRF & Loop Guards:** Replays are strictly restricted to your configured target URL, and Kera blocks self-forwarding loops (`x-kera-hop`).
+- **SSRF & Loop Guards:** Replays are strictly restricted to your configured target URL. Kera rejects requests with `x-kera-hop` before accepting their bodies.
 - **Protocol-Clean `stdio`:** All diagnostic logs write exclusively to `stderr` so MCP JSON-RPC messages on `stdout` are never corrupted.
 
 Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsible-use guidelines.

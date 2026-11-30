@@ -1,10 +1,16 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { getRequestListener, RequestError, type HttpBindings } from '@hono/node-server';
 import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response';
 import { Hono } from 'hono';
-import { parseTargetUrl, rejectSelfTarget, type KeraConfig } from '../../config/config.js';
+import {
+  isListenHost,
+  parseTargetUrl,
+  rejectSelfTarget,
+  type KeraConfig,
+} from '../../config/config.js';
 import type { RequestRepository } from '../db/request-repository.js';
 import { forward } from './forwarding.js';
+import { HOP_HEADER } from './http-headers.js';
 
 export async function startProxyServer(
   config: KeraConfig,
@@ -38,18 +44,41 @@ export async function startProxyServer(
       return new Response('Internal Server Error', { status: 500 });
     },
   });
-  const server = createServer((incoming, outgoing) => {
+  function dispatch(
+    incoming: IncomingMessage,
+    outgoing: ServerResponse,
+    expectation?: 'continue' | 'unsupported',
+  ): void {
+    if (Object.hasOwn(incoming.headers, HOP_HEADER)) {
+      outgoing.writeHead(508, { connection: 'close' }).end('Loop Detected');
+      return;
+    }
+    if (expectation === 'unsupported') {
+      outgoing.writeHead(417, { connection: 'close' }).end();
+      return;
+    }
+    if (expectation === 'continue') outgoing.writeContinue();
     void handleRequest(incoming, outgoing).catch(() => {
       console.error('Kera could not dispatch an incoming HTTP request.');
       outgoing.destroy();
     });
+  }
+
+  const server = createServer(dispatch);
+  // Keep Node's header byte limit, but don't silently discard fields by count.
+  server.maxHeadersCount = 0;
+  server.on('checkContinue', (incoming, outgoing) => {
+    dispatch(incoming, outgoing, 'continue');
+  });
+  server.on('checkExpectation', (incoming, outgoing) => {
+    dispatch(incoming, outgoing, 'unsupported');
   });
 
   const { listenHost, listenPort } = config;
   try {
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
-      server.listen(listenPort, listenHost, () => {
+      server.listen({ port: listenPort, host: listenHost }, () => {
         server.off('error', reject);
         resolve();
       });
@@ -71,6 +100,9 @@ export async function startProxyServer(
 
 async function validateProxyConfig(config: KeraConfig, timeoutMs: number): Promise<URL> {
   try {
+    if (!isListenHost(config.listenHost)) {
+      throw new Error('Set listenHost (KERA_LISTEN_HOST) to a valid hostname or IP address.');
+    }
     if (!Number.isSafeInteger(config.maxBodyBytes) || config.maxBodyBytes < 1) {
       throw new Error('Set maxBodyBytes (KERA_MAX_BODY_BYTES) to a positive safe integer.');
     }
