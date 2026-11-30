@@ -58,6 +58,8 @@ pnpm run build
 Replace `/absolute/path/to/kera` with your checkout path and point `--target` at your local app.
 After npm publication, the same entrypoint will be available via `npx -y @kera/mcp`.
 
+Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
+
 ### Claude Code
 
 ```bash
