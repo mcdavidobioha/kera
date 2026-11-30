@@ -1,0 +1,102 @@
+{
+  "name": "@kera/mcp",
+  "version": "0.1.0",
+  "description": "Your local webhook and network antenna for AI coding agents. Capture, inspect, redact, and replay local HTTP traffic over MCP.",
+  "type": "module",
+  "bin": {
+    "kera-mcp": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/index.ts",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm test && pnpm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "webhook",
+    "proxy",
+    "http",
+    "reverse-proxy",
+    "typescript",
+    "debugging",
+    "ai-agents",
+    "kera",
+    "claude-code",
+    "mcp-server",
+    "claude",
+    "gpt",
+    "llm",
+    "openai",
+    "anthropic",
+    "cursor",
+    "developer-tools",
+    "network-traffic",
+    "http-inspection",
+    "http-redaction",
+    "http-replay",
+    "http-debugging",
+    "http-proxy",
+    "http-monitoring",
+    "http-capture",
+    "http-debugger"
+  ],
+  "author": "mcdavidobioha <mcdavidobioha@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mcdavidobioha/kera.git"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "better-sqlite3": "^11.7.0",
+    "fastmcp": "^1.20.5",
+    "hono": "^4.6.15",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.31.1",
+    "@eslint/js": "^9.17.0",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.2",
+    "eslint": "^9.17.0",
+    "eslint-config-prettier": "^9.1.0",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "tsup": "^8.3.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.2",
+    "vitest": "^2.1.8"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild"
+    ]
+  }
+}

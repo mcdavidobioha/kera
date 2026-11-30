@@ -1,0 +1,21 @@
+# Kera Product Roadmap
+
+## Phase 1 — `@kera/mcp` (Current)
+
+- [x] **Milestone 0:** TypeScript ESM foundation, quality gates, CI, agent rules, skills, and design documentation
+- [ ] **Milestone 1:** Configuration validation & SQLite persistence with migrations and ring-buffer pruning
+- [ ] **Milestone 2:** Local HTTP reverse proxy & faithful byte/header capture
+- [ ] **Milestone 3:** Centralized redaction & LLM context compression
+- [ ] **Milestone 4:** Safe replay engine & JSON payload diff
+- [ ] **Milestone 5:** MCP `stdio` server & Phase 1 tool suite
+- [ ] **Milestone 6:** Stripe/GitHub provider detection, smoke tests & npm release readiness
+
+## Phase 2 — Standalone `kera` CLI (Planned)
+
+- Terminal commands (`kera listen`, `kera requests`, `kera inspect`, `kera replay`, `kera clear`) backed by Phase 1 core modules.
+- Live terminal request streaming and optional opt-in tunneling.
+
+## Phase 3 — Kera Dashboard & Optional Relay (Planned)
+
+- Local browser UI on a configurable port for visual inspection, payload diffs, and one-click replay.
+- Optional hosted webhook relay for persistent public URLs.
