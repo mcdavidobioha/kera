@@ -13,6 +13,10 @@ Replace `/absolute/path/to/kera` below with the checkout path. Once `@kera/mcp` 
 the same process can be launched with `npx -y @kera/mcp` followed by the Kera flags.
 Run one MCP instance per capture port. See [Configuration](CONFIGURATION.md) for flags
 and `KERA_*` environment variables.
+Supply the required upstream URL with `--target` or `KERA_TARGET_URL`. To change the default
+proxy bind of `127.0.0.1:4000`, use `--host`/`KERA_LISTEN_HOST` and `--port`/`KERA_LISTEN_PORT`.
+Flags take precedence over their environment variables; `KERA_REDACTION_POLICY` is environment-only
+when launching the MCP process.
 
 ## Claude Code
 
@@ -103,7 +107,8 @@ stdout. Look at the client's MCP logs for startup errors on stderr. If startup r
 
 For `clear_traffic`, omit `older_than_minutes` to select all captures. Review the reported
 scope before confirming with the same arguments. Confirmed calls return the scope and exact
-`deletedCount`. Ask before replaying requests with external side effects.
+`deletedCount` on success; an operational error still reports the requested scope. Ask before
+replaying requests with external side effects.
 
 Omit `override_body` to replay the captured bytes. If a replay changes a signed webhook body,
 check `warnings` for `SIGNATURE_MAY_BE_INVALID` before interpreting the upstream response.

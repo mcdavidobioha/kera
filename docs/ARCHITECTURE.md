@@ -28,13 +28,14 @@ one JSON-RPC message per line; startup and error diagnostics go to stderr.
 
 MCP handlers validate tool inputs and return structured data plus a JSON text representation
 for clients that read text results. List output is capped at 24 KiB of summaries and tool
-payloads at 64 KiB. Tool errors include a code and message; unexpected failures receive a
-generic diagnostic. `clear_traffic` returns the requested scope without deleting anything
-unless `confirm: true` is supplied.
+data at 64 KiB before the adapter wraps it with both representations. Tool errors include a
+code and message; unexpected failures receive a generic diagnostic. `clear_traffic` returns
+the requested scope without deleting anything unless `confirm: true` is supplied.
 
 On `SIGINT`, `SIGTERM`, or stdin closure, Kera stops accepting MCP calls and HTTP
 connections. It allows active tool calls to finish and gives active HTTP connections up to
-five seconds to drain before closing SQLite.
+five seconds to drain before closing SQLite. It then gives already queued stdout replies up to
+one second to flush so an MCP client that has stopped reading cannot hold the process open.
 
 ## Future workspaces
 

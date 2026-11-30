@@ -37,7 +37,7 @@ export function clearTrafficTool(service: KeraService) {
       const result = service.clearTraffic(
         minutes === undefined ? {} : { olderThanMinutes: minutes },
       );
-      if ('error' in result) return result;
+      if ('error' in result) return { ...result, scope, confirmationRequired: false };
       return { ok: true, scope, confirmationRequired: false, ...result };
     },
   );

@@ -1,4 +1,5 @@
 import type { Server as HttpServer } from 'node:http';
+import { finished } from 'node:stream/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -80,6 +81,24 @@ function closeProxy(proxy: HttpServer): Promise<void> {
   });
 }
 
+async function drainStdout(): Promise<void> {
+  const stdout = process.stdout;
+  if (stdout.writableLength === 0) return;
+  const flushed = finished(stdout, {
+    readable: false,
+    cleanup: true,
+    signal: AbortSignal.timeout(1000),
+  });
+  stdout.end();
+  try {
+    await flushed;
+  } catch {
+    // Cleanup is complete. A stalled client must not hold this CLI process open.
+    console.error('Kera could not flush queued stdout replies. Check the MCP client connection.');
+    process.exit();
+  }
+}
+
 export async function runMcp(args: string[], version: string): Promise<void> {
   let database: ReturnType<typeof openDatabase> | undefined;
   let proxy: HttpServer | undefined;
@@ -150,6 +169,7 @@ export async function runMcp(args: string[], version: string): Promise<void> {
     } finally {
       process.off('SIGINT', stop).off('SIGTERM', stop);
       process.stdin.off('end', stop).off('close', stop).off('error', ioError);
+      await drainStdout();
       process.stdout.off('error', ioError);
     }
   }

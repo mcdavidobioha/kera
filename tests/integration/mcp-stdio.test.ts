@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -154,9 +155,9 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = execut
   }
   async function call(name: string, args?: Record<string, unknown>) {
     const result = CallToolResultSchema.parse(await rpc('tools/call', { name, arguments: args }));
-    expect(result.content).toEqual([
-      { type: 'text', text: JSON.stringify(result.structuredContent) },
-    ]);
+    const text = JSON.stringify(result.structuredContent);
+    expect(result.content).toEqual([{ type: 'text', text }]);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(64 * 1024);
     return result;
   }
   const instance = {
@@ -291,10 +292,28 @@ describe('built MCP stdio entrypoint', () => {
       isError: true,
       structuredContent: { error: { code: 'REQUEST_NOT_FOUND' } },
     });
-    const invalid = await app.call('list_requests', { limit: 0, [fixtureSecret]: fixtureSecret });
-    expect(invalid).toMatchObject({
+    const invalidCalls: [string, Record<string, unknown>][] = [
+      ['list_requests', { limit: 0, [fixtureSecret]: fixtureSecret }],
+      ['replay_request', { id, override_body: { fixture: fixtureSecret } }],
+      ['diff_payloads', { id_a: id }],
+      ['clear_traffic', { confirm: 'true', older_than_minutes: 1 }],
+    ];
+    for (const invalid of await Promise.all(
+      invalidCalls.map(([name, args]) => app.call(name, args)),
+    )) {
+      expect(invalid).toMatchObject({
+        isError: true,
+        structuredContent: {
+          error: {
+            code: 'INVALID_ARGUMENTS',
+            message: 'Check the tool schema for required fields, types, and limits.',
+          },
+        },
+      });
+    }
+    expect(await app.call(fixtureSecret)).toMatchObject({
       isError: true,
-      structuredContent: { error: { code: 'INVALID_ARGUMENTS' } },
+      structuredContent: { error: { code: 'UNKNOWN_TOOL' } },
     });
 
     const override = JSON.stringify({ nested: { value: 2 }, token: 'different-fixture-token' });
@@ -334,6 +353,13 @@ describe('built MCP stdio entrypoint', () => {
       deletedCount: 0,
     });
     expect(
+      (await app.call('clear_traffic', { older_than_minutes: 60 })).structuredContent,
+    ).toMatchObject({
+      scope: { type: 'older_than', minutes: 60 },
+      confirmationRequired: true,
+      deletedCount: 0,
+    });
+    expect(
       (await app.call('clear_traffic', { older_than_minutes: 60, confirm: true }))
         .structuredContent,
     ).toMatchObject({
@@ -355,7 +381,7 @@ describe('built MCP stdio entrypoint', () => {
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
     expect(app.stdout().endsWith('\n')).toBe(true);
-    expect(app.messages()).toHaveLength(13);
+    expect(app.messages()).toHaveLength(18);
     expect(app.stdout()).not.toContain(fixtureSecret);
     expect(app.stdout()).not.toContain('different-fixture-token');
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');
@@ -540,6 +566,9 @@ describe('built MCP stdio entrypoint', () => {
         KERA_LISTEN_PORT: String(listenPort),
         KERA_LISTEN_HOST: host,
         KERA_DATA_DIR: dataDir,
+        KERA_MAX_STORED_REQUESTS: '5',
+        KERA_MAX_BODY_BYTES: '8',
+        KERA_REDACTION_POLICY: 'redact',
         KERA_LOG_LEVEL: 'error',
       });
       await app.initialize();
@@ -561,6 +590,74 @@ describe('built MCP stdio entrypoint', () => {
     },
     10_000,
   );
+
+  it('exits on SIGTERM even if the client stops reading queued replies', async () => {
+    const body = Buffer.alloc(20 * 1024, 0x61);
+    const database = openDatabase(dataDir);
+    try {
+      new RequestRepository(database, 100).insert(
+        requestRecord({
+          requestBody: body,
+          requestBodySize: body.length,
+          responseBody: body,
+          responseBodySize: body.length,
+        }),
+      );
+    } finally {
+      database.close();
+    }
+    const upstream = await listen();
+    const listenPort = await unusedPort();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(listenPort),
+      '--data-dir',
+      dataDir,
+    ]);
+    await app.initialize();
+    expect(
+      (await app.call('inspect_request', { id: 'capture-1', raw: true })).structuredContent,
+    ).toMatchObject({
+      ok: true,
+      request: {
+        mode: 'raw',
+        truncations: [
+          { field: 'requestBody', truncated: true },
+          { field: 'responseBody', truncated: true },
+        ],
+      },
+    });
+    app.child.stdout.pause();
+    try {
+      const firstReply = once(app.child.stdout, 'readable', { signal: AbortSignal.timeout(4000) });
+      const requests = Array.from({ length: 8 }, (_, index) =>
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: index + 3,
+          method: 'tools/call',
+          params: { name: 'inspect_request', arguments: { id: 'capture-1', raw: true } },
+        }),
+      );
+      app.child.stdin.write(`${requests.join('\n')}\n`);
+      await firstReply;
+      app.child.stdout.pause();
+      const exited = once(app.child, 'exit', { signal: AbortSignal.timeout(4000) });
+      app.child.kill('SIGTERM');
+      expect(await exited).toEqual([0, null]);
+    } finally {
+      app.child.stdout.resume();
+    }
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    await expect(fetch(url(listenPort))).rejects.toThrow();
+    const reopened = openDatabase(dataDir);
+    try {
+      expect(new RequestRepository(reopened, 100).listSummaries()).toHaveLength(1);
+    } finally {
+      reopened.close();
+    }
+  }, 12_000);
 
   it('persists a replay already in progress when the MCP process receives SIGTERM', async () => {
     let upstreamResponse: ServerResponse | undefined;

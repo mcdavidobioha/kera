@@ -239,10 +239,15 @@ describe('KeraService', () => {
       content: [{ type: 'text', text: JSON.stringify(inspectionFailure) }],
       structuredContent: inspectionFailure,
     });
+    const clearToolFailure = {
+      ...clearFailure,
+      scope: { type: 'all' },
+      confirmationRequired: false,
+    };
     expect(await clearTrafficTool(service).call({ confirm: true })).toEqual({
       isError: true,
-      content: [{ type: 'text', text: JSON.stringify(clearFailure) }],
-      structuredContent: clearFailure,
+      content: [{ type: 'text', text: JSON.stringify(clearToolFailure) }],
+      structuredContent: clearToolFailure,
     });
     expect(read).toHaveBeenCalledTimes(2);
     expect(remove).toHaveBeenCalledTimes(2);
