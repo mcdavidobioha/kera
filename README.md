@@ -272,27 +272,28 @@ Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsi
 
 ## Privacy & Data Handling
 
-- **Local-first execution:** Kera runs on your machine. No Kera cloud servers, Kera accounts,
-  analytics, cloud sync, or telemetry. The Kera runtime sends **0 bytes** to Kera infrastructure.
+- **100% local-first execution:** Kera runs on your machine without Kera cloud servers,
+  user accounts, analytics, cloud sync, or telemetry. The Kera runtime sends **0 bytes** to
+  Kera infrastructure. The local dashboard serves its own assets and uses system fonts:
+  no external asset CDN calls.
 - **Storage and deletion:** Kera stores captures in `~/.kera/traffic.db` by default (`0600`
   on POSIX). The database can contain original headers and body bytes, including secrets.
-  To delete captures, use `kera clear` or call `clear_traffic` with `confirm: true`. To remove all
-  local Kera data, stop Kera and delete `~/.kera/` (or your configured data directory).
+  To delete captures, run `kera clear` and confirm, or call `clear_traffic` with
+  `confirm: true`. To remove the store, stop Kera and delete `~/.kera/` (or your configured
+  data directory).
 
-**What can leave your machine:**
+**What can leave your machine when you connect an AI client or enable a tunnel:**
 
-1. **AI context:** When you or your MCP client requests traffic, Kera returns the tool result
-   over local `stdio`. Inspection is redacted by default. Your client may include the result
-   in its context for your chosen model provider (such as Anthropic or OpenAI). Kera does not
-   make model calls itself.
-2. **Public tunnels:** Off by default. With `--tunnel` (or `KERA_TUNNEL=true` for MCP), requests
-   and responses pass through Cloudflare Quick Tunnels. `cloudflared` delivers incoming
-   requests to your local `127.0.0.1` listener.
-3. **Dashboard icons:** Built-in SVGs are served locally and work offline. The dashboard does
-   not look up icons through Logo.dev or fetch favicons from captured domains.
+1. **LLM context:** When you or your editor's MCP client invokes an inspection tool, Kera
+   returns request and response excerpts over local `stdio`, redacted by default. The client
+   may include them in the context it sends to your chosen model provider (such as Anthropic
+   or OpenAI). Kera does not contact the model provider directly.
+2. **Public tunnels (`--tunnel`):** Off by default. If enabled, public webhook requests and
+   responses transit Cloudflare Quick Tunnels. `cloudflared` delivers requests to your
+   local `127.0.0.1` listener.
 
-The proxy also sends traffic to the upstream you configure. If that target is remote, forwarded
-and replayed requests leave your machine. See [Security](docs/SECURITY.md) and the
+Kera forwards and replays requests to your configured upstream, so a remote target receives
+that traffic even without a tunnel. See [the security guide](docs/SECURITY.md) and the
 [Privacy and Data Handling wiki page](https://github.com/mcdavidobioha/kera/wiki/Privacy-and-Data-Handling).
 
 ---
