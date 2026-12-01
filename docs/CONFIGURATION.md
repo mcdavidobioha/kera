@@ -3,6 +3,7 @@
 The MCP entrypoint passes explicit startup flags to `loadConfig(options)`. Flags take
 precedence over environment variables, then defaults. Use `--flag value` or `--flag=value`
 for value-taking flags. Use `--tunnel` on its own to enable tunneling.
+Run `kera-mcp --help` to list standalone MCP options without opening a listener or database.
 See [MCP Client Setup](MCP_SETUP.md) for client JSON examples. The table covers MCP
 startup; `--ui-port` is a terminal dashboard option.
 

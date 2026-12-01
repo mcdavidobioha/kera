@@ -208,7 +208,7 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     expect(snapshot.code).toBe(0);
     const parsed = z
       .object({
-        instances: z.array(z.object({ pid: z.number(), uptimeMs: z.number() }).passthrough()),
+        instances: z.array(z.looseObject({ pid: z.number(), uptimeMs: z.number() })),
       })
       .parse(JSON.parse(snapshot.stdout));
     expect(parsed.instances).toHaveLength(2);

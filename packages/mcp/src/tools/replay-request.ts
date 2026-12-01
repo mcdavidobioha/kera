@@ -23,7 +23,9 @@ export function replayRequestTool(service: KeraService) {
           .max(8 * 1024 * 1024)
           .nullable()
           .optional(),
-        override_headers: z.record(z.union([z.string(), z.array(z.string())])).optional(),
+        override_headers: z
+          .record(z.string(), z.union([z.string(), z.array(z.string())]))
+          .optional(),
       })
       .strict(),
     ({ id, override_body, override_headers }) =>

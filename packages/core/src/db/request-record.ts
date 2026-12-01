@@ -44,7 +44,7 @@ export const headerJsonSchema = z
   })
   .pipe(headerMapSchema);
 
-const nonnegativeInteger = z.number().int().safe().nonnegative();
+const nonnegativeInteger = z.number().int().nonnegative();
 export const requestIdSchema = z.string().min(1);
 export const statusSchema = z.number().int().min(100).max(999);
 const nullableText = z.string().nullable();

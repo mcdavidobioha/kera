@@ -25,9 +25,13 @@ Use `kera tui` to watch an existing listener from the terminal or `kera ui` to o
 the traffic dashboard at `http://127.0.0.1:4040`. Use `kera listen 3000 --dashboard`
 to run the proxy and dashboard together.
 
-Use `kera mcp --target 3000` to run the MCP `stdio` server from an MCP client configuration.
+Use `kera mcp --target http://127.0.0.1:3000` to run the MCP `stdio` server from an MCP
+client configuration.
 It accepts the same MCP flags as `kera-mcp`, including `--tunnel`, `--data-dir`, and
 `--max-requests`.
+
+Use `kera status` to list active instances and `kera stop --port 4000` to stop a registered
+instance gracefully. Run `kera update --check` to check npm without installing anything.
 
 If the global `kera` name is already in use, run `npx --yes --package=kera-terminal -- kera`
 with the same arguments. See the

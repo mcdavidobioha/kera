@@ -1,6 +1,5 @@
 import { ToolSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
-import type { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 
 const maxResultBytes = 64 * 1024;
 
@@ -27,10 +26,10 @@ export function toolResult(result: ToolData): CallToolResult {
 
 export function defineTool<Args>(
   tool: Omit<Tool, 'inputSchema'>,
-  schema: z.ZodType<Args, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<Args>,
   execute: (args: Args) => ToolData | Promise<ToolData>,
 ): RegisteredTool {
-  const inputSchema = zodToJsonSchema(schema, { $refStrategy: 'none' });
+  const inputSchema = z.toJSONSchema(schema, { io: 'input' });
   delete inputSchema.$schema;
   return {
     definition: ToolSchema.parse({ ...tool, inputSchema }),

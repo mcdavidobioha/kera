@@ -474,7 +474,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     const status = (await app.call('get_status')).structuredContent;
     const instances = z
       .object({
-        instances: z.array(z.object({ pid: z.number() }).passthrough()),
+        instances: z.array(z.looseObject({ pid: z.number() })),
       })
       .parse(status).instances;
     expect(instances).toHaveLength(2);
@@ -1009,6 +1009,18 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
   });
+
+  it.each(['--help', '-h'])(
+    'prints standalone usage with %s without initializing MCP',
+    async (flag) => {
+      const app = launch([flag], { KERA_DATA_DIR: dataDir });
+      expect(await app.closed).toEqual({ code: 0, signal: null });
+      expect(app.stdout()).toMatch(/^Usage: kera-mcp/);
+      expect(app.stdout()).toContain('--target <url>');
+      expect(app.stderr()).toBe('');
+      expect(readdirSync(dataDir)).toEqual([]);
+    },
+  );
 
   it('reports invalid startup arguments on stderr without echoing their contents', async () => {
     const app = launch([`--${fixtureSecret}`]);
