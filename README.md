@@ -1,8 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/kera-logo-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/logos/kera-logo-light.svg" />
-    <img alt="Kera — Local Webhook & Network Antenna for AI Coding Agents" src="assets/logos/kera-logo-dark.svg" width="320" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/logos/kera-logo-dark.svg" />
+    <img alt="Kera — Local Webhook & Network Antenna for AI Coding Agents" src="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/logos/kera-logo-light.svg" width="320" />
   </picture>
 
   <h3>Your local webhook and network antenna for AI coding agents.</h3>
@@ -11,7 +10,6 @@
   <p>
     <a href="https://www.npmjs.com/package/kera-mcp"><img src="https://img.shields.io/npm/v/kera-mcp?color=10B981&label=npm" alt="npm version" /></a>
     <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
-    <a href="https://glama.ai/mcp/servers/mcdavidobioha/kera"><img src="https://glama.ai/mcp/servers/mcdavidobioha/kera/badge" alt="Glama MCP Server" /></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
   </p>
