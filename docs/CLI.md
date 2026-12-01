@@ -155,7 +155,8 @@ kera replay "$request_id" --target 3000 \
 kera replay "$request_id" --target http://127.0.0.1:3000 --body @fixture.json
 ```
 
-Replaying invokes the upstream handler again. A changed signed webhook body is not re-signed.
+Replaying invokes the upstream handler again. Truncated or interrupted uploads require an
+explicit `--body` override. A changed signed webhook body is not re-signed.
 
 ## Clear captures
 

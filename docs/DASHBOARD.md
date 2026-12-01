@@ -57,7 +57,8 @@ that port so core replay excludes it.
 3. Use **Replay original** to send the stored bytes once, or **Edit & replay** to
    replace or remove the body and override selected headers. A body pasted from a
    preview may be redacted, abbreviated, or reformatted. Replaying invokes the
-   upstream handler again; changing a signed payload may invalidate its signature.
+   upstream handler again. A truncated or interrupted upload requires an explicit body
+   override. Changing a signed payload may invalidate its signature.
 4. Open the new linked exchange or choose **Compare original & replay**. **Compare
    payloads** also accepts two arbitrary capture IDs. The diff compares complete
    UTF-8 JSON request bodies and keeps sensitive fields masked. Switch between

@@ -80,11 +80,11 @@ excludes its own MCP session unless explicitly included.
 
 ## Inspection redaction
 
-| Surface                               | Masked values                                                                                                                                                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| HTTP headers                          | `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `x-shopify-hmac-sha256`, and names containing `token`, `secret`, `key`, `password`, or `signature`. Header names stay identifiable and lowercase; repeated values stay separate. |
-| Query and URL-encoded form parameters | The credential fields listed below. Kera matches decoded names and retains the original spelling, order, and unrelated parameters.                                                                                                               |
-| JSON bodies                           | The credential fields listed below at any depth, including within arrays. The entire matching value is replaced.                                                                                                                                 |
+| Surface                               | Masked values                                                                                                                                                                                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP headers                          | `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `x-shopify-hmac-sha256`, `verif-hash`, and names containing `token`, `secret`, `key`, `password`, or `signature`. Header names stay identifiable and lowercase; repeated values stay separate. |
+| Query and URL-encoded form parameters | The credential fields listed below. Kera matches decoded names and retains the original spelling, order, and unrelated parameters.                                                                                                                             |
+| JSON bodies                           | The credential fields listed below at any depth, including within arrays. The entire matching value is replaced.                                                                                                                                               |
 
 Credential fields include `password`, `passwd`, `secret`, `token`, `access_token`,
 `refresh_token`, `api_key`, `apikey`, `private_key`, `client_secret`, `authorization`,
@@ -127,3 +127,5 @@ authority and framing headers and rejects a destination that overlaps its listen
 Replay can invoke the upstream handler again. A timeout or upstream error does not mean the
 handler had no side effects. Kera sends each replay once and never automatically retries.
 Payload diffs always redact sensitive JSON fields, regardless of the inspection policy.
+Interrupted uploads require an explicit replay body override, even if every observed byte
+fit within the capture limit.

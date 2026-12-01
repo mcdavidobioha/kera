@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { isIncompleteRequestBody } from '../capture/request-body.js';
 import type { RequestRecord } from '../db/request-record.js';
 import { isSensitiveJsonKey, redactJsonValue, type JsonValue } from '../redaction/redact.js';
 
@@ -36,8 +37,8 @@ function parsePayload(record: RequestRecord | undefined, side: 'a' | 'b'): Parse
       },
     };
   }
-  const { requestBody, requestBodySize, requestBodyTruncated } = record;
-  if (requestBodyTruncated || (requestBody?.byteLength ?? 0) < requestBodySize) {
+  const { requestBody } = record;
+  if (isIncompleteRequestBody(record)) {
     return {
       ok: false,
       error: {

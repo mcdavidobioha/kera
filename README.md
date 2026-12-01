@@ -44,9 +44,12 @@ External Webhook / HTTP Client
 
 ## Quickstart
 
-**Phase 1 is complete.** Kera provides [local capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
-[provider detection](docs/PROVIDERS.md), [redacted inspection](docs/ARCHITECTURE.md#core-services),
-and [bounded replay and JSON diffs](docs/ARCHITECTURE.md#replay-and-payload-diffs) over MCP `stdio`.
+Kera provides
+[local capture](https://github.com/mcdavidobioha/kera/blob/main/docs/ARCHITECTURE.md#reverse-proxy-and-capture),
+[provider detection][provider-guide],
+[redacted inspection](https://github.com/mcdavidobioha/kera/blob/main/docs/ARCHITECTURE.md#core-services),
+and [bounded replay and JSON diffs](https://github.com/mcdavidobioha/kera/blob/main/docs/ARCHITECTURE.md#replay-and-payload-diffs)
+over MCP `stdio`.
 With Node.js 20 or newer, start it without a global install:
 
 ```bash
@@ -86,7 +89,8 @@ claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0
 claude mcp add --transport stdio kera -- kera mcp --target http://127.0.0.1:3000
 ```
 
-To run the MCP server from a repository checkout, see [local development](docs/DEVELOPMENT.md#run-kera-from-a-source-checkout).
+To run the MCP server from a repository checkout, see
+[local development](https://github.com/mcdavidobioha/kera/blob/main/docs/DEVELOPMENT.md#run-kera-from-a-source-checkout).
 
 ### Cursor (`.cursor/mcp.json`)
 
@@ -133,7 +137,7 @@ This example uses the globally installed `kera-terminal`:
 The same `command` and `args` pairs work across these clients. Make sure the client can find
 `npx` or `kera` on its `PATH`.
 
-Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards requests to your app and records the exchange. For Cline and more client details, see [MCP setup](docs/MCP_SETUP.md).
+Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards requests to your app and records the exchange. For Cline and more client details, see [MCP setup][mcp-setup].
 
 ### Receive external webhooks with `--tunnel`
 
@@ -157,7 +161,8 @@ signature verification enabled and stop the MCP server when done. See
 
 ### Use Kera from the terminal
 
-Set up the `kera` command using the [CLI installation instructions](docs/CLI.md#installation).
+Set up the `kera` command using the
+[CLI installation instructions](https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md#installation).
 With your app running on port `3000`, start Kera in a separate terminal:
 
 ```bash
@@ -174,7 +179,7 @@ kera requests --status 5xx --json
 ```
 
 The standalone `kera-terminal` package shares `~/.kera/traffic.db` with MCP. The CLI starts a
-public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide](docs/CLI.md)
+public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide][cli-guide]
 for replay, cleanup, and terminal shortcuts.
 
 Use `kera status` to see active instances and their proxy, dashboard, and tunnel URLs. If a
@@ -198,15 +203,15 @@ and Light, Dark, and System themes. Press `/` or `⌘K` to search, `j`/`k` or th
 select a capture, `r` to replay, `c` to copy a redacted curl command, and `Esc` to close a panel.
 `kera ui --target 3000` enables
 replay when running the dashboard separately. Set `--ui-port` or `KERA_UI_PORT` to change
-the dashboard port. See the [dashboard guide](docs/DASHBOARD.md).
+the dashboard port. See the [dashboard guide][dashboard-guide].
 
 ### MCP directories & registries
 
 Kera is listed in the public MCP directories:
 
 - [Glama](https://glama.ai/mcp/servers/mcdavidobioha/kera) — hosted listing with tool schemas and an online inspector.
-- **Official MCP Registry:** `io.github.mcdavidobioha/kera` — installs the published `kera-mcp` package from npm.
-- [npm: `kera-mcp`](https://www.npmjs.com/package/kera-mcp) — source of the released package referenced by both listings.
+- **Official MCP Registry:** `io.github.mcdavidobioha/kera` — installs the npm version pinned in the published registry entry.
+- [npm: `kera-mcp`](https://www.npmjs.com/package/kera-mcp) — current npm releases, which can be newer than the registry entry.
 
 ---
 
@@ -229,7 +234,7 @@ Your agent uses Kera's MCP tools in sequence:
 
 | Tool                  | Parameters                                         | Description                                                                                                              |
 | :-------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
-| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name](docs/PROVIDERS.md), such as `stripe` or `paystack`.                 |
+| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name][provider-guide], such as `stripe` or `paystack`.                    |
 | **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).                        |
 | **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.                           |
 | **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                                    |
@@ -239,7 +244,7 @@ Your agent uses Kera's MCP tools in sequence:
 | **`stop_server`**     | `port?`, `pid?`, `include_self?`, `confirm?`       | Previews matching instances. Stops them with `confirm: true`; skips the current MCP process unless `include_self: true`. |
 
 `override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
-to strings or arrays of strings. A capture with a truncated body requires an override.
+to strings or arrays of strings. A truncated or interrupted upload requires an explicit body override.
 Omit `older_than_minutes` to preview all stored traffic.
 `clear_traffic` reports the requested scope even if a confirmed deletion fails.
 `inspect_request` with `raw: true` shows more detail within a byte limit. By default, it still
@@ -265,8 +270,10 @@ content encoding other than `identity` and masks recognized credential and signa
 | `--log-level <lvl>`    | `KERA_LOG_LEVEL`           | `info`       | `info` and `debug` show readiness on `stderr`; `warn` and `error` suppress it.     |
 | —                      | `KERA_REDACTION_POLICY`    | `redact`     | Set `allow-unredacted-raw` only if raw inspection may expose sensitive data.       |
 
-Flags take precedence over environment variables. See [Configuration](docs/CONFIGURATION.md)
-for accepted values and storage permissions.
+Flags take precedence over environment variables. Proxy startup flags in this table apply to
+MCP (including `kera mcp`). The terminal commands have their own syntax; for example,
+`kera listen` takes a positional target and requires `--tunnel` to enable a tunnel. See
+[Configuration][configuration] and the [CLI guide][cli-guide] for command-specific settings.
 
 ---
 
@@ -287,18 +294,20 @@ for the full threat model and responsible-use guidelines.
   user accounts, analytics, cloud sync, or telemetry. The Kera runtime sends **0 bytes** to
   Kera infrastructure. The local dashboard serves its own assets and uses system fonts:
   no external asset CDN calls.
-- **Storage and deletion:** Kera stores captures in `~/.kera/traffic.db` by default (`0600`
-  on POSIX). The database can contain original headers and body bytes, including secrets.
+- **Storage and deletion:** Kera keeps the newest 1,000 captures by default in
+  `~/.kera/traffic.db` (`0600` on POSIX). The database can contain original headers and body
+  bytes, including secrets.
   To delete captures, run `kera clear` and confirm, or call `clear_traffic` with
   `confirm: true`. To remove the store, stop Kera and delete `~/.kera/` (or your configured
-  data directory).
+  data directory). Clearing captures does not securely erase files or remove copies elsewhere.
 
 **What can leave your machine when you connect an AI client or enable a tunnel:**
 
 1. **LLM context:** When you or your editor's MCP client invokes an inspection tool, Kera
    returns request and response excerpts over local `stdio`, redacted by default. The client
    may include them in the context it sends to your chosen model provider (such as Anthropic
-   or OpenAI). Kera does not contact the model provider directly.
+   or OpenAI). Kera does not contact the model provider directly. Redaction is name-based;
+   paths, free-form text, and unrecognized fields may still contain secrets.
 2. **Public tunnels (`--tunnel`):** Off by default. If enabled, public webhook requests and
    responses transit Cloudflare Quick Tunnels. `cloudflared` delivers requests to your
    local `127.0.0.1` listener.
@@ -314,37 +323,49 @@ that traffic even without a tunnel. See the
 
 Kera is built around a single core engine (`packages/core/`) shared by its adapters:
 
-- **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents, published as `kera-mcp@0.3.0`.
+- **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents.
 - **Phase 1.5 — Tunnels, Claude Code plugin, and MCP listings (Complete):** Opt-in Cloudflare Quick Tunnels, a Claude Code marketplace plugin, and listings on Glama and the Official MCP Registry.
 - **Phase 2 — `kera-terminal` (Complete):** Standalone terminal commands, interactive live feed, and the umbrella `kera` command, including `kera mcp`.
 - **Phase 3 — Kera Dashboard (Complete):** Local browser UI (`127.0.0.1:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
+See [the roadmap](https://github.com/mcdavidobioha/kera/blob/main/docs/ROADMAP.md) for detailed milestone tracking.
 
 ---
 
 ## Documentation
 
-| Guide                                                  | Description                                                      |
-| :----------------------------------------------------- | :--------------------------------------------------------------- |
-| [docs/DESIGN.md](docs/DESIGN.md)                       | Engineering design, product phases, and technical specifications |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)           | Module boundaries, request lifecycle, and SQLite schema          |
-| [docs/DASHBOARD.md](docs/DASHBOARD.md)                 | Dashboard setup, debugging workflow, and REST/SSE API            |
-| [docs/MCP_SETUP.md](docs/MCP_SETUP.md)                 | Detailed setup instructions for supported MCP clients            |
-| [docs/CONFIGURATION.md](docs/CONFIGURATION.md)         | Flags, environment variables, storage paths, and limits          |
-| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Webhook providers, replay warnings, and extension guide          |
-| [docs/SECURITY.md][security-model]                     | Redaction policy, SSRF protections, and local data handling      |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
-| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm Trusted Publishing                        |
-| [assets/README.md](assets/README.md)                   | Brand logos, icons, and monorepo asset guidelines                |
+| Guide                                   | Description                                                      |
+| :-------------------------------------- | :--------------------------------------------------------------- |
+| [docs/DESIGN.md][design]                | Engineering design, product phases, and technical specifications |
+| [docs/ARCHITECTURE.md][architecture]    | Module boundaries, request lifecycle, and SQLite schema          |
+| [docs/DASHBOARD.md][dashboard-guide]    | Dashboard setup, debugging workflow, and REST/SSE API            |
+| [docs/MCP_SETUP.md][mcp-setup]          | Detailed setup instructions for supported MCP clients            |
+| [docs/CONFIGURATION.md][configuration]  | Flags, environment variables, storage paths, and limits          |
+| [docs/PROVIDERS.md][provider-guide]     | Webhook providers, replay warnings, and extension guide          |
+| [docs/SECURITY.md][security-model]      | Redaction policy, SSRF protections, and local data handling      |
+| [docs/DEVELOPMENT.md][development]      | Local development setup, testing, and npm publishing workflow    |
+| [docs/GITHUB_PUBLISHING.md][publishing] | GitHub Actions and npm Trusted Publishing                        |
+| [assets/README.md][assets]              | Brand logos, icons, and monorepo asset guidelines                |
 
+[design]: https://github.com/mcdavidobioha/kera/blob/main/docs/DESIGN.md
+[architecture]: https://github.com/mcdavidobioha/kera/blob/main/docs/ARCHITECTURE.md
+[cli-guide]: https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md
+[dashboard-guide]: https://github.com/mcdavidobioha/kera/blob/main/docs/DASHBOARD.md
+[mcp-setup]: https://github.com/mcdavidobioha/kera/blob/main/docs/MCP_SETUP.md
+[configuration]: https://github.com/mcdavidobioha/kera/blob/main/docs/CONFIGURATION.md
+[provider-guide]: https://github.com/mcdavidobioha/kera/blob/main/docs/PROVIDERS.md
 [security-model]: https://github.com/mcdavidobioha/kera/blob/main/docs/SECURITY.md
+[development]: https://github.com/mcdavidobioha/kera/blob/main/docs/DEVELOPMENT.md
+[publishing]: https://github.com/mcdavidobioha/kera/blob/main/docs/GITHUB_PUBLISHING.md
+[assets]: https://github.com/mcdavidobioha/kera/blob/main/assets/README.md
 
 ---
 
 ## Contributing & License
 
-Contributions, bug reports, and new webhook provider integrations are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before submitting a pull request.
+Contributions, bug reports, and new webhook provider integrations are welcome! Please read
+[CONTRIBUTING.md](https://github.com/mcdavidobioha/kera/blob/main/CONTRIBUTING.md) and
+[AGENTS.md](https://github.com/mcdavidobioha/kera/blob/main/AGENTS.md) before submitting a pull request.
 
 `main` is protected. Submit changes from a feature branch for squash merge through a pull request.
 

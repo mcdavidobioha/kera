@@ -23,9 +23,12 @@ export function requestCurl(
     args.push(`--header ${shellQuote(value ? `${name}: ${value}` : `${name};`)}`);
   }
   const body = request.requestBody;
-  const fullBody =
-    body?.format === 'text' && !request.truncations.some(({ field }) => field === 'requestBody');
+  const incomplete = request.truncations.some(({ field }) => field === 'requestBody');
+  const fullBody = body?.format === 'text' && !incomplete;
   if (fullBody) args.push(`--data-raw ${shellQuote(body.value)}`);
   args.push(`--url ${shellQuote(url)}`);
-  return { command: args.join(' \\\n  '), bodyOmitted: !fullBody && request.requestBodySize > 0 };
+  return {
+    command: args.join(' \\\n  '),
+    bodyOmitted: !fullBody && (incomplete || request.requestBodySize > 0),
+  };
 }

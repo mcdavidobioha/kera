@@ -26,7 +26,7 @@ export {
   type ListRequestOptions,
 } from './db/request-repository.js';
 export { closeProxy, startProxyServer } from './proxy/proxy-server.js';
-export { redactDiagnostic, redactUrl } from './redaction/redact.js';
+export { redactUrl } from './redaction/redact.js';
 export {
   MAX_REPLAY_BYTES,
   type ReplayOptions,
@@ -47,5 +47,4 @@ export {
   runtimePortSchema,
   signalRuntimeShutdown,
   stopRuntimeInstances,
-  type RuntimeInstance,
 } from './config/runtime-state.js';

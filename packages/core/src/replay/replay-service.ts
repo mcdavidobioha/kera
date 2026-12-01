@@ -3,6 +3,7 @@ import { request as httpsRequest, type RequestOptions } from 'node:https';
 import { z } from 'zod';
 import type { KeraConfig } from '../config/config.js';
 import { Capture, captureHeaders } from '../capture/capture-service.js';
+import { isIncompleteRequestBody } from '../capture/request-body.js';
 import type { CapturedResponse, HeaderMap } from '../capture/types.js';
 import {
   bodySchema,
@@ -122,9 +123,7 @@ export class ReplayService {
     }
 
     const { overrideBody, overrideHeaders } = parsed.data;
-    const incompleteBody =
-      original.requestBodyTruncated ||
-      (original.requestBody?.byteLength ?? 0) !== original.requestBodySize;
+    const incompleteBody = isIncompleteRequestBody(original);
     if (overrideBody === undefined && incompleteBody) {
       return {
         ok: false,

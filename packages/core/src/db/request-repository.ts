@@ -1,5 +1,6 @@
 import type { Database, Statement, Transaction } from 'better-sqlite3';
 import { z } from 'zod';
+import { isIncompleteRequestBody } from '../capture/request-body.js';
 import { searchableRequestBody } from '../compression/compress-request.js';
 import {
   headerJsonSchema,
@@ -71,9 +72,19 @@ export class RequestRepository {
     database.function(
       'kera_body_matches',
       { deterministic: true },
-      (body: unknown, headers: unknown, search: unknown) => {
+      (body: unknown, headers: unknown, error: unknown, search: unknown) => {
         const parsed = headerJsonSchema.safeParse(headers);
         if (!Buffer.isBuffer(body) || typeof search !== 'string' || !parsed.success) return 0;
+        if (
+          isIncompleteRequestBody({
+            requestBody: body,
+            requestBodySize: body.byteLength,
+            requestBodyTruncated: false,
+            errorMessage: typeof error === 'string' ? error : null,
+            requestHeaders: parsed.data,
+          })
+        )
+          return 0;
         return Number(
           searchableRequestBody({
             bytes: body,
@@ -154,7 +165,7 @@ export class RequestRepository {
       const bodyMatch = filters.searchBody
         ? `OR CASE WHEN length(request_body) = request_body_size
             AND request_body_size BETWEEN 1 AND 65536 AND request_body_truncated = 0
-            THEN kera_body_matches(request_body, request_headers_json, ?) ELSE 0 END`
+            THEN kera_body_matches(request_body, request_headers_json, error_message, ?) ELSE 0 END`
         : '';
       conditions.push(
         `(instr(lower(id), ?) > 0 OR instr(lower(method), ?) > 0 OR instr(lower(path), ?) > 0

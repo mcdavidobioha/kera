@@ -39,7 +39,7 @@ export type InspectRequestResult =
 
 export type ClearTrafficResult = { deletedCount: number } | OperationFailed;
 
-export type KeraTunnelStatus =
+type KeraTunnelStatus =
   | { state: 'disabled' | 'starting' }
   | { state: 'active'; url: string; provider: 'cloudflared'; targetUrl: string }
   | { state: 'failed'; message: string };
