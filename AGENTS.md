@@ -1,6 +1,6 @@
 # Kera — Repository Coding Agent Rules
 
-You are working on **Kera** (`@mcdavidobioha/kera` on npm), a local-first HTTP reverse proxy, webhook receiver, request-capture store, and replay engine built for AI coding assistants.
+You are working on **Kera** (`kera` on npm), a local-first HTTP reverse proxy, webhook receiver, request-capture store, and replay engine built for AI coding assistants.
 
 ## Project Rules
 
