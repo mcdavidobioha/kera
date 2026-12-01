@@ -55,9 +55,11 @@ Use `/mcp` to check the connection.
 
 ## External webhook delivery
 
-Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
-on the MCP client's `PATH`. Add `--tunnel` to the server arguments or set `KERA_TUNNEL=true`
-in its environment, then restart the MCP server. Keep the listener bound to its default
+Add `--tunnel` to the server arguments or set `KERA_TUNNEL=true` in its environment, then
+restart the MCP server. Kera uses `KERA_CLOUDFLARED_PATH` or a system executable on `PATH`
+when available. Otherwise the included wrapper downloads and caches the native executable on
+first use. See [configuration](CONFIGURATION.md) for resolution and troubleshooting.
+Keep the listener bound to its default
 `127.0.0.1` address. Call `get_tunnel_url` with no arguments. When it returns `enabled: true`,
 append your webhook route, such as `/webhooks/stripe`, to the returned HTTPS URL and use that as
 the provider's endpoint. The result includes `provider: "cloudflared"` and `targetUrl`,

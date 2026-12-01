@@ -487,7 +487,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     },
   );
 
-  it('keeps local capture available when cloudflared is missing', async () => {
+  it('keeps local capture available when the explicit cloudflared executable is missing', async () => {
     const upstream = await listen();
     const listenPort = await unusedPort();
     const app = launch(
@@ -500,15 +500,15 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
         dataDir,
         '--tunnel',
       ],
-      { PATH: dataDir },
+      { KERA_CLOUDFLARED_PATH: join(dataDir, 'missing-cloudflared') },
     );
     await app.initialize();
     await vi.waitFor(() => {
-      expect(app.stderr()).toContain('Install cloudflared');
+      expect(app.stderr()).toContain('Set KERA_CLOUDFLARED_PATH to an executable file');
     });
     const tunnel = (await app.call('get_tunnel_url')).structuredContent;
     expect(tunnel?.enabled).toBe(false);
-    expect(tunnel?.message).toContain('Install cloudflared');
+    expect(tunnel?.message).toContain('Set KERA_CLOUDFLARED_PATH to an executable file');
     expect((await fetch(`${url(listenPort)}/local-only`)).status).toBe(200);
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });

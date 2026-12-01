@@ -135,12 +135,13 @@ Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`
 
 ### Receive external webhooks with `--tunnel`
 
-Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
-on the MCP client's `PATH`. Add `--tunnel` to the server's arguments; for example, to register a
-tunneled local build in Claude Code:
+Add `--tunnel` to the server's arguments. Kera includes the `cloudflared` npm wrapper and
+downloads and caches the native executable on first use if one is not already available.
+An explicit `KERA_CLOUDFLARED_PATH` takes precedence over a system executable on `PATH`.
+For example, to register a tunneled MCP server in Claude Code:
 
 ```bash
-claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mcp/dist/index.js --target http://127.0.0.1:3000 --tunnel
+claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0.1:3000 --tunnel
 ```
 
 With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.
@@ -236,18 +237,19 @@ content encoding other than `identity` and masks recognized credential and signa
 
 ## Configuration & CLI Flags
 
-| Flag                   | Environment Variable       | Default      | Description                                                                    |
-| :--------------------- | :------------------------- | :----------- | :----------------------------------------------------------------------------- |
-| `--target <url>`       | `KERA_TARGET_URL`          | _(Required)_ | Upstream local application URL (e.g., `http://localhost:3000`).                |
-| `--port <number>`      | `KERA_LISTEN_PORT`         | `4000`       | Local port Kera listens on.                                                    |
-| `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                                |
-| `--tunnel`             | `KERA_TUNNEL`              | `false`      | Opt in to a public Quick Tunnel. Requires `cloudflared` and `127.0.0.1`.       |
-| `--ui-port <number>`   | `KERA_UI_PORT`             | `4040`       | Dashboard port for `kera ui` or `kera listen --dashboard`; loopback only.      |
-| `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).                             |
-| `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum retained captures, including failures.                                 |
-| `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                                     |
-| `--log-level <lvl>`    | `KERA_LOG_LEVEL`           | `info`       | `info` and `debug` show readiness on `stderr`; `warn` and `error` suppress it. |
-| —                      | `KERA_REDACTION_POLICY`    | `redact`     | Set `allow-unredacted-raw` only if raw inspection may expose sensitive data.   |
+| Flag                   | Environment Variable       | Default      | Description                                                                        |
+| :--------------------- | :------------------------- | :----------- | :--------------------------------------------------------------------------------- |
+| `--target <url>`       | `KERA_TARGET_URL`          | _(Required)_ | Upstream local application URL (e.g., `http://localhost:3000`).                    |
+| `--port <number>`      | `KERA_LISTEN_PORT`         | `4000`       | Local port Kera listens on.                                                        |
+| `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                                    |
+| `--tunnel`             | `KERA_TUNNEL`              | `false`      | Opt in to a public Quick Tunnel with automatic `cloudflared` setup; loopback only. |
+| —                      | `KERA_CLOUDFLARED_PATH`    | Auto         | Use a specific executable instead of system `PATH` or the managed binary.          |
+| `--ui-port <number>`   | `KERA_UI_PORT`             | `4040`       | Dashboard port for `kera ui` or `kera listen --dashboard`; loopback only.          |
+| `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).                                 |
+| `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum retained captures, including failures.                                     |
+| `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                                         |
+| `--log-level <lvl>`    | `KERA_LOG_LEVEL`           | `info`       | `info` and `debug` show readiness on `stderr`; `warn` and `error` suppress it.     |
+| —                      | `KERA_REDACTION_POLICY`    | `redact`     | Set `allow-unredacted-raw` only if raw inspection may expose sensitive data.       |
 
 Flags take precedence over environment variables. See [Configuration](docs/CONFIGURATION.md)
 for accepted values and storage permissions.

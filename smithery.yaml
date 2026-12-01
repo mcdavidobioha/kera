@@ -21,7 +21,7 @@ startCommand:
       tunnel:
         type: boolean
         default: false
-        description: Opt in to public webhook delivery. Requires a tunnel-capable Kera release and cloudflared on PATH.
+        description: Opt in to public webhook delivery. Recent Kera releases set up cloudflared automatically.
   commandFunction: |-
     ({ targetUrl = 'http://127.0.0.1:3000', listenPort = 4000, tunnel = false }) => ({
       command: 'npx',

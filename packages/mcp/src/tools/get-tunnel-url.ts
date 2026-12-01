@@ -26,7 +26,7 @@ export function getTunnelUrlTool(service: KeraService) {
             ok: true,
             enabled: false,
             message:
-              'Public tunneling is disabled. Install cloudflared on PATH and restart Kera with --tunnel or KERA_TUNNEL=true to enable it.',
+              'Public tunneling is disabled. Restart Kera with --tunnel or KERA_TUNNEL=true to enable it.',
           };
         case 'starting':
           return {
