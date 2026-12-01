@@ -65,6 +65,18 @@ export function redactQuery(query: string): string {
     .join('&');
 }
 
+export function redactDiagnostic(line: string): string {
+  return line.replace(/\bhttps?:\/\/[^\s"'<>|]+/gi, redactUrl);
+}
+
+export function redactUrl(text: string): string {
+  const url = text.replace(/^(https?:\/\/)[^/?#]*@/i, `$1${MASK}@`);
+  return url.replace(
+    /^([^?#]*)\?([^#]*)/,
+    (_, base: string, query: string) => `${base}?${redactQuery(query)}`,
+  );
+}
+
 export function parseRedactedJson(text: string): unknown {
   return JSON.parse(text.replace(/^\uFEFF/, ''), (key, entry: unknown): unknown =>
     isSensitiveJsonKey(key) ? MASK : entry,

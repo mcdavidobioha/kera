@@ -1,7 +1,8 @@
 # Configuration Reference
 
 The MCP entrypoint passes explicit startup flags to `loadConfig(options)`. Flags take
-precedence over environment variables, then defaults. Use `--flag value` or `--flag=value`.
+precedence over environment variables, then defaults. Use `--flag value` or `--flag=value`
+for value-taking flags. Use `--tunnel` on its own to enable tunneling.
 See [MCP Client Setup](MCP_SETUP.md) for client JSON examples.
 
 | Flag               | Option              | Environment variable       | Default     | Accepted values                                                               |
@@ -9,6 +10,7 @@ See [MCP Client Setup](MCP_SETUP.md) for client JSON examples.
 | `--target`         | `targetUrl`         | `KERA_TARGET_URL`          | Required    | Absolute HTTP or HTTPS URL without credentials, e.g. `http://localhost:3000`. |
 | `--host`           | `listenHost`        | `KERA_LISTEN_HOST`         | `127.0.0.1` | Hostname or IP address. IPv6 literals may be bracketed.                       |
 | `--port`           | `listenPort`        | `KERA_LISTEN_PORT`         | `4000`      | Integer from `1` to `65535`.                                                  |
+| `--tunnel`         | `tunnel`            | `KERA_TUNNEL`              | `false`     | Boolean option, or `true` / `false` in the environment.                       |
 | `--data-dir`       | `dataDir`           | `KERA_DATA_DIR`            | `~/.kera/`  | Nonempty directory path. `~/` expands to the user's home directory.           |
 | `--max-requests`   | `maxStoredRequests` | `KERA_MAX_STORED_REQUESTS` | `1000`      | Positive integer; all retained rows count, including failures.                |
 | `--max-body-bytes` | `maxBodyBytes`      | `KERA_MAX_BODY_BYTES`      | `1048576`   | Positive integer; the capture limit is per request or response body.          |
@@ -27,6 +29,14 @@ See [Security](SECURITY.md#inspection-redaction) for the implications of allowin
 
 Diagnostics go to stderr. `info` and `debug` also show the startup readiness line;
 `warn` and `error` suppress it. Stdout carries only MCP JSON-RPC messages.
+
+When enabled, a Cloudflare Quick Tunnel forwards public HTTPS to `http://127.0.0.1:<listenPort>`.
+Kera rejects any other `listenHost` in tunnel mode. A recent `cloudflared` must be on `PATH`;
+Kera runs it without the user's named-tunnel settings, waits up to 30 seconds for the first
+edge connection, and routes both child streams to stderr at every Kera log level.
+If startup fails, the MCP tools and local capture remain available. Use `get_tunnel_url` to
+check status and restart Kera to retry. Remove `--tunnel` and unset `KERA_TUNNEL` or set it to
+`false` to disable it. See [Public tunnels](SECURITY.md#public-tunnels).
 
 On POSIX platforms, Kera creates the data directory with mode `0700`. An existing data directory
 must already have `0700` permissions. `<dataDir>/traffic.db` and its SQLite sidecar files use

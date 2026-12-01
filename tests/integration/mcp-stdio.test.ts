@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -185,8 +185,47 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = execut
   return instance;
 }
 
+function cloudflaredFixture(): NodeJS.ProcessEnv {
+  const script = join(dataDir, 'cloudflared.mjs');
+  writeFileSync(
+    script,
+    `
+import { writeFileSync } from 'node:fs';
+
+const parentPid = process.ppid;
+const keepAlive = setInterval(() => {
+  if (process.ppid !== parentPid) clearInterval(keepAlive);
+}, 100);
+process.on('SIGTERM', () => {
+  process.stderr.write('fixture tunnel closed\\n');
+  clearInterval(keepAlive);
+});
+
+const origin = process.argv[process.argv.indexOf('--url') + 1];
+writeFileSync(process.env.KERA_FIXTURE_PID, String(process.pid));
+const response = await fetch(new URL('/from-edge', origin));
+if (!response.ok) throw new Error('Could not reach the loopback proxy');
+await response.text();
+process.stdout.write('fixture tunnel stdout\\n');
+process.stderr.write('INF | https://fixture-webhooks.trycloudflare.com |\\n');
+process.stdout.write('INF Registered tunnel connection connIndex=0\\n');
+`,
+  );
+  writeFileSync(
+    join(dataDir, 'cloudflared'),
+    '#!/bin/sh\nexec "$KERA_FIXTURE_NODE" "$KERA_FIXTURE_SCRIPT" "$@"\n',
+    { mode: 0o700 },
+  );
+  return {
+    PATH: dataDir,
+    KERA_FIXTURE_NODE: process.execPath,
+    KERA_FIXTURE_SCRIPT: script,
+    KERA_FIXTURE_PID: join(dataDir, 'cloudflared.pid'),
+  };
+}
+
 describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
-  it('captures through the proxy, calls all five tools, and emits only JSON-RPC on stdout', async () => {
+  it('captures through the proxy, calls all six tools, and emits only JSON-RPC on stdout', async () => {
     const upstreamRequests: {
       body: string;
       authorization: string | undefined;
@@ -240,6 +279,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     expect(advertised.tools.map(({ name }) => name).sort()).toEqual([
       'clear_traffic',
       'diff_payloads',
+      'get_tunnel_url',
       'inspect_request',
       'list_requests',
       'replay_request',
@@ -260,7 +300,14 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       replay_request: { parameters: ['id', 'override_body', 'override_headers'], required: ['id'] },
       diff_payloads: { parameters: ['id_a', 'id_b'], required: ['id_a', 'id_b'] },
       clear_traffic: { parameters: ['older_than_minutes', 'confirm'], required: [] },
+      get_tunnel_url: { parameters: [], required: [] },
     });
+    const disabledTunnel = await app.call('get_tunnel_url');
+    expect(disabledTunnel).toMatchObject({
+      isError: false,
+      structuredContent: { ok: true, enabled: false },
+    });
+    expect(disabledTunnel.structuredContent?.message).toContain('--tunnel or KERA_TUNNEL=true');
 
     const original = JSON.stringify({ nested: { value: 1 }, token: fixtureSecret });
     const response = await fetch(`${url(listenPort)}/hook?token=${fixtureSecret}`, {
@@ -308,6 +355,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       ['replay_request', { id, override_body: { fixture: fixtureSecret } }],
       ['diff_payloads', { id_a: id }],
       ['clear_traffic', { confirm: 'true', older_than_minutes: 1 }],
+      ['get_tunnel_url', { enable: true }],
     ];
     for (const invalid of await Promise.all(
       invalidCalls.map(([name, args]) => app.call(name, args)),
@@ -392,10 +440,88 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
     expect(app.stdout().endsWith('\n')).toBe(true);
-    expect(app.messages()).toHaveLength(18);
+    expect(app.messages()).toHaveLength(20);
     expect(app.stdout()).not.toContain(fixtureSecret);
     expect(app.stdout()).not.toContain('different-fixture-token');
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');
+  });
+
+  it.skipIf(process.platform === 'win32').each(['SIGINT', 'SIGTERM', 'stdin EOF'] as const)(
+    'keeps tunnel diagnostics off stdout and reaps cloudflared on %s',
+    async (shutdown) => {
+      const upstream = await listen();
+      const listenPort = await unusedPort();
+      const app = launch([], {
+        ...cloudflaredFixture(),
+        KERA_TARGET_URL: `${url(port(upstream))}?token=${fixtureSecret}`,
+        KERA_LISTEN_PORT: String(listenPort),
+        KERA_DATA_DIR: dataDir,
+        KERA_TUNNEL: 'true',
+      });
+      await vi.waitFor(
+        () => {
+          expect(app.stderr()).toContain('Registered tunnel connection');
+          expect(app.stderr()).toContain(
+            'cloudflared: INF | https://fixture-webhooks.trycloudflare.com',
+          );
+        },
+        { timeout: 10_000 },
+      );
+      expect(app.stdout()).toBe('');
+      expect(app.stderr()).toContain('cloudflared: fixture tunnel stdout');
+      const pid = Number(readFileSync(join(dataDir, 'cloudflared.pid'), 'utf8'));
+      expect(process.kill(pid, 0)).toBe(true);
+
+      await app.initialize();
+      expect((await app.call('get_tunnel_url')).structuredContent).toEqual({
+        ok: true,
+        enabled: true,
+        url: 'https://fixture-webhooks.trycloudflare.com',
+        provider: 'cloudflared',
+        targetUrl: `${url(port(upstream))}?token=%5BREDACTED%5D`,
+      });
+      expect((await app.call('list_requests')).structuredContent?.requests).toMatchObject([
+        { path: '/from-edge', responseStatus: 200 },
+      ]);
+      if (shutdown === 'stdin EOF') app.child.stdin.end();
+      else app.child.kill(shutdown);
+      expect(await app.closed).toEqual({ code: 0, signal: null });
+      expect(app.stderr()).toContain('cloudflared: fixture tunnel closed');
+      expect(app.stderr()).not.toContain(fixtureSecret);
+      expect(() => process.kill(pid, 0)).toThrow('ESRCH');
+      expect(app.stdout().endsWith('\n')).toBe(true);
+      expect(app.messages()).toHaveLength(3);
+      await expect(connectToPort(listenPort)).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+    },
+  );
+
+  it('keeps local capture available when cloudflared is missing', async () => {
+    const upstream = await listen();
+    const listenPort = await unusedPort();
+    const app = launch(
+      [
+        '--target',
+        url(port(upstream)),
+        '--port',
+        String(listenPort),
+        '--data-dir',
+        dataDir,
+        '--tunnel',
+      ],
+      { PATH: dataDir },
+    );
+    await app.initialize();
+    await vi.waitFor(() => {
+      expect(app.stderr()).toContain('Install cloudflared');
+    });
+    const tunnel = (await app.call('get_tunnel_url')).structuredContent;
+    expect(tunnel?.enabled).toBe(false);
+    expect(tunnel?.message).toContain('Install cloudflared');
+    expect((await fetch(`${url(listenPort)}/local-only`)).status).toBe(200);
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    expect(app.stdout().endsWith('\n')).toBe(true);
+    expect(app.messages()).toHaveLength(2);
   });
 
   it('persists Stripe and GitHub metadata, filters by provider, and warns on modified signed replays', async () => {

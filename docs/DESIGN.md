@@ -6,7 +6,7 @@
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
 
-**Status:** Phase 1 implemented through Milestone 6. Publication requires owner approval.
+**Status:** Implemented through Milestone 7 (Phase 1.5). Publication requires owner approval.
 
 ---
 
@@ -58,6 +58,11 @@ Scope:
 
 **Phase 1 success condition:** an MCP-capable coding agent can inspect a real captured webhook, identify the response/failure, replay the request after a code fix, and inspect the new result.
 
+### Phase 1.5 — Opt-in tunnel and Claude Code plugin
+
+A local MCP process can run an accountless Cloudflare Quick Tunnel for external webhook delivery.
+The Claude Code plugin packages the MCP launcher and the webhook debugging skill.
+
 ### Phase 2 — Standalone Kera CLI
 
 Expose the same core engine through a terminal interface:
@@ -72,7 +77,6 @@ Potential capabilities:
 
 - Live request streaming.
 - Terminal UI (TUI) for browsing and inspecting traffic.
-- Optional opt-in tunnel integration.
 - Human-readable output and machine-readable JSON output.
 
 Do not implement a separate proxy, database, or replay engine for the CLI. Reuse Phase 1 core modules.
@@ -151,6 +155,7 @@ Support configuring:
 - Maximum stored request count (default `1000`).
 - Request and response body capture limits (default `1048576` bytes).
 - Optional log level (`stderr` only).
+- Opt-in Cloudflare Quick Tunnel (`--tunnel` or `KERA_TUNNEL=true`), requiring `127.0.0.1`.
 
 **Startup & concurrency safeguards:**
 
@@ -182,6 +187,7 @@ Use SQLite (`<dataDir>/traffic.db` with WAL mode and `0o600` POSIX permissions) 
 | `replay_request`  | `id`, `override_body?`, `override_headers?`        | Replay a captured request against the configured target, subject to safety checks. |
 | `diff_payloads`   | `id_a`, `id_b`                                     | Compare two request payloads and report added, removed, or changed JSON keys.      |
 | `clear_traffic`   | `older_than_minutes?`, `confirm?`                  | Preview the deletion scope. Delete only with `confirm: true`.                      |
+| `get_tunnel_url`  | —                                                  | Return the public HTTPS URL if active, or the steps to enable or troubleshoot it.  |
 
 ### 4.5 Replay behavior & loop prevention
 
@@ -245,7 +251,7 @@ Because Kera's purpose includes local development, the configured localhost targ
 - Bind to `127.0.0.1` by default (never default to `0.0.0.0`).
 - Fail fast with an actionable `stderr` message if the configured listening port is already bound (`EADDRINUSE`).
 - Do not create a public tunnel automatically.
-- If a tunnel is added in a later phase, require explicit opt-in and document the exposure implications.
+- Phase 1.5 requires explicit opt-in and a loopback-only local listener for public tunnels. See [Public tunnels](SECURITY.md#public-tunnels).
 - Never describe a tunnel as inherently secure.
 
 ### 5.4 MCP stdio isolation
@@ -254,6 +260,7 @@ When running as an MCP stdio server:
 
 - Reserve `stdout` exclusively for MCP protocol messages.
 - Send diagnostic logs to `stderr`.
+- Collect both `cloudflared` child streams on `stderr`; neither can write to the MCP stream.
 - Do not print banners, progress indicators, debug output, or startup text to `stdout`.
 - Test this behavior in a spawned-process integration test.
 
@@ -382,3 +389,4 @@ Build in vertical slices so each milestone leaves the repository in a working st
 - **Milestone 4:** Replay engine, destination guard, and JSON payload diff.
 - **Milestone 5:** MCP `stdio` server and all 5 Phase 1 tools.
 - **Milestone 6:** Webhook provider detection, signed replay warnings, end-to-end smoke tests, and release verification.
+- **Milestone 7 (Phase 1.5):** Opt-in Cloudflare Quick Tunnel, `get_tunnel_url`, and Claude Code plugin packaging.
