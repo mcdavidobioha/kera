@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import packageMetadata from '../package.json' with { type: 'json' };
+import { mcpHelp } from './arguments.js';
 import { runMcp } from './server.js';
 
 export { runMcp };
@@ -52,6 +53,8 @@ if (isEntrypoint()) {
   const args = process.argv.slice(2);
   if (args.length === 1 && (args[0] === '--version' || args[0] === '-v')) {
     process.stdout.write(`${KERA_VERSION}\n`);
+  } else if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+    process.stdout.write(`${mcpHelp}\n`);
   } else {
     void runMcp(args, KERA_VERSION).catch(() => {
       console.error(

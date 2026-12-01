@@ -37,7 +37,7 @@ const summaryColumns = `
 
 const listOptionsSchema = z
   .object({
-    limit: z.number().int().safe().positive().default(100),
+    limit: z.number().int().positive().default(100),
     status: statusSchema.nullable().optional(),
     statusFamily: z.number().int().min(1).max(5).optional(),
     failed: z.boolean().optional(),
@@ -51,7 +51,7 @@ const listOptionsSchema = z
 
 export type ListRequestOptions = z.input<typeof listOptionsSchema>;
 
-const retentionLimit = z.number().int().safe().positive();
+const retentionLimit = z.number().int().positive();
 export const ageInMinutesSchema = z
   .number()
   .int()
@@ -221,7 +221,7 @@ function encodeRecord(record: RequestRecord) {
   };
 }
 
-function parseStored<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, row: unknown): T {
+function parseStored<T>(schema: z.ZodType<T>, row: unknown): T {
   const parsed = schema.safeParse(row);
   if (!parsed.success) {
     throw new Error(

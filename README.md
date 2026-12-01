@@ -69,6 +69,8 @@ command for MCP, proxy, CLI, and dashboard modes. `kera mcp` requires a version 
 
 Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
 
+Run `npx -y kera-mcp --help` to view standalone startup options.
+
 ### Claude Code
 
 Install the Kera plugin from inside Claude Code (v2.1.275 or later):

@@ -63,7 +63,7 @@ class ApiError extends Error {
   }
 }
 
-function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown): T {
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) {
     throw new ApiError(400, 'INVALID_INPUT', 'Check the dashboard request parameters.');

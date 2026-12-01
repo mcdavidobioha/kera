@@ -2,7 +2,7 @@ import { element } from './shared.js';
 
 // Brand paths are stored locally so captures cannot load images or inject SVG markup.
 // Stripe, GitHub, Clerk, Shopify, Slack, Linear and Resend paths are from Simple Icons.
-export const providers = new Map([
+const providers = new Map([
   [
     'stripe',
     [

@@ -45,7 +45,7 @@ const metadataSchema = z
         }
       })
       .optional(),
-    startedAt: z.number().int().safe().positive(),
+    startedAt: z.number().int().positive(),
   })
   .strict();
 const entrySchema = metadataSchema.extend({

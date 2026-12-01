@@ -7,7 +7,7 @@ import { dataDirSchema, DEFAULT_DATA_DIR, ensureDataDir } from './paths.js';
 const decimalInteger = (schema: z.ZodNumber) =>
   z.preprocess(
     (value) => (typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value),
-    schema.int().safe(),
+    schema.int(),
   );
 
 export const redactionPolicySchema = z.enum(['redact', 'allow-unredacted-raw']).default('redact');
@@ -53,7 +53,7 @@ const configSchema = z
       .transform((value) => value === true || value === 'true')
       .default(false),
   })
-  .merge(storageSchema)
+  .extend(storageSchema.shape)
   .strict();
 
 type LoadedConfig = z.output<typeof configSchema>;
@@ -74,7 +74,7 @@ export function parseTargetUrl(value: string): URL {
   throw new Error('Set targetUrl (KERA_TARGET_URL) to an HTTP or HTTPS URL without credentials.');
 }
 
-const overridesSchema = z.record(z.unknown());
+const overridesSchema = z.record(z.string(), z.unknown());
 
 function storageEnvironment(env: NodeJS.ProcessEnv) {
   return {
