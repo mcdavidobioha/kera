@@ -1,0 +1,36 @@
+# Legacy Smithery stdio manifest. The public directory no longer offers this install flow.
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    additionalProperties: false
+    required: [targetUrl]
+    properties:
+      targetUrl:
+        type: string
+        format: uri
+        pattern: '^[Hh][Tt][Tt][Pp][Ss]?://\S+$'
+        default: 'http://127.0.0.1:3000'
+        description: HTTP or HTTPS URL of the upstream application.
+      listenPort:
+        type: integer
+        minimum: 1
+        maximum: 65535
+        default: 4000
+        description: Local port for Kera's application-traffic listener.
+      tunnel:
+        type: boolean
+        default: false
+        description: Opt in to public webhook delivery. Requires a tunnel-capable Kera release and cloudflared on PATH.
+  commandFunction: |-
+    ({ targetUrl = 'http://127.0.0.1:3000', listenPort = 4000, tunnel = false }) => ({
+      command: 'npx',
+      args: [
+        '-y', 'kera-mcp', '--target', targetUrl, '--port', String(listenPort),
+        ...(tunnel === true ? ['--tunnel'] : []),
+      ],
+    })
+  exampleConfig:
+    targetUrl: 'http://127.0.0.1:3000'
+    listenPort: 4000
+    tunnel: false

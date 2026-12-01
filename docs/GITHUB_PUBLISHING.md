@@ -40,10 +40,32 @@ pushes before approval use `[skip ci]` after running the quality gates locally.
 
 1. Run `pnpm install` and `pnpm run check` locally. Use `pnpm test` to run only the tests.
 2. Run `pnpm changeset` for a publishable change. Include the generated file in the pull request.
-3. After the change merges to `main`, review and merge the version PR opened by Changesets.
+3. After the change merges to `main`, review the version PR opened by Changesets. Update both
+   `version` and `packages[0].version` in `server.json` to match the new `package.json` version
+   before merging the version PR.
 4. The release workflow installs with `pnpm install --frozen-lockfile`, runs `pnpm run check`, and
    invokes `pnpm changeset publish`. Changesets uses `pnpm publish` for unpublished versions and the
    action creates the corresponding GitHub release.
 
 To inspect the package contents locally, run `pnpm run build` followed by `pnpm pack --dry-run`.
 See the [development guide](DEVELOPMENT.md) for the tarball smoke test.
+
+## Publish to the official MCP Registry
+
+The [registry manifest](../server.json) advertises Kera as a local `stdio` server. Its name,
+`io.github.mcdavidobioha/kera`, must match the `mcpName` field shipped in `package.json`. Use the
+checkout of an approved release after npm serves that exact version with the ownership field.
+The existing `kera-mcp@0.2.0` npm release predates this field and cannot be used for registration.
+
+With project-owner approval and the [publisher CLI](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/quickstart.mdx#step-3-install-mcp-publisher)
+installed, run from the repository root:
+
+```bash
+mcp-publisher validate
+mcp-publisher login github
+mcp-publisher publish
+```
+
+For [Glama](https://glama.ai/mcp/servers), use **Add Server** with the GitHub repository and complete
+the GitHub ownership claim. `glama.json` lists the authorized maintainer. `smithery.yaml` is a
+legacy stdio manifest; Smithery no longer offers the corresponding self-service install flow.

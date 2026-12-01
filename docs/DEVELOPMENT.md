@@ -70,7 +70,8 @@ for first-release approval and Trusted Publishing setup.
 
 ### Step 2: Inspect the Package Tarball
 
-Ensure `package.json` contains `"files": ["dist", "skills", "README.md", "LICENSE"]` so tests, local databases, and source-only config files are excluded from the published archive.
+The `files` allowlist in `package.json` includes `dist`, `skills`, `README.md`, `LICENSE`, and
+`server.json`. Tests, local databases, and source-only configuration stay out of the archive.
 
 Run a dry-run tarball inspection:
 
@@ -84,6 +85,7 @@ Verify that:
 - `dist/index.js` is present and starts with `#!/usr/bin/env node`.
 - `dist/index.d.ts` type declarations are included.
 - `skills/webhook-debugging/SKILL.md`, `README.md`, and `LICENSE` are included.
+- `server.json` is included and its server and npm package versions match `package.json`.
 - No `.env`, `*.db`, `tests/`, or `src/` files appear in the archive list.
 
 ### Step 3: Clean-Environment `npx` Smoke Test

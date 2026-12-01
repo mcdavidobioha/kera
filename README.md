@@ -242,4 +242,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 
 Contributions, bug reports, and new webhook provider integrations are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before submitting a pull request.
 
+Maintainers can find the [MCP registry publishing steps](docs/GITHUB_PUBLISHING.md#publish-to-the-official-mcp-registry) and release metadata requirements in the publishing guide.
+
 Released under the [MIT License](LICENSE).

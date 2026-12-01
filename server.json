@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mcdavidobioha/kera",
+  "description": "Local-first HTTP reverse proxy, webhook inspector, and replay engine for AI coding agents.",
+  "version": "0.2.0",
+  "repository": {
+    "url": "https://github.com/mcdavidobioha/kera",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "kera-mcp",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--target",
+          "description": "Upstream local application URL (e.g., http://127.0.0.1:3000)",
+          "isRequired": true
+        }
+      ]
+    }
+  ]
+}
