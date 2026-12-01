@@ -76,11 +76,36 @@ to launch the proxy and dashboard together. Open the printed loopback URL. See t
 | `kera inspect <id>`                | Prints formatted capture metadata, redacted headers, timing, and body previews. `--raw` requests a larger bounded preview; it still redacts under the default policy.                                                                                                                                                                                                                   |
 | `kera replay <id>`                 | Sends the capture once. Set `--target <port-or-url>` or `KERA_TARGET_URL` to the app you intend to test. `--body <json-or-file>` accepts inline JSON or an exact file (`@file` also works), within the replay byte limit. Repeat `--header <name:value>` for multiple values. Reports the original and replay status, JSON request-payload diff when available, and signature warnings. |
 | `kera clear`                       | Deletes captured traffic after confirmation. `--older-than <minutes>` selects captures strictly older than that age; `--yes` skips the prompt and is required for noninteractive use.                                                                                                                                                                                                   |
+| `kera status`                      | Lists active Kera instances, their URLs, PIDs, and uptime. Accepts `--json`.                                                                                                                                                                                                                                                                                                            |
+| `kera stop`                        | Gracefully stops a registered instance. Select it with `--port` or `--pid`, or use `--all`. Accepts `--json`.                                                                                                                                                                                                                                                                           |
 
 `--help` (or `-h`) prints usage. `--version` (or `-v`) prints the CLI package version.
 Add `--json` to either to get an object with `help` or `version`.
 See [configuration](CONFIGURATION.md) for shared environment settings. Use a different listen
 port for each simultaneously running proxy.
+
+## Manage running instances
+
+```bash
+kera status
+kera status --json
+kera stop --port 4000
+kera stop --pid 12345
+kera stop --all
+```
+
+`status` lists running `listen`, `ui`, and MCP instances that use the same `KERA_DATA_DIR`.
+`stop --port` matches either a proxy or a dashboard port. With no selector, `stop` proceeds
+only if one instance is running. Use `--all` to stop multiple instances deliberately.
+
+Kera asks the registered process to run its usual shutdown, which closes its listeners,
+tunnel, and database. The command waits up to three seconds after requesting shutdown.
+If the process is still draining, `stop` exits nonzero; it does not force-kill it. Captures
+remain in the database. An unrelated process occupying a port will never be stopped.
+
+`status --json` returns `{ instances }`; `stop --json` returns `{ ok, results }`, with a
+`stopped`, `timeout`, or `unavailable` state per matched PID. The instance registry lives
+in `instances/` inside the Kera data directory.
 
 ## Live feed
 

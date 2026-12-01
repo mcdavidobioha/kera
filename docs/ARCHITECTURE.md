@@ -55,6 +55,19 @@ mode on exit. Store-only commands do not require a target URL. Replays require a
 configured origin; the capture schema has no upstream target field and is unchanged.
 See the [CLI guide](CLI.md) for command and output details.
 
+## Runtime instance registry
+
+After binding, `listen`, `ui`, and the MCP server register in `<dataDir>/instances/` (`0700`
+directory, `0600` files on POSIX). Each file is written atomically and contains one instance's
+PID, listen addresses, redacted target URL, startup time, and active tunnel URL when present.
+Clean shutdown removes the entry after the listeners and database close. Readers prune entries
+whose PID no longer exists.
+
+The registry uses a per-instance capability and a loopback control listener to verify live
+status and request shutdown. The registered process signals itself to enter the existing
+graceful shutdown path; a PID in a stale or forged file is never used to send a termination
+signal. The MCP transport schedules self-stop only after sending the requesting tool's reply.
+
 ## Dashboard lifecycle
 
 `kera listen --dashboard` runs a separate loopback HTTP listener alongside the proxy with
@@ -68,8 +81,10 @@ The dashboard adapter validates HTTP inputs, serves bundled static assets, and c
 `KeraService` directly. While browser clients are connected, one timer checks the SQLite
 traffic version every 250 ms. This combines SQLite's connection-local `total_changes()`
 with `PRAGMA data_version` so both same-process and other-process writes trigger updates.
-The adapter sends new summaries and invalidations through SSE, and the browser reloads
-the current filtered list. Each reconnect takes a fresh snapshot. See [Dashboard API](DASHBOARD.md#local-api).
+The adapter sends new summaries, invalidations, and live tunnel URL changes through SSE.
+The browser reloads the filtered list unless paused. The dashboard requests bounded
+body search and curl export through core; both use redacted previews. On reconnect,
+the browser takes a fresh snapshot. See [Dashboard API](DASHBOARD.md#local-api).
 
 ## Reverse proxy and capture
 

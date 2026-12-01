@@ -4,6 +4,8 @@ import { inspect } from './commands/inspect.js';
 import { listen, tui } from './commands/listen.js';
 import { replay } from './commands/replay.js';
 import { requests } from './commands/requests.js';
+import { status } from './commands/status.js';
+import { stop } from './commands/stop.js';
 import { ui } from './commands/ui.js';
 import { CliError } from './input.js';
 import { json, write } from './output.js';
@@ -23,6 +25,8 @@ const commands = new Map<string, (args: string[]) => void | Promise<void>>([
   ['inspect', inspect],
   ['replay', replay],
   ['clear', clear],
+  ['status', status],
+  ['stop', stop],
 ]);
 
 const help = `Usage: kera <command> [options]
@@ -35,6 +39,8 @@ const help = `Usage: kera <command> [options]
   inspect <id>          [--raw] [--json]
   replay <id>           [--target <port-or-url>] [--body <json-or-file>] [--header <name:value>] [--json]
   clear                 [--older-than <minutes>] [--yes] [--json]
+  status                [--json]
+  stop                  [--port <number>] [--pid <number>] [--all] [--json]
 
   -h, --help            Show this help
   -v, --version         Show the CLI version

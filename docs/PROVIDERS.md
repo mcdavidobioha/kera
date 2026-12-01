@@ -4,16 +4,21 @@ Kera labels incoming captures and replay captures using request headers and, whe
 body. This is a debugging aid: provider labels do not authenticate the sender. Kera forwards and
 stores the original request bytes and does not verify or regenerate provider signatures.
 
-| `provider`     | Match (normalized request headers)                | `eventType`                                                                                              |
-| -------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `stripe`       | `stripe-signature`                                | JSON `type`, e.g. `invoice.payment_failed`                                                               |
-| `github`       | `x-github-event`                                  | Event header plus JSON `action` if present, e.g. `pull_request.opened`; otherwise the event header alone |
-| `shopify`      | `x-shopify-topic`                                 | Topic header, e.g. `orders/create`                                                                       |
-| `svix`         | `svix-id`, `svix-timestamp`, and `svix-signature` | JSON `type` when supplied, e.g. `user.created` for a Clerk event delivered by Svix                       |
-| `twilio`       | `x-twilio-signature`                              | `null`; callback types vary by Twilio product                                                            |
-| `paystack`     | `x-paystack-signature`                            | JSON `event`, e.g. `charge.success`                                                                      |
-| `paddle`       | `paddle-signature`                                | JSON `event_type`, e.g. `transaction.completed`                                                          |
-| `lemonsqueezy` | `x-signature` and a usable `x-event-name`         | Event header, e.g. `order_created`                                                                       |
+| `provider`     | Match (normalized request headers)                                        | `eventType`                                                                                              |
+| -------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `stripe`       | `stripe-signature`                                                        | JSON `type`, e.g. `invoice.payment_failed`                                                               |
+| `github`       | `x-github-event`                                                          | Event header plus JSON `action` if present, e.g. `pull_request.opened`; otherwise the event header alone |
+| `shopify`      | `x-shopify-topic`                                                         | Topic header, e.g. `orders/create`                                                                       |
+| `clerk`        | Svix signature headers, JSON `object: "event"`, and a Clerk `instance_id` | JSON `type`, e.g. `user.created`                                                                         |
+| `resend`       | Svix signature headers and a JSON `email.*` event type                    | JSON `type`, e.g. `email.delivered`                                                                      |
+| `svix`         | `svix-id`, `svix-timestamp`, and `svix-signature`                         | JSON `type` for other Svix deliveries                                                                    |
+| `twilio`       | `x-twilio-signature`                                                      | `null`; callback types vary by Twilio product                                                            |
+| `paystack`     | `x-paystack-signature`                                                    | JSON `event`, e.g. `charge.success`                                                                      |
+| `paddle`       | `paddle-signature`                                                        | JSON `event_type`, e.g. `transaction.completed`                                                          |
+| `lemonsqueezy` | `x-signature` and a usable `x-event-name`                                 | Event header, e.g. `order_created`                                                                       |
+| `slack`        | `x-slack-signature`                                                       | JSON `type`, e.g. `event_callback`                                                                       |
+| `linear`       | `linear-signature`                                                        | JSON `type`, e.g. `Issue`                                                                                |
+| `flutterwave`  | `flutterwave-signature` or legacy `verif-hash`                            | JSON `type` or `event`                                                                                   |
 
 The registry tries providers in table order; the first match wins. Unrecognized requests have
 `provider: null` and `eventType: null`. A matched provider is still stored when its event label is

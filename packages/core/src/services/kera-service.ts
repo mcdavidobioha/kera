@@ -11,6 +11,7 @@ import { redactUrl } from '../redaction/redact.js';
 import { ReplayService, type ReplayOptions, type ReplayResult } from '../replay/replay-service.js';
 import type { TunnelProvider } from '../tunnel/tunnel-provider.js';
 import { diffPayloads, type PayloadDiffResult } from './diff-payloads.js';
+import { requestCurl } from './request-curl.js';
 
 const MAX_LIST_LIMIT = 1000;
 const inspectOptions = z.object({ raw: z.boolean().default(false) }).strict();
@@ -119,6 +120,17 @@ export class KeraService {
 
   inspectRequest(id: string, options: { raw?: boolean } = {}): InspectRequestResult {
     const { raw } = inspectOptions.parse(options);
+    return this.#inspectRequest(id, raw, this.#redactionPolicy);
+  }
+
+  getRequestCurl(id: string) {
+    const result = this.#inspectRequest(id, true, 'redact');
+    if (!result.ok) return result;
+    const origin = this.#targetUrl ? new URL(this.#targetUrl).origin : 'http://127.0.0.1:4000';
+    return { ok: true as const, ...requestCurl(result.request, origin) };
+  }
+
+  #inspectRequest(id: string, raw: boolean, policy: RedactionPolicy): InspectRequestResult {
     const requestId = requestIdSchema.parse(id);
     try {
       const record = this.repository.getById(requestId);
@@ -128,7 +140,7 @@ export class KeraService {
           error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
         };
       }
-      return { ok: true, request: compressRequest(record, raw, this.#redactionPolicy) };
+      return { ok: true, request: compressRequest(record, raw, policy) };
     } catch {
       console.error('Kera could not inspect the capture.');
       return {

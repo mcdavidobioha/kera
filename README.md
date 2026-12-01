@@ -1,8 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/kera-logo-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/logos/kera-logo-light.svg" />
-    <img alt="Kera — Local Webhook & Network Antenna for AI Coding Agents" src="assets/logos/kera-logo-dark.svg" width="320" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/logos/kera-logo-dark.svg" />
+    <img alt="Kera — Local Webhook & Network Antenna for AI Coding Agents" src="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/logos/kera-logo-light.svg" width="320" />
   </picture>
 
   <h3>Your local webhook and network antenna for AI coding agents.</h3>
@@ -11,7 +10,6 @@
   <p>
     <a href="https://www.npmjs.com/package/kera-mcp"><img src="https://img.shields.io/npm/v/kera-mcp?color=10B981&label=npm" alt="npm version" /></a>
     <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
-    <a href="https://glama.ai/mcp/servers/mcdavidobioha/kera"><img src="https://glama.ai/mcp/servers/mcdavidobioha/kera/badge" alt="Glama MCP Server" /></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
   </p>
@@ -179,16 +177,26 @@ The standalone `kera-terminal` package shares `~/.kera/traffic.db` with MCP. The
 public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide](docs/CLI.md)
 for replay, cleanup, and terminal shortcuts.
 
+Use `kera status` to see active instances and their proxy, dashboard, and tunnel URLs. If a
+Kera instance is already using a port, run `kera stop --port 4000` (or use `--pid`) to stop it
+gracefully. `kera stop --all` stops all instances in the current `KERA_DATA_DIR`.
+
 ### Open the local dashboard
 
+Install `kera-terminal` from npm, then start the dashboard with your app running on port `3000`:
+
 ```bash
+npm install -g kera-terminal
 kera listen 3000 --dashboard
 # Or, with an existing Kera proxy:
 kera ui
 ```
 
 Open **http://127.0.0.1:4040** to watch incoming requests, inspect redacted exchanges, replay
-original or edited payloads, and compare their JSON keys. `kera ui --target 3000` enables
+original or edited payloads, and compare their JSON keys. The dashboard includes provider icons
+and Light, Dark, and System themes. Press `/` or `⌘K` to search, `j`/`k` or the arrow keys to
+select a capture, `r` to replay, `c` to copy a redacted curl command, and `Esc` to close a panel.
+`kera ui --target 3000` enables
 replay when running the dashboard separately. Set `--ui-port` or `KERA_UI_PORT` to change
 the dashboard port. See the [dashboard guide](docs/DASHBOARD.md).
 
@@ -219,14 +227,16 @@ Your agent uses Kera's MCP tools in sequence:
 
 ## Available MCP Tools
 
-| Tool                  | Parameters                                         | Description                                                                                              |
-| :-------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name](docs/PROVIDERS.md), such as `stripe` or `paystack`. |
-| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).        |
-| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.           |
-| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                    |
-| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                       |
-| **`get_tunnel_url`**  | —                                                  | Returns the active public HTTPS URL or tells you how to enable or troubleshoot the tunnel.               |
+| Tool                  | Parameters                                         | Description                                                                                                              |
+| :-------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name](docs/PROVIDERS.md), such as `stripe` or `paystack`.                 |
+| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).                        |
+| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.                           |
+| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                                    |
+| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                                       |
+| **`get_tunnel_url`**  | —                                                  | Returns the active public HTTPS URL or tells you how to enable or troubleshoot the tunnel.                               |
+| **`get_status`**      | —                                                  | Lists active Kera instances and their proxy, dashboard, tunnel, and target URLs.                                         |
+| **`stop_server`**     | `port?`, `pid?`, `include_self?`, `confirm?`       | Previews matching instances. Stops them with `confirm: true`; skips the current MCP process unless `include_self: true`. |
 
 `override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
 to strings or arrays of strings. A capture with a truncated body requires an override.
@@ -320,7 +330,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 | [docs/DASHBOARD.md](docs/DASHBOARD.md)                 | Dashboard setup, debugging workflow, and REST/SSE API            |
 | [docs/MCP_SETUP.md](docs/MCP_SETUP.md)                 | Detailed setup instructions for supported MCP clients            |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md)         | Flags, environment variables, storage paths, and limits          |
-| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Eight webhook providers, replay warnings, and extension guide    |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Webhook providers, replay warnings, and extension guide          |
 | [docs/SECURITY.md](docs/SECURITY.md)                   | Redaction policy, SSRF protections, and local data handling      |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
 | [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm Trusted Publishing                        |

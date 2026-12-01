@@ -2,6 +2,7 @@ import { aborted } from 'node:util';
 import {
   DASHBOARD_HOST,
   loadUiPort,
+  registerRuntimeInstance,
   rejectSelfTarget,
   type KeraConfig,
   type KeraService,
@@ -59,10 +60,22 @@ export async function ui(args: string[]): Promise<void> {
     controller.abort();
   };
   process.on('SIGINT', stop).on('SIGTERM', stop);
+  let runtime: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
   try {
     const dashboard = await launchDashboard(traffic.service, port);
     try {
       if (!controller.signal.aborted) {
+        runtime = await registerRuntimeInstance(
+          traffic.dataDir,
+          {
+            mode: 'ui',
+            listenHost: DASHBOARD_HOST,
+            listenPort: port,
+            uiPort: port,
+            targetUrl: config?.targetUrl,
+          },
+          stop,
+        );
         console.error(`Kera dashboard: ${dashboard.url}`);
         await aborted(controller.signal, dashboard);
       }
@@ -70,7 +83,14 @@ export async function ui(args: string[]): Promise<void> {
       await dashboard.close();
     }
   } finally {
-    process.off('SIGINT', stop).off('SIGTERM', stop);
-    traffic.close();
+    try {
+      traffic.close();
+    } finally {
+      try {
+        await runtime?.close();
+      } finally {
+        process.off('SIGINT', stop).off('SIGTERM', stop);
+      }
+    }
   }
 }

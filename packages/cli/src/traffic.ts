@@ -4,6 +4,7 @@ import {
   loadStorageConfig,
   openDatabase,
   RequestRepository,
+  type CloudflaredTunnel,
   type KeraConfig,
 } from '@kera-internal/core';
 import { CliError } from './input.js';
@@ -24,13 +25,14 @@ export async function startupConfig(overrides: unknown) {
   }
 }
 
-export function openTraffic(config?: KeraConfig) {
+export function openTraffic(config?: KeraConfig, tunnel?: Pick<CloudflaredTunnel, 'getStatus'>) {
   const settings = config ?? storageConfig();
   const database = openDatabase(settings.dataDir);
   try {
     const repository = new RequestRepository(database, settings.maxStoredRequests);
-    const service = new KeraService(repository, settings);
+    const service = new KeraService(repository, settings, tunnel);
     return {
+      dataDir: settings.dataDir,
       repository,
       service,
       close() {

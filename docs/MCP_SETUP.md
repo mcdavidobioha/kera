@@ -163,6 +163,14 @@ stdout. Look at the client's MCP logs for startup errors on stderr. If startup r
 | `diff_payloads`   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive values.                                |
 | `clear_traffic`   | `older_than_minutes?`, `confirm?`                  | Returns the scope and deletes nothing until called with `confirm: true`.                             |
 | `get_tunnel_url`  | —                                                  | Returns the public HTTPS URL or actionable status about the tunnel.                                  |
+| `get_status`      | —                                                  | Lists running Kera instances in the server's data directory, with URLs and uptime.                   |
+| `stop_server`     | `port?`, `pid?`, `include_self?`, `confirm?`       | Previews matching instances. Ask for approval before calling again with `confirm: true`.             |
+
+`stop_server` matches either a proxy or dashboard port and defaults to all other registered
+instances in the same data directory. It never stops its own MCP session unless
+`include_self: true` and `confirm: true` are both set. In that case it sends the response
+with `selfShutdownScheduled: true` before shutting down. A confirmed stop that times out
+does not force-kill the process.
 
 For `clear_traffic`, omit `older_than_minutes` to select all captures. Review the reported
 scope before confirming with the same arguments. Confirmed calls return the scope and exact

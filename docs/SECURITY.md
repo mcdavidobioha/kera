@@ -42,9 +42,19 @@ local processes able to connect to the port can access it.
 - The inspector reuses the core redaction policy. Raw previews can expose secrets only when
   `KERA_REDACTION_POLICY=allow-unredacted-raw` is set. Stream events contain the same metadata
   as list results; they omit bodies, headers, and query strings.
+- Body search and curl export always use core-redacted previews, including when unredacted raw
+  inspection is enabled. The tunnel status event contains only the active public URL.
 - Replay overrides apply only to the body and headers; the core checks the configured
   destination at the time of replay against both the proxy and dashboard sockets. See
   [Replay destinations](#replay-destinations).
+
+## Local process control
+
+`kera status`, `kera stop`, and the MCP process tools are scoped to the current Kera data
+directory. The registry stores private per-instance credentials that are never included in
+status or tool output. Stop requests authenticate to a loopback control listener and cannot
+send termination signals to arbitrary numeric PIDs. `stop_server` requires confirmation and
+excludes its own MCP session unless explicitly included.
 
 ## Inspection redaction
 

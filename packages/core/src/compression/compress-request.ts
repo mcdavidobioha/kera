@@ -76,6 +76,16 @@ interface BodySource {
   headers: HeaderMap | null;
 }
 
+export function searchableRequestBody(source: BodySource): string {
+  const body = presentBody(
+    'requestBody',
+    source,
+    { raw: true, redact: true, budget: rawLimits.body },
+    () => {},
+  );
+  return body?.format === 'text' ? body.value : '';
+}
+
 export function compressRequest(
   record: RequestRecord,
   raw: boolean,

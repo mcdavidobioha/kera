@@ -44,7 +44,10 @@ export class CloudflaredTunnel implements TunnelProvider {
   #status: TunnelStatus = { state: 'idle' };
   #close: (() => Promise<void>) | undefined;
 
-  constructor(private readonly dataDir: string) {}
+  constructor(
+    private readonly dataDir: string,
+    private readonly onUrlChange?: (url: string | null) => void,
+  ) {}
 
   getStatus(): TunnelStatus {
     return { ...this.#status };
@@ -54,8 +57,15 @@ export class CloudflaredTunnel implements TunnelProvider {
     return this.#status.state === 'active' ? this.#status.url : null;
   }
 
+  #setStatus(status: TunnelStatus) {
+    const previous = this.getUrl();
+    this.#status = status;
+    const current = this.getUrl();
+    if (current !== previous) this.onUrlChange?.(current);
+  }
+
   #fail(message: string): Error {
-    this.#status = { state: 'failed', message };
+    this.#setStatus({ state: 'failed', message });
     console.error(`Kera tunnel: ${message} Local capture remains available.`);
     return new Error(message);
   }
@@ -72,10 +82,10 @@ export class CloudflaredTunnel implements TunnelProvider {
 
     const controller = new AbortController();
     const resolution = resolveCloudflared(this.dataDir, controller.signal);
-    this.#status = { state: 'starting' };
+    this.#setStatus({ state: 'starting' });
     this.#close = async () => {
       controller.abort();
-      this.#status = { state: 'idle' };
+      this.#setStatus({ state: 'idle' });
       await resolution.catch(() => {});
     };
 
@@ -118,7 +128,7 @@ export class CloudflaredTunnel implements TunnelProvider {
       if (!stopping) {
         stopping = true;
         clearTimeout(startupTimer);
-        this.#status = { state: 'idle' };
+        this.#setStatus({ state: 'idle' });
         if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
           child.kill('SIGTERM');
           killTimer = setTimeout(() => {
@@ -129,7 +139,7 @@ export class CloudflaredTunnel implements TunnelProvider {
       return closed;
     };
     this.#close = close;
-    this.#status = { state: 'starting' };
+    this.#setStatus({ state: 'starting' });
 
     return new Promise((resolve, reject) => {
       let url: string | undefined;
@@ -167,7 +177,7 @@ export class CloudflaredTunnel implements TunnelProvider {
         // A URL is assigned before the first edge connection is established.
         if (url && registered && child.exitCode === null && child.signalCode === null) {
           clearTimeout(startupTimer);
-          this.#status = { state: 'active', url };
+          this.#setStatus({ state: 'active', url });
           resolve({
             url,
             // A handle from a prior run cannot close a newly started tunnel.

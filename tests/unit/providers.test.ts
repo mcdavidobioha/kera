@@ -1,6 +1,39 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WebhookProvider } from '../../packages/core/src/providers/provider.js';
 import { detectWebhook } from '../../packages/core/src/providers/registry.js';
+
+it.each([
+  ['flutterwave', { 'verif-hash': 'test' }, { event: 'charge.completed' }, 'charge.completed'],
+  ['slack', { 'x-slack-signature': 'test' }, { type: 'event_callback' }, 'event_callback'],
+  ['linear', { 'linear-signature': 'test' }, { type: 'Issue' }, 'Issue'],
+])('labels %s signed deliveries', (provider, headers, payload, eventType) => {
+  expect(detectWebhook(headers, Buffer.from(JSON.stringify(payload)))).toEqual({
+    provider,
+    eventType,
+    signed: true,
+  });
+});
+
+it.each([
+  ['clerk', { type: 'user.created', object: 'event', instance_id: 'ins_fixture' }],
+  ['resend', { type: 'email.delivered' }],
+  ['svix', { type: 'user.created' }],
+])('distinguishes %s deliveries with Svix headers', (provider, payload) => {
+  expect(
+    detectWebhook(
+      {
+        'svix-id': 'test',
+        'svix-timestamp': '123',
+        'svix-signature': 'test',
+      },
+      Buffer.from(JSON.stringify(payload)),
+    ),
+  ).toEqual({
+    provider,
+    eventType: payload.type,
+    signed: true,
+  });
+});
 import { additionalWebhooks, githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
 
 describe('webhook provider registry', () => {
