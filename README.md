@@ -62,6 +62,19 @@ Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormc
 
 ### Claude Code
 
+Install the Kera plugin from inside Claude Code (v2.1.275 or later):
+
+```text
+/plugin install kera --marketplace mcdavidobioha/kera
+```
+
+The plugin launches `@kera/mcp` from npm, so its MCP server requires that package to be
+published. It defaults to `http://localhost:3000`; set `KERA_TARGET_URL` before starting Claude
+Code to use a different target. Use `/mcp` to check the connection and `/kera:webhook-debugging`
+to load the debugging skill.
+
+To connect from a local build instead:
+
 ```bash
 claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000
 ```
@@ -108,6 +121,22 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.
 
 Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards requests to your app and records the exchange. For Cline and more client details, see [MCP setup](docs/MCP_SETUP.md).
 
+### Receive external webhooks with `--tunnel`
+
+Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
+on the MCP client's `PATH`. Add `--tunnel` to the server's arguments; for example, to register a
+tunneled local build in Claude Code:
+
+```bash
+claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000 --tunnel
+```
+
+With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.
+Call `get_tunnel_url` and append your webhook path to the returned `https://…trycloudflare.com`
+URL. A Quick Tunnel needs no Cloudflare account, exposes every route served through Kera, and
+gets a new URL each time it starts. Keep application authentication or signature verification
+enabled and stop the MCP server when done. See [Public tunnels](docs/SECURITY.md#public-tunnels).
+
 ---
 
 ## Example Agent Workflow
@@ -134,6 +163,7 @@ Your agent uses Kera's MCP tools in sequence:
 | **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.           |
 | **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                    |
 | **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                       |
+| **`get_tunnel_url`**  | —                                                  | Returns the active public HTTPS URL or tells you how to enable or troubleshoot the tunnel.               |
 
 `override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
 to strings or arrays of strings. A capture with a truncated body requires an override.
@@ -153,6 +183,7 @@ content encoding other than `identity` and masks recognized credential and signa
 | `--target <url>`       | `KERA_TARGET_URL`          | _(Required)_ | Upstream local application URL (e.g., `http://localhost:3000`).                |
 | `--port <number>`      | `KERA_LISTEN_PORT`         | `4000`       | Local port Kera listens on.                                                    |
 | `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                                |
+| `--tunnel`             | `KERA_TUNNEL`              | `false`      | Opt in to a public Quick Tunnel. Requires `cloudflared` and `127.0.0.1`.       |
 | `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).                             |
 | `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum retained captures, including failures.                                 |
 | `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                                     |
@@ -170,6 +201,7 @@ for accepted values and storage permissions.
 - **Automatic Secret Redaction:** Default inspection masks credential headers, webhook signatures, and recognized sensitive query and body fields.
 - **SSRF & Loop Guards:** Replays are strictly restricted to your configured target URL. Kera rejects requests with `x-kera-hop` before accepting their bodies.
 - **Protocol-Clean `stdio`:** All diagnostic logs write exclusively to `stderr` so MCP JSON-RPC messages on `stdout` are never corrupted.
+- **Opt-In Public Exposure:** Quick Tunnels are off by default. Enabling one sends public HTTPS requests through Cloudflare to the loopback proxy.
 
 Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsible-use guidelines.
 
@@ -180,7 +212,8 @@ Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsi
 Kera is built around a single decoupled core engine (`src/core/`) powering three progressive interfaces:
 
 - **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents.
-- **Phase 2 — `kera` CLI (Planned):** Standalone terminal listener (`kera listen 3000`), live TUI stream, and optional opt-in tunneling.
+- **Phase 1.5 — Tunnels and Claude Code plugin:** Opt-in Cloudflare Quick Tunnels and a Claude Code marketplace plugin.
+- **Phase 2 — `kera` CLI (Planned):** Standalone terminal listener (`kera listen 3000`) and live TUI stream.
 - **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.

@@ -16,7 +16,7 @@ Milestones 1–6 implement their modules:
 Kera is structured around a strict boundary between **core domain services** (`src/core/`) and **interface adapters** (`src/mcp/`, and future CLI/Dashboard adapters):
 
 1. **Core Engine (`src/core/`):** Owns HTTP proxying, raw request/response capture, SQLite persistence, replay execution, destination/loop guards, redaction, compression, and webhook provider detection. It has zero knowledge of MCP transport or CLI formatting.
-2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes `listRequests`, `inspectRequest`, `replayRequest`, `diffPayloads`, and `clearTraffic` to adapters.
+2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes `listRequests`, `inspectRequest`, `replayRequest`, `diffPayloads`, `clearTraffic`, and `getTunnelStatus` to adapters.
 3. **MCP Adapter (`src/mcp/`):** Validates incoming tool arguments with Zod, delegates execution to `KeraService`, and formats structured responses over `stdio`.
 
 ## MCP stdio lifecycle
@@ -26,14 +26,19 @@ library API side-effect free. Startup parses [flags and environment settings](CO
 opens SQLite, and starts the proxy before connecting the MCP SDK stdio transport. Stdout carries
 one JSON-RPC message per line; startup and error diagnostics go to stderr.
 
+In Phase 1.5, the MCP entrypoint starts the optional `CloudflaredTunnel` after the proxy binds.
+The provider waits for a validated Quick Tunnel URL and the first registered edge connection.
+`get_tunnel_url` reads live provider status through `KeraService`, including during startup or
+after an unexpected exit. The local proxy and MCP remain available if the tunnel fails.
+
 MCP handlers validate tool inputs and return structured data plus a JSON text representation
 for clients that read text results. List output is capped at 24 KiB of summaries and tool
 data at 64 KiB before the adapter wraps it with both representations. Tool errors include a
 code and message; unexpected failures receive a generic diagnostic. `clear_traffic` returns
 the requested scope without deleting anything unless `confirm: true` is supplied.
 
-On `SIGINT`, `SIGTERM`, or stdin closure, Kera stops accepting MCP calls and HTTP
-connections. It allows active tool calls to finish and gives active HTTP connections up to
+On `SIGINT`, `SIGTERM`, or stdin closure, Kera stops the tunnel child and stops accepting MCP
+calls and HTTP connections. It allows active tool calls to finish and gives active HTTP connections up to
 five seconds to drain before closing SQLite. It then gives already queued stdout replies up to
 one second to flush so an MCP client that has stopped reading cannot hold the process open.
 

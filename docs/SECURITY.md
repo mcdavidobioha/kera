@@ -2,13 +2,28 @@
 
 ## Threat Model & Guardrails
 
-1. **Network Exposure:** Kera binds to `127.0.0.1` by default so local traffic and webhook endpoints are not exposed to external networks.
+1. **Network Exposure:** Kera binds to `127.0.0.1` by default. Public HTTPS forwarding is off unless the operator opts in.
 2. **SSRF & Redirect Protection:** Phase 1 restricts `replay_request` strictly to the startup-configured target URL. Arbitrary hosts are rejected, redirects to untrusted destinations are blocked, and timeouts/size caps prevent resource exhaustion.
 3. **Forwarding Loop Prevention:** Startup validates that the target URL does not resolve to Kera's own listener, and `x-kera-hop` headers prevent recursive proxy loops.
 4. **Secret Redaction:** The application service applies the same redaction rules to request and
    response inspection output. Captured data is untrusted, including text found in error pages.
 5. **Local Data Sensitivity:** SQLite retains the original headers and captured bytes in
    `~/.kera/`. `KeraService.clearTraffic()` deletes captures; inspection never writes to SQLite.
+
+## Public tunnels
+
+`--tunnel` or `KERA_TUNNEL=true` starts a Cloudflare Quick Tunnel. Kera still binds to
+`127.0.0.1`, but Cloudflare terminates public HTTPS and forwards HTTP traffic to that
+listener through `cloudflared`. Requests and responses transit Cloudflare. The randomly
+assigned URL is public and carries no authentication. Anyone who can reach it can send
+requests to **every route** served by the configured upstream through Kera.
+
+Use a development target with test data. Keep application authentication or webhook
+signature verification enabled and avoid exposing administrative routes, debug endpoints,
+or real credentials. MCP redaction protects inspection output; it does not sanitize
+proxied traffic, `cloudflared` logs beyond recognized URL credentials, or the SQLite store.
+The tunnel exposes the HTTP proxy only; MCP remains on stdio. Stop the MCP process when
+finished, and remove the temporary URL from any webhook provider configuration.
 
 ## Inspection redaction
 

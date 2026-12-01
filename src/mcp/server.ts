@@ -13,8 +13,10 @@ import { openDatabase } from '../core/db/database.js';
 import { RequestRepository } from '../core/db/request-repository.js';
 import { startProxyServer } from '../core/proxy/proxy-server.js';
 import { KeraService } from '../core/services/kera-service.js';
+import { CloudflaredTunnel } from '../core/tunnel/cloudflared-tunnel.js';
 import { clearTrafficTool } from './tools/clear-traffic.js';
 import { diffPayloadsTool } from './tools/diff-payloads.js';
+import { getTunnelUrlTool } from './tools/get-tunnel-url.js';
 import { inspectRequestTool } from './tools/inspect-request.js';
 import { listRequestsTool } from './tools/list-requests.js';
 import { replayRequestTool } from './tools/replay-request.js';
@@ -27,6 +29,7 @@ function createMcpServer(service: KeraService, version: string) {
     replayRequestTool(service),
     diffPayloadsTool(service),
     clearTrafficTool(service),
+    getTunnelUrlTool(service),
   ];
   const byName = new Map(tools.map((tool) => [tool.definition.name, tool]));
   // Use the low-level handler so argument validation errors never echo caller input.
@@ -103,6 +106,7 @@ export async function runMcp(args: string[], version: string): Promise<void> {
   let database: ReturnType<typeof openDatabase> | undefined;
   let proxy: HttpServer | undefined;
   let mcp: ReturnType<typeof createMcpServer> | undefined;
+  let tunnel: CloudflaredTunnel | undefined;
   const shutdown = new AbortController();
   const stopped = new Promise<void>((resolve) => {
     shutdown.signal.addEventListener(
@@ -141,8 +145,18 @@ export async function runMcp(args: string[], version: string): Promise<void> {
     proxy = await startProxyServer(config, repository);
     if (isStopping()) return;
 
+    if (config.tunnel) {
+      const provider = new CloudflaredTunnel();
+      tunnel = provider;
+      void provider.start(config.listenPort).catch(() => {
+        if (!isStopping() && provider.getStatus().state !== 'failed') {
+          console.error('Kera could not start cloudflared. Check its installation and PATH.');
+        }
+      });
+    }
+
     startupIssue = 'Check the MCP client stdio configuration.';
-    mcp = createMcpServer(new KeraService(repository, config), version);
+    mcp = createMcpServer(new KeraService(repository, config, tunnel), version);
     mcp.server.onclose = stop;
     mcp.server.onerror = () => {
       console.error('Kera received invalid MCP framing or could not send an MCP response.');
@@ -156,11 +170,15 @@ export async function runMcp(args: string[], version: string): Promise<void> {
     console.error(`Kera could not start. ${startupIssue}`);
     process.exitCode = 1;
   } finally {
-    const closed = await Promise.allSettled([mcp?.close(), proxy && closeProxy(proxy)]);
+    const closed = await Promise.allSettled([
+      tunnel?.close(),
+      mcp?.close(),
+      proxy && closeProxy(proxy),
+    ]);
     try {
       database?.close();
       if (closed.some((result) => result.status === 'rejected')) {
-        console.error('Kera could not fully close its MCP transport or HTTP listener.');
+        console.error('Kera could not fully close its tunnel, MCP transport, or HTTP listener.');
         process.exitCode = 1;
       }
     } catch {

@@ -33,12 +33,17 @@ const configSchema = z
     maxBodyBytes: decimalInteger(z.number().positive()).default(1_048_576),
     redactionPolicy: redactionPolicySchema,
     logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+    tunnel: z
+      .union([z.boolean(), z.enum(['true', 'false'])])
+      .transform((value) => value === true || value === 'true')
+      .default(false),
   })
   .strict();
 
 type LoadedConfig = z.output<typeof configSchema>;
-export type KeraConfig = Omit<LoadedConfig, 'redactionPolicy'> & {
+export type KeraConfig = Omit<LoadedConfig, 'redactionPolicy' | 'tunnel'> & {
   redactionPolicy?: RedactionPolicy;
+  tunnel?: boolean;
 };
 
 export function parseTargetUrl(value: string): URL {
@@ -71,6 +76,7 @@ export async function loadConfig(
     maxBodyBytes: env.KERA_MAX_BODY_BYTES,
     redactionPolicy: env.KERA_REDACTION_POLICY,
     logLevel: env.KERA_LOG_LEVEL,
+    tunnel: env.KERA_TUNNEL,
   };
   const definedOverrides = Object.entries(explicit.data).filter(([, value]) => value !== undefined);
   const parsed = configSchema.safeParse({ ...envOptions, ...Object.fromEntries(definedOverrides) });
@@ -81,6 +87,9 @@ export async function loadConfig(
     );
   }
 
+  if (parsed.data.tunnel && parsed.data.listenHost !== '127.0.0.1') {
+    throw new Error('Tunneling requires listenHost (KERA_LISTEN_HOST) to be 127.0.0.1.');
+  }
   await rejectSelfTarget(parsed.data, parseTargetUrl(parsed.data.targetUrl));
   return { ...parsed.data, dataDir: ensureDataDir(parsed.data.dataDir) };
 }

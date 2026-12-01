@@ -9,9 +9,10 @@ Follow this disciplined workflow whenever investigating a failed webhook or loca
 
 ## 1. Locate the Target Request
 
-1. Confirm Kera's MCP tools (`list_requests`, `inspect_request`, `replay_request`, `diff_payloads`, `clear_traffic`) are available.
-2. Call `list_requests` with targeted filters such as `{"provider":"stripe","status":500,"limit":10}`. Supported provider labels are `stripe`, `github`, `shopify`, `svix`, `twilio`, `paystack`, `paddle`, and `lemonsqueezy`. Use `path_contains` for a literal path substring, or `status: null` for captures without an upstream response.
-3. To compare two complete JSON request bodies, call `diff_payloads` with `id_a` and `id_b`. The diff masks sensitive values. For other bodies, inspect the captures individually.
+1. Confirm Kera's MCP tools are available.
+2. When the user needs an external webhook endpoint, call `get_tunnel_url`. If active, append the app's webhook path to the HTTPS URL. If disabled, explain how to opt in with `--tunnel` or `KERA_TUNNEL=true` and that all proxied routes will be publicly reachable. Leave the choice to enable it to the user. If the tunnel is starting or failed, follow the status message.
+3. Call `list_requests` with targeted filters such as `{"provider":"stripe","status":500,"limit":10}`. Supported provider labels are `stripe`, `github`, `shopify`, `svix`, `twilio`, `paystack`, `paddle`, and `lemonsqueezy`. Use `path_contains` for a literal path substring, or `status: null` for captures without an upstream response.
+4. To compare two complete JSON request bodies, call `diff_payloads` with `id_a` and `id_b`. The diff masks sensitive values. For other bodies, inspect the captures individually.
 
 ## 2. Inspect Safely (Redacted First)
 
