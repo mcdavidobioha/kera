@@ -11,6 +11,7 @@
   <p>
     <a href="https://www.npmjs.com/package/kera-mcp"><img src="https://img.shields.io/npm/v/kera-mcp?color=10B981&label=npm" alt="npm version" /></a>
     <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
+    <a href="https://glama.ai/mcp/servers/mcdavidobioha/kera"><img src="https://glama.ai/mcp/servers/mcdavidobioha/kera/badge" alt="Glama MCP Server" /></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
   </p>
@@ -132,13 +133,21 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.
 ```
 
 With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.
-The published `kera-mcp@0.2.0` package does not support tunnels. Use the local build command
-above until an npm release includes Milestone 7. Call `get_tunnel_url` and append your webhook
+Tunneling and `get_tunnel_url` ship in `kera-mcp@0.3.0` and later on npm.
+Call `get_tunnel_url` and append your webhook
 path to the returned `https://…trycloudflare.com` URL.
 A Quick Tunnel needs no Cloudflare account, exposes every route served
 through Kera, and gets a new URL each time it starts. Keep application authentication or
 signature verification enabled and stop the MCP server when done. See
 [Public tunnels](docs/SECURITY.md#public-tunnels).
+
+### MCP directories & registries
+
+Kera is listed in the public MCP directories:
+
+- [Glama](https://glama.ai/mcp/servers/mcdavidobioha/kera) — hosted listing with tool schemas and an online inspector.
+- **Official MCP Registry:** `io.github.mcdavidobioha/kera` — installs the published `kera-mcp` package from npm.
+- [npm: `kera-mcp`](https://www.npmjs.com/package/kera-mcp) — source of the released package referenced by both listings.
 
 ---
 
@@ -214,8 +223,8 @@ Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsi
 
 Kera is built around a single decoupled core engine (`src/core/`) powering three progressive interfaces:
 
-- **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents.
-- **Phase 1.5 — Tunnels and Claude Code plugin:** Opt-in Cloudflare Quick Tunnels and a Claude Code marketplace plugin.
+- **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents, published as `kera-mcp@0.3.0`.
+- **Phase 1.5 — Tunnels, Claude Code plugin, and MCP listings (Complete):** Opt-in Cloudflare Quick Tunnels, a Claude Code marketplace plugin, and listings on Glama and the Official MCP Registry.
 - **Phase 2 — `kera` CLI (Planned):** Standalone terminal listener (`kera listen 3000`) and live TUI stream.
 - **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
