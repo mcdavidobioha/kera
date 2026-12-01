@@ -30,8 +30,7 @@ The plugin runs `npx -y kera-mcp` and defaults to `KERA_TARGET_URL=http://localh
 and `KERA_TUNNEL=false`.
 Set these variables in the environment that launches Claude Code to override the defaults.
 Use `/mcp` to check the connection and `/kera:webhook-debugging` to load the skill.
-The published `kera-mcp@0.2.0` package does not include `get_tunnel_url`. Until an npm release
-includes Milestone 7, connect a local build to use tunneling.
+The plugin installs `kera-mcp@0.3.0` or later, which includes `get_tunnel_url` and the `--tunnel` option.
 
 ### Connect a local build
 
@@ -159,3 +158,18 @@ truncated require an override. If a replay changes a signed webhook body, check 
 
 `diff_payloads` accepts complete UTF-8 JSON request bodies with no content encoding other than
 `identity`.
+
+## Directory & Registry Listings
+
+Kera is published in the public MCP directories. Each listing points at the same released
+`kera-mcp` package:
+
+- **Glama:** [glama.ai/mcp/servers/mcdavidobioha/kera](https://glama.ai/mcp/servers/mcdavidobioha/kera) —
+  hosted listing with tool schemas, an online inspector, and the Glama MCP server badge.
+- **Official MCP Registry:** `io.github.mcdavidobioha/kera` — the registry entry declared in
+  [`server.json`](../server.json). Clients that read the registry install the npm package below.
+- **npm:** [`kera-mcp`](https://www.npmjs.com/package/kera-mcp) — the published release both
+  listings install.
+
+To confirm the installed release includes tunneling, check that `tools/list` includes
+`get_tunnel_url`; it is available from `kera-mcp@0.3.0` onward.

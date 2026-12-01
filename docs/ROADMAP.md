@@ -10,13 +10,17 @@
 - [x] **Milestone 5:** MCP `stdio` server & Phase 1 tool suite
 - [x] **Milestone 6:** Detection for [eight webhook providers](PROVIDERS.md), replay warnings, debugging skill, and packed-package smoke tests
 
-Phase 1 is complete. npm publication and a public GitHub release require owner approval.
+Phase 1 is complete and published as `kera-mcp@0.3.0` on npm.
 
-## Phase 1.5 — Opt-In Tunnels and Claude Code Plugin
+## Phase 1.5 — Opt-In Tunnels, Claude Code Plugin, and MCP Listings (Complete)
 
 - [x] **Milestone 7:** Cloudflare Quick Tunnel, `get_tunnel_url`, and Claude Code plugin packaging.
+- [x] npm release `0.3.0` with tunneling and plugin support.
+- [x] [Glama](https://glama.ai/mcp/servers/mcdavidobioha/kera) listing.
+- [x] [Official MCP Registry](https://registry.modelcontextprotocol.io) listing as `io.github.mcdavidobioha/kera`.
 
-Milestone 7 shipped in `kera-mcp@0.3.0`.
+Phase 1.5 is complete. Tunneling, `get_tunnel_url`, and the Claude Code plugin ship in
+`kera-mcp@0.3.0`; the Glama and Official MCP Registry listings resolve to that release.
 
 ## Phase 2 — Standalone `kera` CLI
 

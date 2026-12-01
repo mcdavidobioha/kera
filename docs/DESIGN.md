@@ -6,7 +6,9 @@
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
 
-**Status:** Implemented through Phase 2. Publication requires owner approval.
+**Status:** Implemented through Phase 2. CLI publication requires owner approval.
+Phase 1.5 shipped as `kera-mcp@0.3.0` and is listed on Glama and the Official MCP Registry
+as `io.github.mcdavidobioha/kera`.
 
 ---
 
