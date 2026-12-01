@@ -93,7 +93,9 @@ Credential fields include `password`, `passwd`, `secret`, `token`, `access_token
 Names are matched case-insensitively; query, form, and JSON matching also ignores hyphens and
 underscores. Matching values are replaced with `[REDACTED]` (percent-encoded in query and form
 strings). Declared JSON and bodies that look like JSON objects or arrays are withheld if they
-cannot be safely parsed, including when capture cuts them short. Binary, content-encoded, and
+cannot be safely parsed, including when capture cuts them short. Inspection decodes `gzip`,
+`x-gzip`, `deflate`, and `br` within the configured limit before applying the same redaction.
+Failed decompression withholds the body even in raw mode. Binary, unsupported encodings, and
 non-UTF-8 bodies are summarized by metadata under the default policy. Redaction is name-based:
 secrets placed in paths, arbitrary header values, or unstructured text and HTML are not detected.
 

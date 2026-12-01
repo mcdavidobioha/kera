@@ -46,6 +46,7 @@ type KeraTunnelStatus =
 
 export class KeraService {
   readonly #redactionPolicy: RedactionPolicy;
+  readonly #maxBodyBytes: number | undefined;
   readonly #replay?: ReplayService;
   readonly #targetUrl?: string;
 
@@ -61,6 +62,7 @@ export class KeraService {
   ) {
     this.#redactionPolicy = redactionPolicySchema.parse(config.redactionPolicy);
     const { targetUrl, listenHost, listenPort, maxBodyBytes } = config;
+    this.#maxBodyBytes = z.number().int().positive().optional().parse(maxBodyBytes);
     if (targetUrl !== undefined) this.#targetUrl = redactUrl(targetUrl);
     if (
       targetUrl !== undefined &&
@@ -144,7 +146,7 @@ export class KeraService {
           error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
         };
       }
-      return { ok: true, request: compressRequest(record, raw, policy) };
+      return { ok: true, request: compressRequest(record, raw, policy, this.#maxBodyBytes) };
     } catch {
       console.error('Kera could not inspect the capture.');
       return {

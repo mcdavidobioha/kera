@@ -1,3 +1,4 @@
+import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
 import type { RedactionPolicy } from '../config/config.js';
 import { isIncompleteRequestBody } from '../capture/request-body.js';
 import type { HeaderMap } from '../capture/types.js';
@@ -16,6 +17,13 @@ const MAX_JSON_STRING_CHARS = 512;
 const MAX_JSON_ARRAY_ITEMS = 20;
 const MAX_JSON_DEPTH = 8;
 const MAX_JSON_NODES = 256;
+
+const decompressors = new Map([
+  ['gzip', gunzipSync],
+  ['x-gzip', gunzipSync],
+  ['deflate', inflateSync],
+  ['br', brotliDecompressSync],
+]);
 
 // Allow room for both bodies, both header maps, eight strings and the fixed metadata.
 const previewLimits = { body: 4 * KiB, headers: 2 * KiB, query: 2 * KiB, field: 512 };
@@ -78,6 +86,7 @@ interface BodySource {
 }
 
 export function searchableRequestBody(source: BodySource): string {
+  // Search can scan many captures at once, so it does not decompress bodies.
   const body = presentBody(
     'requestBody',
     source,
@@ -91,9 +100,16 @@ export function compressRequest(
   record: RequestRecord,
   raw: boolean,
   policy: RedactionPolicy,
+  maxBodyBytes = MAX_BODY_INPUT_BYTES,
 ): RequestInspection {
   const redact = !raw || policy !== 'allow-unredacted-raw';
   const limits = raw ? rawLimits : previewLimits;
+  const bodyOptions = {
+    raw,
+    redact,
+    budget: limits.body,
+    maxOutputLength: Math.min(maxBodyBytes, MAX_BODY_INPUT_BYTES),
+  };
   const truncations: InspectionTruncation[] = [];
   const addTruncation: AddTruncation = (details) => {
     const hint = raw
@@ -144,7 +160,7 @@ export function compressRequest(
         captureTruncated: isIncompleteRequestBody(record),
         headers: requestHeaders,
       },
-      { raw, redact, budget: limits.body },
+      bodyOptions,
       addTruncation,
     ),
     responseBody: presentBody(
@@ -155,7 +171,7 @@ export function compressRequest(
         captureTruncated: record.responseBodyTruncated,
         headers: responseHeaders,
       },
-      { raw, redact, budget: limits.body },
+      bodyOptions,
       addTruncation,
     ),
     truncations,
@@ -237,7 +253,17 @@ function decodeText(bytes: Uint8Array, complete: boolean): string | null {
 function presentBody(
   field: 'requestBody' | 'responseBody',
   { bytes, size, captureTruncated, headers }: BodySource,
-  { raw, redact, budget }: { raw: boolean; redact: boolean; budget: number },
+  {
+    raw,
+    redact,
+    budget,
+    maxOutputLength,
+  }: {
+    raw: boolean;
+    redact: boolean;
+    budget: number;
+    maxOutputLength?: number;
+  },
   addTruncation: AddTruncation,
 ): BodyPreview | null {
   const capturedBytes = bytes?.byteLength ?? 0;
@@ -273,10 +299,34 @@ function presentBody(
   }
 
   const types = mediaTypes(headers);
-  const encoded = [headers?.['content-encoding'] ?? []]
+  const encodings = [headers?.['content-encoding'] ?? []]
     .flat()
-    .some((value) => value.trim().toLowerCase() !== 'identity');
-  const text = encoded ? null : decodeText(bytes.subarray(0, MAX_BODY_INPUT_BYTES), !incomplete);
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value !== 'identity');
+  const [encoding] = encodings;
+  let textBytes: Uint8Array | null =
+    encoding === undefined ? bytes.subarray(0, MAX_BODY_INPUT_BYTES) : null;
+  if (maxOutputLength !== undefined && encoding !== undefined && encodings.length === 1) {
+    const decompress = decompressors.get(encoding);
+    if (decompress) {
+      if (incomplete) {
+        return finish({
+          format: 'omitted',
+          reason: 'Compressed body is incomplete or exceeds the inspection input limit.',
+        });
+      }
+      try {
+        textBytes = decompress(bytes, { maxOutputLength });
+      } catch {
+        return finish({
+          format: 'omitted',
+          reason: `Compressed (${encoding}) body could not be safely decompressed within inspection limit.`,
+        });
+      }
+    }
+  }
+  const text = textBytes === null ? null : decodeText(textBytes, !incomplete);
   const declaredJson = types.some((type) => type === 'application/json' || type.endsWith('+json'));
   const resemblesJson = text !== null && /^\s*[[{]/.test(text);
 

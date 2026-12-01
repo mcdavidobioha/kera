@@ -25,6 +25,9 @@ For terminal commands other than `kera mcp`, see the [CLI guide](CLI.md).
 It requires `--tunnel` to start a tunnel, even if `KERA_TUNNEL=true` is set.
 Set `KERA_DATA_DIR`, `KERA_MAX_STORED_REQUESTS`, and `KERA_MAX_BODY_BYTES` to change the
 shared storage and capture limits from the terminal.
+For inspection, `KERA_MAX_BODY_BYTES` also caps each decompressed body at the configured value
+or 1 MiB, whichever is lower. This applies to `kera inspect` and standalone `kera ui` even
+without a configured target. MCP can override the environment value with `--max-body-bytes`.
 
 Numeric flag and environment values are parsed as decimal integers and must be within
 JavaScript's safe integer range. `loadConfig` returns an absolute `dataDir` path; relative

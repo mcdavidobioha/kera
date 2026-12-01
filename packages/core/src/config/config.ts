@@ -28,6 +28,7 @@ export function loadUiPort(value?: string, env: NodeJS.ProcessEnv = process.env)
 const storageSchema = z.object({
   dataDir: dataDirSchema.default(DEFAULT_DATA_DIR),
   maxStoredRequests: decimalInteger(z.number().positive()).default(1000),
+  maxBodyBytes: decimalInteger(z.number().positive()).default(1_048_576),
   redactionPolicy: redactionPolicySchema,
 });
 
@@ -46,7 +47,6 @@ const configSchema = z
       }),
     listenHost: z.string().trim().refine(isListenHost).transform(unbracket).default('127.0.0.1'),
     listenPort: decimalInteger(z.number().min(1).max(65_535)).default(4000),
-    maxBodyBytes: decimalInteger(z.number().positive()).default(1_048_576),
     logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
     tunnel: z
       .union([z.boolean(), z.enum(['true', 'false'])])
@@ -80,6 +80,7 @@ function storageEnvironment(env: NodeJS.ProcessEnv) {
   return {
     dataDir: env.KERA_DATA_DIR,
     maxStoredRequests: env.KERA_MAX_STORED_REQUESTS,
+    maxBodyBytes: env.KERA_MAX_BODY_BYTES,
     redactionPolicy: env.KERA_REDACTION_POLICY,
   };
 }
@@ -87,7 +88,9 @@ function storageEnvironment(env: NodeJS.ProcessEnv) {
 export function loadStorageConfig(env: NodeJS.ProcessEnv = process.env) {
   const parsed = storageSchema.safeParse(storageEnvironment(env));
   if (!parsed.success)
-    throw new Error('Check Kera data directory, retention and redaction settings.');
+    throw new Error(
+      'Check Kera data directory, retention, body limit (KERA_MAX_BODY_BYTES), and redaction settings.',
+    );
   return { ...parsed.data, dataDir: ensureDataDir(parsed.data.dataDir) };
 }
 
@@ -103,7 +106,6 @@ export async function loadConfig(
     targetUrl: env.KERA_TARGET_URL,
     listenHost: env.KERA_LISTEN_HOST,
     listenPort: env.KERA_LISTEN_PORT,
-    maxBodyBytes: env.KERA_MAX_BODY_BYTES,
     logLevel: env.KERA_LOG_LEVEL,
     tunnel: env.KERA_TUNNEL,
   };
