@@ -1,5 +1,13 @@
 # kera-terminal
 
+## 0.5.2
+
+### Patch Changes
+
+- 31e5f31: Restore dashboard loading, show the incoming request in Payload and the upstream status
+  and body in Response, and keep the live list current for captures and replays from the
+  dashboard's process or another Kera process sharing the same SQLite store.
+
 ## 0.5.1
 
 ### Patch Changes
