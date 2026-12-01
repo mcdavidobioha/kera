@@ -2,6 +2,11 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { stripVTControlCharacters } from 'node:util';
 import { redactDiagnostic } from '../redaction/redact.js';
+import {
+  cloudflaredEnvironment,
+  resolveCloudflared,
+  unavailableMessage,
+} from './cloudflared-binary.js';
 import type { TunnelProvider, TunnelStatus } from './tunnel-provider.js';
 
 const startupTimeoutMs = 30_000;
@@ -12,17 +17,13 @@ const quickTunnelUrl =
 const offlineMessage =
   'Cloudflare Quick Tunnel could not connect. Check internet access and Cloudflare Tunnel connectivity, then restart Kera.';
 const launchMessage =
-  'Kera could not launch cloudflared. Check its installation and permissions, then restart Kera.';
+  'Kera could not launch cloudflared. Check executable permissions or set KERA_CLOUDFLARED_PATH to a working binary, then restart Kera.';
+const closedMessage = 'Cloudflare Quick Tunnel was closed.';
 
-function launchCloudflared(localPort: number) {
+function launchCloudflared(executable: string, localPort: number) {
   // Ignore named-tunnel config and environment so the origin is always Kera's loopback listener.
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => !/^(TUNNEL_|CLOUDFLARED_|NO_TLS_VERIFY$)/i.test(key),
-    ),
-  );
   return spawn(
-    'cloudflared',
+    executable,
     [
       'tunnel',
       '--config',
@@ -35,13 +36,15 @@ function launchCloudflared(localPort: number) {
       '--url',
       `http://127.0.0.1:${String(localPort)}`,
     ],
-    { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
+    { env: cloudflaredEnvironment(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
   );
 }
 
 export class CloudflaredTunnel implements TunnelProvider {
   #status: TunnelStatus = { state: 'idle' };
   #close: (() => Promise<void>) | undefined;
+
+  constructor(private readonly dataDir: string) {}
 
   getStatus(): TunnelStatus {
     return { ...this.#status };
@@ -67,9 +70,35 @@ export class CloudflaredTunnel implements TunnelProvider {
       throw new Error('Set the local tunnel port to an integer from 1 to 65535.');
     }
 
+    const controller = new AbortController();
+    const resolution = resolveCloudflared(this.dataDir, controller.signal);
+    this.#status = { state: 'starting' };
+    this.#close = async () => {
+      controller.abort();
+      this.#status = { state: 'idle' };
+      await resolution.catch(() => {});
+    };
+
+    let executable: string;
+    try {
+      executable = await resolution;
+      controller.signal.throwIfAborted();
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error(closedMessage);
+      throw this.#fail(error instanceof Error ? error.message : unavailableMessage);
+    } finally {
+      this.#close = undefined;
+    }
+    return await this.#startChild(executable, localPort);
+  }
+
+  #startChild(
+    executable: string,
+    localPort: number,
+  ): Promise<{ url: string; close(): Promise<void> }> {
     let child: ReturnType<typeof launchCloudflared>;
     try {
-      child = launchCloudflared(localPort);
+      child = launchCloudflared(executable, localPort);
     } catch {
       throw this.#fail(launchMessage);
     }
@@ -115,10 +144,7 @@ export class CloudflaredTunnel implements TunnelProvider {
           console.error('Kera could not signal cloudflared during tunnel shutdown.');
           return;
         }
-        failure =
-          error.code === 'ENOENT'
-            ? 'cloudflared was not found. Install cloudflared, add it to the MCP client PATH, and restart Kera.'
-            : launchMessage;
+        failure = error.code === 'ENOENT' ? unavailableMessage : launchMessage;
         void close();
       });
       child.once('close', () => {
@@ -129,7 +155,7 @@ export class CloudflaredTunnel implements TunnelProvider {
               ? 'Cloudflare Quick Tunnel exited. Check the cloudflared diagnostics and restart Kera.'
               : offlineMessage;
         }
-        reject(failure ? this.#fail(failure) : new Error('Cloudflare Quick Tunnel was closed.'));
+        reject(failure ? this.#fail(failure) : new Error(closedMessage));
       });
 
       const onLine = (line: string) => {

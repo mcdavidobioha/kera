@@ -60,7 +60,8 @@ type FeedOptions = { listen: boolean; json: boolean; uiPort?: number | undefined
 
 async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): Promise<void> {
   const traffic = openTraffic(config);
-  const tunnel = options.listen && config?.tunnel ? new CloudflaredTunnel() : undefined;
+  const tunnel =
+    options.listen && config?.tunnel ? new CloudflaredTunnel(config.dataDir) : undefined;
   const controller = new AbortController();
   const stopped = () => controller.signal.aborted;
   const stop = () => {
@@ -91,7 +92,7 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
           },
           () => {
             if (!controller.signal.aborted && tunnel.getStatus().state !== 'failed') {
-              console.error('Kera could not start cloudflared. Check its installation and PATH.');
+              console.error('Kera could not start cloudflared. Check the tunnel configuration.');
             }
           },
         );

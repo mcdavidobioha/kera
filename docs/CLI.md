@@ -105,7 +105,8 @@ before the next refresh may not appear.
 When output is redirected, captures are written as plain lines. With `--json`, both commands
 use newline-delimited JSON (one summary for each new capture). Startup and tunnel diagnostics
 are written to stderr. `kera listen` enables tunneling only with `--tunnel`; `KERA_TUNNEL`
-applies to the MCP server. `--tunnel` requires `cloudflared` on `PATH` and a `127.0.0.1` listener.
+applies to the MCP server. `--tunnel` requires a `127.0.0.1` listener. Kera sets up
+`cloudflared` automatically; see [configuration](CONFIGURATION.md) for optional overrides.
 The tunnel exposes the HTTP application proxy; see [public tunnel exposure](SECURITY.md#public-tunnels).
 
 ## Inspect and replay a capture

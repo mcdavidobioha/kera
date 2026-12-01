@@ -1,10 +1,22 @@
+import type * as childProcess from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as cloudflaredBinary from '../../packages/core/src/tunnel/cloudflared-binary.js';
 import { CloudflaredTunnel } from '../../packages/core/src/tunnel/cloudflared-tunnel.js';
 
-const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
-vi.mock('node:child_process', () => ({ spawn }));
+const { spawn, resolveCloudflared } = vi.hoisted(() => ({
+  spawn: vi.fn(),
+  resolveCloudflared: vi.fn<(dataDir: string, signal: AbortSignal) => Promise<string>>(),
+}));
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof childProcess>()),
+  spawn,
+}));
+vi.mock('../../packages/core/src/tunnel/cloudflared-binary.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof cloudflaredBinary>()),
+  resolveCloudflared,
+}));
 
 class CloudflaredChild extends EventEmitter {
   readonly stdout = new PassThrough();
@@ -29,7 +41,8 @@ let tunnel: CloudflaredTunnel;
 beforeEach(() => {
   child = new CloudflaredChild();
   spawn.mockReset().mockReturnValue(child);
-  tunnel = new CloudflaredTunnel();
+  resolveCloudflared.mockReset().mockResolvedValue('/path/to/cloudflared');
+  tunnel = new CloudflaredTunnel('/kera-data');
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -43,9 +56,11 @@ describe('CloudflaredTunnel', () => {
   it('waits for a validated HTTPS URL and edge registration, then closes once', async () => {
     vi.stubEnv('TUNNEL_UNIX_SOCKET', '/do-not-use.sock');
     vi.stubEnv('TUNNEL_TOKEN', 'do-not-use-token');
+    const stdout = vi.spyOn(process.stdout, 'write');
     const ready = tunnel.start(4011);
+    await Promise.resolve();
     expect(spawn).toHaveBeenCalledWith(
-      'cloudflared',
+      '/path/to/cloudflared',
       expect.arrayContaining(['tunnel', '--config', '', '--url', 'http://127.0.0.1:4011']),
       expect.objectContaining({ stdio: ['ignore', 'pipe', 'pipe'] }),
     );
@@ -72,22 +87,27 @@ describe('CloudflaredTunnel', () => {
     await stopped;
     expect(tunnel.getStatus()).toEqual({ state: 'idle' });
     expect(tunnel.getUrl()).toBeNull();
+    expect(stdout).not.toHaveBeenCalled();
   });
 
-  it('reports a missing binary with install and PATH instructions', async () => {
+  it('reports an executable that disappeared between resolution and spawn', async () => {
     child.pid = undefined;
-    const ready = expect(tunnel.start(4000)).rejects.toThrow('Install cloudflared');
+    const ready = expect(tunnel.start(4000)).rejects.toThrow('could not find or download');
+    await Promise.resolve();
     child.emit('error', Object.assign(new Error('/private/path'), { code: 'ENOENT' }));
     child.finish(null);
     await ready;
     expect(tunnel.getStatus()).toMatchObject({ state: 'failed' });
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('MCP client PATH'));
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('Local capture remains available'),
+    );
     expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('/private/path'));
     expect(child.kill).not.toHaveBeenCalled();
   });
 
   it('reports offline exits and redacts recognized credentials in child diagnostics', async () => {
     const ready = expect(tunnel.start(4000)).rejects.toThrow('Check internet access');
+    await Promise.resolve();
     child.stderr.write('error from https://user:private@example.test/hook?token=hidden&page=1\n');
     child.finish(1);
     await ready;
@@ -100,6 +120,7 @@ describe('CloudflaredTunnel', () => {
   it('times out before edge registration and kills a child that ignores SIGTERM', async () => {
     vi.useFakeTimers();
     const ready = expect(tunnel.start(4000)).rejects.toThrow('Check internet access');
+    await Promise.resolve();
     child.stderr.write('https://unregistered.trycloudflare.com\n');
     await vi.advanceTimersByTimeAsync(30_000);
     expect(child.kill).toHaveBeenNthCalledWith(1, 'SIGTERM');
@@ -113,6 +134,7 @@ describe('CloudflaredTunnel', () => {
 
   it('stops pending startup and ignores stale handles on subsequent runs', async () => {
     const first = tunnel.start(4000);
+    await Promise.resolve();
     child.stderr.write('https://first.trycloudflare.com\nRegistered tunnel connection\n');
     const handle = await first;
     child.finish(1);
@@ -133,6 +155,27 @@ describe('CloudflaredTunnel', () => {
     nextChild.finish(null, 'SIGTERM');
     await closed;
     await ready;
+    expect(tunnel.getStatus()).toEqual({ state: 'idle' });
+  });
+
+  it('cancels binary preparation on shutdown without spawning a tunnel', async () => {
+    resolveCloudflared.mockImplementation(
+      (_, signal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener(
+            'abort',
+            () => {
+              reject(new Error('cancelled'));
+            },
+            { once: true },
+          );
+        }),
+    );
+    const ready = expect(tunnel.start(4000)).rejects.toThrow('was closed');
+    expect(tunnel.getStatus()).toEqual({ state: 'starting' });
+    await tunnel.close();
+    await ready;
+    expect(spawn).not.toHaveBeenCalled();
     expect(tunnel.getStatus()).toEqual({ state: 'idle' });
   });
 });

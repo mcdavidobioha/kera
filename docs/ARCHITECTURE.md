@@ -29,7 +29,8 @@ the MCP process. Importing `kera-mcp` keeps the library API side-effect free. St
 opens SQLite, and starts the proxy before connecting the MCP SDK stdio transport. Stdout carries
 one JSON-RPC message per line; startup and error diagnostics go to stderr.
 
-In Phase 1.5, the MCP entrypoint starts the optional `CloudflaredTunnel` after the proxy binds.
+The MCP and CLI entrypoints start the optional `CloudflaredTunnel` after the proxy binds.
+The core provider resolves the executable and isolates any first-use download in a subprocess.
 The provider waits for a validated Quick Tunnel URL and the first registered edge connection.
 `get_tunnel_url` reads live provider status through `KeraService`, including during startup or
 after an unexpected exit. The local proxy and MCP remain available if the tunnel fails.

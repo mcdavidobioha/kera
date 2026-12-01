@@ -136,11 +136,11 @@ export async function runMcp(args: string[], version: string): Promise<void> {
     if (isStopping()) return;
 
     if (config.tunnel) {
-      const provider = new CloudflaredTunnel();
+      const provider = new CloudflaredTunnel(config.dataDir);
       tunnel = provider;
       void provider.start(config.listenPort).catch(() => {
         if (!isStopping() && provider.getStatus().state !== 'failed') {
-          console.error('Kera could not start cloudflared. Check its installation and PATH.');
+          console.error('Kera could not start cloudflared. Check the tunnel configuration.');
         }
       });
     }
