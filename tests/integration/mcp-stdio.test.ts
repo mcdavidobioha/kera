@@ -33,7 +33,7 @@ const zId = z.object({ id: z.string() });
 const zList = z.array(zId);
 
 beforeAll(async () => {
-  buildDir = mkdtempSync(join(tmpdir(), 'kera-mcp-build-'));
+  buildDir = mkdtempSync(join(tmpdir(), 'kera-stdio-build-'));
   symlinkSync(
     fileURLToPath(new URL('../../node_modules', import.meta.url)),
     join(buildDir, 'node_modules'),
@@ -49,7 +49,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), 'kera-mcp-data-'));
+  dataDir = mkdtempSync(join(tmpdir(), 'kera-stdio-data-'));
 });
 
 afterEach(async () => {

@@ -1,6 +1,6 @@
 # Kera Brand Assets (`assets/`)
 
-Centralized brand assets for the `mcdavidobioha/kera` repository, the `@mcdavidobioha/kera` npm package, and the planned CLI and dashboard.
+Centralized brand assets for the [Kera repository](https://github.com/mcdavidobioha/kera), the `kera` npm package, and the planned CLI and dashboard.
 
 ## Directory Structure
 
@@ -13,7 +13,7 @@ assets/
 │   ├── kera-logo-light.svg             # Transparent mark + wordmark (light backgrounds)
 │   └── kera-icon-transparent-*.png     # Transparent raster icons (512, 128, 64, 32 px)
 ├── badges/
-│   ├── kera-mcp-header.svg             # Phase 1 package header (@mcdavidobioha/kera)
+│   ├── kera-header.svg                 # Phase 1 package header (kera)
 │   ├── kera-cli-header.svg             # Phase 2 package header (@kera/cli)
 │   └── kera-dashboard-header.svg       # Phase 3 package header (@kera/dashboard)
 └── social/
@@ -30,9 +30,9 @@ When you expand into `packages/mcp`, `packages/cli`, and `packages/dashboard`:
 ```markdown
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/badges/kera-mcp-header.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/badges/kera-header.svg">
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/logos/kera-logo-light.svg">
-    <img alt="Kera" src="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/badges/kera-mcp-header.svg" height="64">
+    <img alt="Kera" src="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/badges/kera-header.svg" height="64">
   </picture>
 </p>
 ```

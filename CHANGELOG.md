@@ -1,4 +1,4 @@
-# @mcdavidobioha/kera
+# kera
 
 ## 0.2.0
 
