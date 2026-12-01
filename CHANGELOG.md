@@ -1,4 +1,4 @@
-# kera
+# kera-mcp
 
 ## 0.2.0
 

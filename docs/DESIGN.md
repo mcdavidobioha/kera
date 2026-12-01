@@ -1,7 +1,7 @@
 # Kera — Engineering Design & Implementation Plan
 
 **Working name:** Kera  
-**Package (Phase 1):** `kera`\
+**Package (Phase 1):** `kera-mcp`\
 **Tagline:** Your local webhook and network antenna for AI coding agents.  
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
@@ -40,9 +40,9 @@ The first release is an MCP server that can be connected to AI coding assistants
 
 ## 2. Product phases
 
-### Phase 1 — `kera` MCP server (build first)
+### Phase 1 — `kera-mcp` MCP server (build first)
 
-A local MCP server distributed through npm and launched with `npx -y kera`.
+A local MCP server distributed through npm and launched with `npx -y kera-mcp`.
 
 Scope:
 
