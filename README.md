@@ -49,7 +49,7 @@ External Webhook / HTTP Client
 **Phase 1 is complete.** Kera provides [local capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
 [provider detection](docs/PROVIDERS.md), [redacted inspection](docs/ARCHITECTURE.md#core-services),
 and [bounded replay and JSON diffs](docs/ARCHITECTURE.md#replay-and-payload-diffs) over MCP `stdio`.
-Start it without installing anything:
+With Node.js 20 or newer, start it without a global install:
 
 ```bash
 npx -y kera-mcp --target http://127.0.0.1:3000
@@ -63,8 +63,8 @@ kera mcp --target http://127.0.0.1:3000
 ```
 
 `kera-mcp` is the dedicated, lightweight MCP package; `kera-terminal` owns the shared `kera`
-command for MCP, proxy, CLI, and dashboard modes. See [local development](docs/DEVELOPMENT.md#run-kera-from-a-source-checkout)
-to run the MCP server from a checkout.
+command for MCP, proxy, CLI, and dashboard modes. `kera mcp` requires a version of
+`kera-terminal` that lists `mcp` in `kera --help`.
 
 Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
 
@@ -80,9 +80,11 @@ The plugin launches `npx -y kera-mcp`. It defaults to `http://localhost:3000`; s
 `KERA_TARGET_URL` before starting Claude Code to use a different target. Use `/mcp` to check
 the connection and `/kera:webhook-debugging` to load the debugging skill.
 
-To use the globally installed umbrella CLI instead, register `kera mcp`:
+To configure the server manually, choose one:
 
 ```bash
+claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0.1:3000
+# Or, with kera-terminal installed globally:
 claude mcp add --transport stdio kera -- kera mcp --target http://127.0.0.1:3000
 ```
 
@@ -103,6 +105,8 @@ To run the MCP server from a repository checkout, see [local development](docs/D
 ```
 
 ### Windsurf (Cascade's **Open MCP config file**)
+
+This example uses the globally installed `kera-terminal`:
 
 ```json
 {
@@ -128,16 +132,19 @@ To run the MCP server from a repository checkout, see [local development](docs/D
 }
 ```
 
+The same `command` and `args` pairs work across these clients. Make sure the client can find
+`npx` or `kera` on its `PATH`.
+
 Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards requests to your app and records the exchange. For Cline and more client details, see [MCP setup](docs/MCP_SETUP.md).
 
 ### Receive external webhooks with `--tunnel`
 
 Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
 on the MCP client's `PATH`. Add `--tunnel` to the server's arguments; for example, to register a
-tunneled `kera mcp` server in Claude Code:
+tunneled MCP server in Claude Code:
 
 ```bash
-claude mcp add --transport stdio kera -- kera mcp --target http://127.0.0.1:3000 --tunnel
+claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0.1:3000 --tunnel
 ```
 
 With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.

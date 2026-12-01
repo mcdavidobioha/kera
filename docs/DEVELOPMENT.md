@@ -56,7 +56,7 @@ pnpm install --frozen-lockfile
 pnpm run build
 ```
 
-The dedicated MCP executable is `packages/mcp/dist/cli.js`. Replace
+The dedicated MCP executable is `packages/mcp/dist/index.js`. Replace
 `/absolute/path/to/kera` with your checkout path in the MCP client configuration:
 
 ```json
@@ -65,7 +65,7 @@ The dedicated MCP executable is `packages/mcp/dist/cli.js`. Replace
     "kera": {
       "command": "node",
       "args": [
-        "/absolute/path/to/kera/packages/mcp/dist/cli.js",
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
         "--target",
         "http://127.0.0.1:3000"
       ]
@@ -122,7 +122,9 @@ pnpm -C packages/cli pack --dry-run
 
 Verify that:
 
-- The CLI `dist/index.js` and MCP `dist/cli.js` are present and start with `#!/usr/bin/env node`.
+- Both packages include `dist/index.js` with a `#!/usr/bin/env node` shebang and distinct
+  executable names (`kera` in `kera-terminal` and `kera-mcp` in `kera-mcp`).
+- The packed CLI lists `kera-mcp` as a runtime dependency with a registry version.
 - The MCP package includes `dist/index.d.ts` without dependencies on the private workspace.
 - `skills/webhook-debugging/SKILL.md`, `README.md`, and `LICENSE` are included.
 - `server.json` is included and its server and npm package versions match `package.json`.

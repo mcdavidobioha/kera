@@ -4,7 +4,8 @@
   "description": "Capture, inspect, and replay local HTTP traffic and webhooks from your terminal.",
   "type": "module",
   "bin": {
-    "kera": "./dist/index.js"
+    "kera": "./dist/index.js",
+    "kera-cli": "./dist/index.js"
   },
   "files": [
     "dist",
@@ -30,13 +31,13 @@
     "@hono/node-server": "^1.13.7",
     "better-sqlite3": "^11.7.0",
     "hono": "^4.6.15",
+    "kera-mcp": "workspace:*",
     "parse5": "^7.3.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@kera-internal/core": "workspace:*",
     "@kera-internal/dashboard": "workspace:*",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "kera-mcp": "workspace:*"
+    "@modelcontextprotocol/sdk": "1.32.2"
   }
 }

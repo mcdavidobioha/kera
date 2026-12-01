@@ -25,7 +25,7 @@ import {
 } from '../../../tests/fixtures/webhooks.js';
 import { openDatabase, RequestRepository } from '../src/index.js';
 
-const executable = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+const executable = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 let dataDir: string;
 const servers = new Set<Server>();
 const children = new Set<ReturnType<typeof launch>>();

@@ -5,7 +5,7 @@ import { defineConfig } from 'tsup';
 const mcp = basename(process.cwd()) === 'mcp';
 
 export default defineConfig({
-  entry: mcp ? ['src/index.ts', 'src/cli.ts'] : ['src/index.ts'],
+  entry: ['src/index.ts'],
   format: ['esm'],
   target: 'node20',
   dts: mcp
@@ -18,6 +18,7 @@ export default defineConfig({
       }
     : false,
   noExternal: ['@kera-internal/core', '@kera-internal/dashboard'],
+  external: mcp ? [] : ['kera-mcp'],
   sourcemap: true,
   clean: true,
   banner: {

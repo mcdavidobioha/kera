@@ -10,6 +10,9 @@ entrypoint:
 
 `kera-mcp` is the dedicated lightweight MCP package. `kera-terminal` owns the shared `kera`
 command for `kera mcp`, `kera listen`, `kera ui`, and the other terminal commands.
+Check that `kera --help` lists `mcp` and that your MCP client can find the chosen command on
+its `PATH`. If an older global install of `kera-mcp` already provides `kera`, remove that
+global install or upgrade it to a version with the `kera-mcp` binary before installing `kera-terminal`.
 Run one MCP instance per capture port. See [Configuration](CONFIGURATION.md) for flags
 and `KERA_*` environment variables.
 Supply the required upstream URL with `--target` or `KERA_TARGET_URL`. To change the default
@@ -33,7 +36,7 @@ The plugin installs `kera-mcp@0.3.0` or later, which includes `get_tunnel_url` a
 
 ### Connect the MCP package or global CLI
 
-Add this entry to the project’s `.mcp.json`, or register it without the package running locally:
+Register the dedicated npm package:
 
 ```bash
 claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0.1:3000
@@ -116,8 +119,13 @@ In Cascade’s MCP menu, choose **Open MCP config file** and add the following e
 }
 ```
 
-Use `npx -y kera-mcp --target http://127.0.0.1:3000` instead when installing only the
-lightweight MCP package.
+For zero-install setup, use the `command` and `args` from the Claude Code JSON example.
+
+## Claude Desktop
+
+Add the `mcpServers` entry from the Claude Code JSON example to `claude_desktop_config.json`
+and restart Claude Desktop. To use the globally installed CLI, set `"command": "kera"` and
+`"args": ["mcp", "--target", "http://127.0.0.1:3000"]`.
 
 ## Cline
 

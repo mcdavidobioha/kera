@@ -68,6 +68,9 @@ importers:
       hono:
         specifier: ^4.6.15
         version: 4.13.23
+      kera-mcp:
+        specifier: workspace:*
+        version: link:../mcp
       parse5:
         specifier: ^7.3.0
         version: 7.3.0
@@ -84,9 +87,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@3.25.76)
-      kera-mcp:
-        specifier: workspace:*
-        version: link:../mcp
 
   packages/core:
     dependencies:

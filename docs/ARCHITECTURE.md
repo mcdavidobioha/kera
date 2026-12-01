@@ -24,7 +24,7 @@ Kera is structured around a strict boundary between the core and its adapters:
 
 ## MCP stdio lifecycle
 
-Running `kera-mcp` (the package's `dist/cli.js`) or `kera mcp` from the umbrella CLI starts
+Running `kera-mcp` (the package's `dist/index.js`) or `kera mcp` from the umbrella CLI starts
 the MCP process. Importing `kera-mcp` keeps the library API side-effect free. Startup parses [flags and environment settings](CONFIGURATION.md),
 opens SQLite, and starts the proxy before connecting the MCP SDK stdio transport. Stdout carries
 one JSON-RPC message per line; startup and error diagnostics go to stderr.
