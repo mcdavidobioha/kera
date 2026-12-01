@@ -2,7 +2,7 @@
 
 ## Phase 1 layout
 
-Phase 1 ships as the single `kera` package. Milestone 0 reserves these directories;
+Phase 1 ships as the single `kera-mcp` package. Milestone 0 reserves these directories;
 Milestones 1–6 implement their modules:
 
 | Directory     | Responsibility                                                                |
@@ -57,7 +57,7 @@ in their workspaces when those phases start.
 ## Reverse proxy and capture
 
 ```ts
-import { loadConfig, openDatabase, RequestRepository, startProxyServer } from 'kera';
+import { loadConfig, openDatabase, RequestRepository, startProxyServer } from 'kera-mcp';
 
 const config = await loadConfig({ targetUrl: 'http://127.0.0.1:3000' });
 const database = openDatabase(config.dataDir);
@@ -97,7 +97,7 @@ const server = await startProxyServer(config, repository);
 ## Core services
 
 ```ts
-import { KeraService } from 'kera';
+import { KeraService } from 'kera-mcp';
 
 const service = new KeraService(repository, config);
 const [latest] = service.listRequests({ status: 500, limit: 1 });

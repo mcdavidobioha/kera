@@ -1,6 +1,6 @@
 # Development & Release Guide
 
-This guide covers local development workflows, quality gates, npm package preparation, and automated publishing for **Kera** (`kera` on npm).
+This guide covers local development workflows, quality gates, npm package preparation, and automated publishing for **Kera** (`kera-mcp` on npm).
 
 ---
 
@@ -64,7 +64,7 @@ Kera is developed in vertical slices defined in `docs/DESIGN.md` (Milestones 0â€
 
 ### Step 1: Verify npm Access
 
-Kera publishes as `kera` under the `mcdavidobioha` npm account. Before the first
+Kera publishes as `kera-mcp` under the `mcdavidobioha` npm account. Before the first
 release, confirm `npm whoami` reports that account. See [GitHub publishing](GITHUB_PUBLISHING.md)
 for first-release approval and Trusted Publishing setup.
 
@@ -92,11 +92,11 @@ Test the packed tarball in an isolated temporary directory before releasing:
 
 ```bash
 smoke_dir=$(mktemp -d)
-pnpm pack --out "$smoke_dir/kera.tgz"
+pnpm pack --out "$smoke_dir/kera-mcp.tgz"
 cd "$smoke_dir"
 mkdir "$smoke_dir/home"
 env -i PATH="$PATH" HOME="$smoke_dir/home" npm_config_cache="$smoke_dir/npm-cache" \
-  npx -y --package ./kera.tgz -- \
+  npx -y --package ./kera-mcp.tgz -- \
   kera --target http://127.0.0.1:3000 --port 4400 --data-dir "$smoke_dir/data"
 ```
 
@@ -109,7 +109,7 @@ The upstream need not be running for the handshake.
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kera-smoke","version":"1.0.0"}}}
 ```
 
-After owner-approved publication, end users can launch the package with `npx -y kera`.
+After owner-approved publication, end users can launch the package with `npx -y kera-mcp`.
 
 ---
 
