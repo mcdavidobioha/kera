@@ -57,7 +57,7 @@ type Entry = z.output<typeof entrySchema>;
 type Metadata = z.output<typeof metadataSchema>;
 type LocatedEntry = { path: string; entry: Entry };
 type Match = LocatedEntry & { instance: RuntimeInstance };
-export type RuntimeInstance = Metadata & {
+type RuntimeInstance = Metadata & {
   proxyUrl: string | null;
   dashboardUrl: string | null;
   tunnelUrl: string | null;

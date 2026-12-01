@@ -60,12 +60,12 @@ export async function tui(args: string[]): Promise<void> {
 type FeedOptions = { listen: boolean; json: boolean; uiPort?: number | undefined };
 
 async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): Promise<void> {
-  const traffic = openTraffic(config);
   let runtime: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
   const tunnel =
     options.listen && config?.tunnel
       ? new CloudflaredTunnel(config.dataDir, (url) => runtime?.updateTunnelUrl(url))
       : undefined;
+  const traffic = openTraffic(config, tunnel);
   const controller = new AbortController();
   const stopped = () => controller.signal.aborted;
   const stop = () => {

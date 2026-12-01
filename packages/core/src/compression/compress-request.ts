@@ -1,4 +1,5 @@
 import type { RedactionPolicy } from '../config/config.js';
+import { isIncompleteRequestBody } from '../capture/request-body.js';
 import type { HeaderMap } from '../capture/types.js';
 import type { RequestRecord, RequestSummary } from '../db/request-record.js';
 import {
@@ -140,7 +141,7 @@ export function compressRequest(
       {
         bytes: requestBody,
         size: record.requestBodySize,
-        captureTruncated: record.requestBodyTruncated,
+        captureTruncated: isIncompleteRequestBody(record),
         headers: requestHeaders,
       },
       { raw, redact, budget: limits.body },

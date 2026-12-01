@@ -7,6 +7,7 @@ import {
 import { request as httpsRequest } from 'node:https';
 import type { KeraConfig } from '../config/config.js';
 import { Capture, captureHeaders } from '../capture/capture-service.js';
+import { EARLY_UPSTREAM_RESPONSE } from '../capture/request-body.js';
 import type { CapturedResponse } from '../capture/types.js';
 import type { RequestRepository } from '../db/request-repository.js';
 import { forwardHeaders, HOP_HEADER, unsupportedTransferCoding } from './http-headers.js';
@@ -78,7 +79,7 @@ export function forward(
         upstream?.destroy();
         errorMessage ??= 'Client connection closed before forwarding completed.';
       } else if (uploading && !incoming.readableEnded) {
-        errorMessage ??= 'Upstream responded before the request body finished.';
+        errorMessage ??= EARLY_UPSTREAM_RESPONSE;
         incoming.socket.destroySoon();
       }
       capture.persist(repository, responseMeta, errorMessage, {

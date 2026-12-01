@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { RequestRepository } from '../db/request-repository.js';
 import { detectWebhook } from '../providers/registry.js';
+import { EARLY_UPSTREAM_RESPONSE, INTERRUPTED_UPLOAD } from './request-body.js';
 import type { CapturedRequest, CapturedResponse, HeaderMap } from './types.js';
 
 export function captureHeaders(rawHeaders: readonly string[]): HeaderMap {
@@ -96,7 +97,10 @@ export class Capture {
         responseBody: responseBody.body,
         responseBodySize: responseBody.size,
         responseBodyTruncated: responseBody.truncated,
-        errorMessage,
+        errorMessage:
+          requestComplete || errorMessage === EARLY_UPSTREAM_RESPONSE
+            ? errorMessage
+            : [errorMessage, INTERRUPTED_UPLOAD].filter(Boolean).join(' '),
         provider,
         eventType,
         replayedFromId,

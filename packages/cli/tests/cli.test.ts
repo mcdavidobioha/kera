@@ -482,12 +482,13 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
   });
 
   it.skipIf(process.platform === 'win32')(
-    'starts cloudflared only by explicit opt-in and keeps its output off the JSON feed',
+    'shows the opt-in tunnel in the dashboard and keeps child output off the JSON feed',
     async () => {
       const upstream = await serve((_request, response) => {
         response.end('forwarded');
       });
       const reserved = await reserveProxyPort();
+      const dashboard = await reserveProxyPort();
       const childScript = join(dataDir, 'fake-cloudflared.cjs');
       writeFileSync(
         childScript,
@@ -504,7 +505,17 @@ const timer = setInterval(() => {
         '#!/bin/sh\nexec "$KERA_FIXTURE_NODE" "$KERA_FIXTURE_SCRIPT"\n',
         { mode: 0o700 },
       );
-      const args = ['listen', upstream.url, '--port', String(reserved.port), '--tunnel', '--json'];
+      const args = [
+        'listen',
+        upstream.url,
+        '--port',
+        String(reserved.port),
+        '--dashboard',
+        '--ui-port',
+        String(dashboard.port),
+        '--tunnel',
+        '--json',
+      ];
       const listener = launch(args, {
         PATH: dataDir,
         KERA_TUNNEL: 'false',
@@ -521,6 +532,28 @@ const timer = setInterval(() => {
       );
       expect(listener.stderr()).toContain('cloudflared: Registered tunnel connection');
       expect(listener.stdout()).toBe('');
+      const events = await fetch(`${dashboard.url}/api/events`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      expect(events.headers.get('content-type')).toContain('text/event-stream');
+      const reader = events.body?.getReader();
+      if (!reader) throw new Error('Expected dashboard event stream');
+      try {
+        const decoder = new TextDecoder();
+        let message = '';
+        while (!message.includes('\n\n')) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          if (!(chunk.value instanceof Uint8Array))
+            throw new Error('Expected dashboard event bytes');
+          message += decoder.decode(chunk.value, { stream: true });
+        }
+        expect(message).toContain(
+          'event: ready\ndata: {"tunnelUrl":"https://cli-fixture.trycloudflare.com"}',
+        );
+      } finally {
+        await reader.cancel();
+      }
       const response = await fetch(`${reserved.url}/tunnel-test`);
       expect(await response.text()).toBe('forwarded');
       await vi.waitFor(

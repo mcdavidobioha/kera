@@ -6,7 +6,7 @@
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
 
-**Status:** Implemented through the Phase 3 local dashboard. CLI publication requires owner approval.
+**Status:** Implemented through the Phase 3 local dashboard. See the [release policy](GITHUB_PUBLISHING.md#cut-a-release).
 Phase 1.5 shipped as `kera-mcp@0.3.0` and is listed on Glama and the Official MCP Registry
 as `io.github.mcdavidobioha/kera`.
 
@@ -55,7 +55,7 @@ Scope:
 - Tools to list, inspect, replay, compare, and clear captured traffic.
 - Safe-by-default output redaction.
 - Basic context compression for large request/response payloads.
-- Extensible provider detection registry with [eight built-in providers](PROVIDERS.md).
+- Extensible provider detection registry with [built-in providers](PROVIDERS.md).
 - Tests, documentation, package build, and clean-environment smoke test.
 
 **Phase 1 success condition:** an MCP-capable coding agent can inspect a real captured webhook, identify the response/failure, replay the request after a code fix, and inspect the new result.
@@ -209,7 +209,7 @@ Use SQLite (`<dataDir>/traffic.db` with WAL mode and `0o600` POSIX permissions) 
 ### 4.6 Provider detection and signatures
 
 Kera captures HTTP traffic independently of provider detection. The extensible
-`WebhookProvider` registry includes [eight providers](PROVIDERS.md). Stripe matches
+`WebhookProvider` registry includes [built-in providers](PROVIDERS.md). Stripe matches
 `stripe-signature` and uses JSON `type` for its event label. GitHub matches `x-github-event`
 and optionally appends JSON `action` to the event label. Labels are advisory; unrecognized
 requests have `provider: null`. Kera warns when replay modifies a signed webhook body

@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  KeraService,
   loadConfig,
   openDatabase,
   RequestRepository,
@@ -498,28 +499,84 @@ describe('HTTP reverse proxy and SQLite capture', () => {
     });
   });
 
-  it('forwards an early upstream response without waiting for the rest of the upload', async () => {
-    const upstream = await fixture((req, res) => {
+  it('forwards an early response and preserves, but does not replay, a partial upload', async () => {
+    const upstreamHandler = vi.fn<RequestListener>((req, res) => {
       req.once('data', () => res.writeHead(413).end('rejected'));
     });
+    const upstream = await fixture(upstreamHandler);
     const server = await proxy(port(upstream));
+    const prefix = '{"message":"partial upload"}';
     const result = await new Promise<{ status: number | undefined; body: Buffer }>(
       (resolve, reject) => {
-        const req = request({ host, port: port(server), method: 'POST' }, (res) => {
-          void buffer(res).then((body) => {
-            resolve({ status: res.statusCode, body });
-          }, reject);
-        });
-        req.on('error', reject).write('prefix');
+        const req = request(
+          {
+            host,
+            port: port(server),
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+          },
+          (res) => {
+            void buffer(res).then((body) => {
+              resolve({ status: res.statusCode, body });
+            }, reject);
+          },
+        );
+        req.on('error', reject).write(prefix);
       },
     );
     expect(result).toEqual({ status: 413, body: Buffer.from('rejected') });
-    expect(readCapture()).toMatchObject({
-      requestBody: Buffer.from('prefix'),
-      requestBodySize: 6,
+    const capture = readCapture();
+    expect(capture).toMatchObject({
+      requestBody: Buffer.from(prefix),
+      requestBodySize: Buffer.byteLength(prefix),
       requestBodyTruncated: false,
       responseStatus: 413,
       errorMessage: 'Upstream responded before the request body finished.',
+    });
+    const config = await loadConfig(
+      {
+        dataDir,
+        listenPort: port(server),
+        targetUrl: `http://${host}:${String(port(upstream))}`,
+      },
+      {},
+    );
+    const service = new KeraService(repository, config);
+    expect(await service.replayRequest(capture.id)).toMatchObject({
+      ok: false,
+      error: { code: 'INCOMPLETE_BODY' },
+    });
+    expect(upstreamHandler).toHaveBeenCalledTimes(1);
+    expect(service.inspectRequest(capture.id)).toMatchObject({
+      request: { requestBody: { format: 'omitted' } },
+    });
+    expect(service.getRequestCurl(capture.id)).toMatchObject({ bodyOmitted: true });
+    expect(service.diffPayloads(capture.id, capture.id)).toMatchObject({
+      ok: false,
+      error: { code: 'NON_JSON_PAYLOAD', side: 'a' },
+    });
+    expect(service.listRequests({ search: 'partial upload', searchBody: true })).toEqual([]);
+  });
+
+  it('marks an unfinished upload when the upstream deadline expires', async () => {
+    const upstream = await fixture();
+    const server = await proxy(port(upstream), { upstreamTimeoutMs: 200 });
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      const upload = request({ host, port: port(server), method: 'POST' }, (response) => {
+        response
+          .resume()
+          .once('end', () => {
+            resolve(response.statusCode);
+          })
+          .once('error', reject);
+      });
+      upload.once('error', reject).write('observed bytes');
+    });
+    expect(status).toBe(504);
+    expect(readCapture()).toMatchObject({
+      requestBody: Buffer.from('observed bytes'),
+      requestBodyTruncated: false,
+      errorMessage: 'Upstream request timed out. The request upload did not finish.',
     });
   });
 

@@ -3,9 +3,8 @@
 The MCP entrypoint passes explicit startup flags to `loadConfig(options)`. Flags take
 precedence over environment variables, then defaults. Use `--flag value` or `--flag=value`
 for value-taking flags. Use `--tunnel` on its own to enable tunneling.
-See [MCP Client Setup](MCP_SETUP.md) for client JSON examples. The standalone CLI uses the
-same listener and storage settings, but requires `listen --tunnel` to start a tunnel.
-See the [CLI guide](CLI.md) for its flags.
+See [MCP Client Setup](MCP_SETUP.md) for client JSON examples. The table covers MCP
+startup; `--ui-port` is a terminal dashboard option.
 
 | Flag               | Option              | Environment variable       | Default     | Accepted values                                                                       |
 | ------------------ | ------------------- | -------------------------- | ----------- | ------------------------------------------------------------------------------------- |
@@ -19,6 +18,12 @@ See the [CLI guide](CLI.md) for its flags.
 | `--max-body-bytes` | `maxBodyBytes`      | `KERA_MAX_BODY_BYTES`      | `1048576`   | Positive integer; the capture limit is per request or response body.                  |
 | —                  | `redactionPolicy`   | `KERA_REDACTION_POLICY`    | `redact`    | `redact` or `allow-unredacted-raw`; compressed inspection always redacts.             |
 | `--log-level`      | `logLevel`          | `KERA_LOG_LEVEL`           | `info`      | `error`, `warn`, `info`, or `debug`.                                                  |
+
+For terminal commands other than `kera mcp`, see the [CLI guide](CLI.md).
+`kera listen` takes a positional target and uses `--port` and `--host` as proxy overrides.
+It requires `--tunnel` to start a tunnel, even if `KERA_TUNNEL=true` is set.
+Set `KERA_DATA_DIR`, `KERA_MAX_STORED_REQUESTS`, and `KERA_MAX_BODY_BYTES` to change the
+shared storage and capture limits from the terminal.
 
 Numeric flag and environment values are parsed as decimal integers and must be within
 JavaScript's safe integer range. `loadConfig` returns an absolute `dataDir` path; relative

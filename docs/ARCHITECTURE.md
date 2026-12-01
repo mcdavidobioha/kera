@@ -2,7 +2,7 @@
 
 ## Workspace layout
 
-The repository builds two public packages from four workspace packages:
+The repository builds two public packages from four packages under `packages/`:
 
 | Directory             | Package                    | Responsibility                                                                               |
 | --------------------- | -------------------------- | -------------------------------------------------------------------------------------------- |
@@ -20,7 +20,9 @@ Kera is structured around a strict boundary between the core and its adapters:
    `inspectRequest`, `replayRequest`, `diffPayloads`, `clearTraffic`, `getTunnelStatus`, and
    `getTrafficVersion`.
 3. **Adapters:** Validate input, call core services, and format results. Both builds bundle the
-   core into their own `dist/`; neither requires the private package at runtime.
+   core into their own `dist/`; neither requires a private workspace package at runtime.
+   `kera-terminal` also bundles the dashboard code and assets. Its `kera mcp` subcommand
+   delegates to the declared public `kera-mcp` dependency, which npm installs automatically.
 
 ## MCP stdio lifecycle
 
@@ -114,7 +116,8 @@ const server = await startProxyServer(config, repository);
    separate values for repeated headers such as `Set-Cookie`. Node's header byte limit still applies.
 4. The proxy streams both bodies with backpressure. Capture retains up to `maxBodyBytes` per body
    while counting all observed bytes. A truncation flag means the capture limit was exceeded.
-   Interrupted streams also record an error and the number of bytes received before interruption.
+   Interrupted streams record the observed byte count and an error. When an upload did not
+   finish, its diagnostic distinguishes that from an error after a complete upload.
    An empty capture stores a `NULL` body with size zero.
 5. The upstream deadline defaults to 30 seconds; library callers can pass `upstreamTimeoutMs`
    as the third argument's option. Kera returns `502` for an upstream failure or `504` for a
@@ -164,7 +167,7 @@ entire serialized inspection to 24 KiB (compressed) or 64 KiB (raw); body previe
 4 KiB or 16 KiB budgets per side. At most 1 MiB of stored bytes per side is considered for text
 or JSON processing. See [inspection redaction](SECURITY.md#inspection-redaction) for rules.
 
-`request.truncations[]` identifies each shortened field with `truncated: true`,
+`request.truncations[]` identifies shortened fields and incomplete body previews with `truncated: true`,
 `originalBytes`, and a `hint`. Body entries report the original byte count and `capturedBytes`.
 Where applicable `originalChars` reports the longest clipped string's UTF-16 length, and
 `originalItems` reports the longest clipped array or the number of headers before the budget was
@@ -176,8 +179,8 @@ changes the underlying row.
 
 `new KeraService(repository, config)` enables `await service.replayRequest(id, options)`.
 Replay uses the original method, path, query and captured bytes. `overrideBody` accepts a
-`Uint8Array`, a UTF-8 string, or `null` to remove the body. An incomplete stored body requires
-an override. `overrideHeaders` replaces values by case-insensitive name and accepts repeated
+`Uint8Array`, a UTF-8 string, or `null` to remove the body. A truncated or interrupted
+request body requires an override. `overrideHeaders` replaces values by case-insensitive name and accepts repeated
 values. The engine strips connection-specific and stale framing headers, regenerates `Host`
 and body length, and sets `x-kera-hop: 1` and `x-kera-replay-of: <id>`.
 

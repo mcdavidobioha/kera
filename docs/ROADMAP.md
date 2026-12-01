@@ -8,9 +8,9 @@
 - [x] **Milestone 3:** Core query services, centralized redaction & LLM context compression
 - [x] **Milestone 4:** Safe replay engine & JSON payload diff
 - [x] **Milestone 5:** MCP `stdio` server & Phase 1 tool suite
-- [x] **Milestone 6:** Detection for [eight webhook providers](PROVIDERS.md), replay warnings, debugging skill, and packed-package smoke tests
+- [x] **Milestone 6:** Initial [webhook provider detection](PROVIDERS.md), replay warnings, debugging skill, and packed-package smoke tests
 
-Phase 1 is complete and published as `kera-mcp@0.3.0` on npm.
+Phase 1 is complete and available in [`kera-mcp`](https://www.npmjs.com/package/kera-mcp).
 
 ## Phase 1.5 — Opt-In Tunnels, Claude Code Plugin, and MCP Listings (Complete)
 
@@ -19,8 +19,9 @@ Phase 1 is complete and published as `kera-mcp@0.3.0` on npm.
 - [x] [Glama](https://glama.ai/mcp/servers/mcdavidobioha/kera) listing.
 - [x] [Official MCP Registry](https://registry.modelcontextprotocol.io) listing as `io.github.mcdavidobioha/kera`.
 
-Phase 1.5 is complete. Tunneling, `get_tunnel_url`, and the Claude Code plugin ship in
-`kera-mcp@0.3.0`; the Glama and Official MCP Registry listings resolve to that release.
+Phase 1.5 introduced tunneling and `get_tunnel_url` in `kera-mcp@0.3.0` and the Claude Code
+plugin in this repository. The plugin runs the npm package; the Official MCP Registry
+pins a version independently of npm's `latest` tag.
 
 ## Phase 2 — Standalone `kera` CLI (Complete)
 
@@ -29,7 +30,7 @@ Phase 1.5 is complete. Tunneling, `get_tunnel_url`, and the Claude Code plugin s
 - [x] Interactive live feed and scriptable JSON output.
 - [x] Unified `kera` binary with `kera mcp` delegation to the MCP stdio server.
 
-See the [CLI guide](CLI.md). CLI npm publication requires owner approval.
+See the [CLI guide](CLI.md) and the published [`kera-terminal`](https://www.npmjs.com/package/kera-terminal) package.
 
 ## Phase 3 — Kera Local Dashboard (Complete)
 

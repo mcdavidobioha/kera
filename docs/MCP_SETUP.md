@@ -177,8 +177,8 @@ scope before confirming with the same arguments. Confirmed calls return the scop
 `deletedCount` on success; an operational error still reports the requested scope. Ask before
 replaying requests with external side effects.
 
-Omit `override_body` to replay a complete captured body byte for byte. Captures marked as
-truncated require an override. If a replay changes a signed webhook body, check `warnings` for
+Omit `override_body` to replay a complete captured body byte for byte. Truncated or interrupted
+uploads require an override. If a replay changes a signed webhook body, check `warnings` for
 `SIGNATURE_MAY_BE_INVALID` before interpreting the upstream response.
 
 `diff_payloads` accepts complete UTF-8 JSON request bodies with no content encoding other than
@@ -186,15 +186,14 @@ truncated require an override. If a replay changes a signed webhook body, check 
 
 ## Directory & Registry Listings
 
-Kera is published in the public MCP directories. Each listing points at the same released
-`kera-mcp` package:
+Kera is published in the public MCP directories:
 
 - **Glama:** [glama.ai/mcp/servers/mcdavidobioha/kera](https://glama.ai/mcp/servers/mcdavidobioha/kera) —
   hosted listing with tool schemas, an online inspector, and the Glama MCP server badge.
 - **Official MCP Registry:** `io.github.mcdavidobioha/kera` — the registry entry declared in
-  [`server.json`](../server.json). Clients that read the registry install the npm package below.
-- **npm:** [`kera-mcp`](https://www.npmjs.com/package/kera-mcp) — the published release both
-  listings install.
+  [`server.json`](../server.json). Clients install the version pinned in the published registry
+  entry, which is updated separately from npm.
+- **npm:** [`kera-mcp`](https://www.npmjs.com/package/kera-mcp) — the current npm release.
 
 To confirm the installed release includes tunneling, check that `tools/list` includes
 `get_tunnel_url`; it is available from `kera-mcp@0.3.0` onward.
