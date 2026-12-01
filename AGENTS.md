@@ -28,6 +28,23 @@ You are working on **Kera** (`kera-mcp` on npm), a local-first HTTP reverse prox
     - Squash-merge through the pull request after the branch is up to date, required CI checks pass, and review threads are resolved.
     - Never force-push (`git push --force`) or bypass git hooks (`--no-verify`).
 
+## Code Quality & Design Principles
+
+Every agent and contributor must apply these principles during implementation and review. Choose the smallest complete solution that satisfies current requirements; architectural purity never justifies unnecessary complexity.
+
+- **KISS (Keep It Simple, Stupid):** Prefer straightforward functions, plain data structures, and direct control flow over clever indirection, deep inheritance hierarchies, or unnecessary class wrappers. Keep functions focused on one clear job.
+- **YAGNI (You Aren't Gonna Need It):** Implement only what the current phase and active milestone explicitly require. Never add speculative config flags or options, unused helper methods, future-phase hooks, or "just in case" abstractions.
+- **DRY (Don't Repeat Yourself):** Centralize genuinely shared logic—SQLite queries, redaction, SSRF checks, header normalization, and provider detection—in `packages/core/` (`src/core/` within the core package). Never copy and paste business logic across `packages/mcp/`, `packages/cli/`, and dashboard adapters. Do not prematurely abstract two small, similar pieces of code; wait for a genuine third duplication before extracting an abstraction.
+- **SOLID Boundaries:**
+  - **Single Responsibility:** Each module owns one concern: `proxy` forwards, `capture` records, `redaction` masks, and MCP, CLI, or dashboard modules adapt inputs and outputs.
+  - **Open/Closed:** Extend behavior through clean plugin interfaces such as `WebhookProvider` and `TunnelProvider` without modifying core pipelines. Introduce an interface only for an actual extension seam, not a hypothetical adapter.
+  - **Interface Segregation & Dependency Inversion:** Adapters depend on slim `KeraService` interfaces rather than raw SQLite connections or HTTP internals. Keep service interfaces limited to operations their callers require.
+- **Zero AI Slop Policy:**
+  - Do not narrate obvious code with comments such as `// increment counter` or `// return result`. Comment only non-obvious invariants, security constraints, or edge cases—the _why_, not the _what_.
+  - Do not leave dead code, unused exports, commented-out blocks, placeholder `TODO` stubs, or redundant wrapper functions in commits.
+  - Do not add redundant `try`/`catch` blocks that merely catch and rethrow the same error.
+  - Do not use generic variable or file names such as `utils.ts`, `helpers.ts`, `data`, `item`, or `temp`. Use domain-specific names such as `normalizeHeaders`, `redactPayload`, or `destinationGuard`.
+
 ## Engineering Workflow
 
 1. Inspect relevant code, skills (`skills/`), and existing tests.
