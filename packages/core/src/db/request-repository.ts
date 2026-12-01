@@ -63,6 +63,7 @@ export class RequestRepository {
   readonly #prune: Statement<[number]>;
   readonly #insertAndPrune: Transaction<(row: ReturnType<typeof encodeRecord>) => void>;
   readonly #trafficVersion: Statement<[], { version: number; changes: number }>;
+  readonly #captureListeners = new Set<() => void>();
 
   constructor(
     private readonly database: Database,
@@ -114,6 +115,20 @@ export class RequestRepository {
 
   insert(record: RequestRecord): void {
     this.#insertAndPrune.immediate(encodeRecord(record));
+    for (const listener of this.#captureListeners) {
+      try {
+        listener();
+      } catch {
+        console.error('Kera could not notify a listener about a stored capture.');
+      }
+    }
+  }
+
+  subscribeToCaptures(listener: () => void): () => void {
+    this.#captureListeners.add(listener);
+    return () => {
+      this.#captureListeners.delete(listener);
+    };
   }
 
   getTrafficVersion(): string {
