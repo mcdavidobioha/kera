@@ -8,5 +8,5 @@
   </g>
   <text x="144" y="86" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5" fill="#FFFFFF">kera</text>
   <rect x="304" y="38" width="162" height="48" rx="24" fill="#0D2822" stroke="#2EE59D" stroke-width="2.5"/>
-  <text x="385" y="69" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="24" font-weight="600" fill="#2EE59D">@kera/mcp</text>
+  <text x="385" y="69" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="24" font-weight="600" fill="#2EE59D">npm: kera</text>
 </svg>

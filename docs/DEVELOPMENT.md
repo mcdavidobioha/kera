@@ -1,6 +1,6 @@
 # Development & Release Guide
 
-This guide covers local development workflows, quality gates, npm package preparation, and automated publishing for **Kera** (`@kera/mcp`).
+This guide covers local development workflows, quality gates, npm package preparation, and automated publishing for **Kera** (`kera` on npm).
 
 ---
 
@@ -62,16 +62,11 @@ Kera is developed in vertical slices defined in `docs/DESIGN.md` (Milestones 0â€
 
 ## 4. Preparing for npm Publishing
 
-### Step 1: Claim the npm Scope or Package Name
+### Step 1: Verify npm Access
 
-Before publishing your first version, verify and claim your target package name on [npmjs.com](https://www.npmjs.com/):
-
-1. Create or sign in to your [npm account](https://www.npmjs.com/login).
-2. Create the **`kera`** organization on npm (`https://www.npmjs.com/org/create`) to publish `@kera/mcp`.
-3. **Fallback rule:** If the `@kera` organization handle is unavailable, update `"name"` in `package.json` (and corresponding references in `README.md` and `docs/MCP_SETUP.md`) to one of the pre-approved fallbacks:
-
-   - `@kera-dev/mcp`
-   - `kera-mcp`
+Kera publishes as `kera` under the `mcdavidobioha` npm account. Before the first
+release, confirm `npm whoami` reports that account. See [GitHub publishing](GITHUB_PUBLISHING.md)
+for first-release approval and Trusted Publishing setup.
 
 ### Step 2: Inspect the Package Tarball
 
@@ -102,7 +97,7 @@ cd "$smoke_dir"
 mkdir "$smoke_dir/home"
 env -i PATH="$PATH" HOME="$smoke_dir/home" npm_config_cache="$smoke_dir/npm-cache" \
   npx --yes --package ./kera.tgz -- \
-  kera-mcp --target http://127.0.0.1:3000 --port 4400 --data-dir "$smoke_dir/data"
+  kera --target http://127.0.0.1:3000 --port 4400 --data-dir "$smoke_dir/data"
 ```
 
 Choose a free listen port. Send the following as a single line over stdin and check for a
@@ -114,8 +109,8 @@ The upstream need not be running for the handshake.
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kera-smoke","version":"1.0.0"}}}
 ```
 
-After owner-approved publication, end users can launch the package with `npx @kera/mcp`,
-`pnpx @kera/mcp`, or `bunx @kera/mcp`.
+After owner-approved publication, end users can launch the package with `npx kera`,
+`pnpx kera`, or `bunx kera`.
 
 ---
 
@@ -137,7 +132,8 @@ Select the bump level (`patch`, `minor`, or `major`), write a concise summary, a
 
 The release workflow opens or updates a version PR when changesets reach `main`. After that PR
 merges, it runs `pnpm run check` and `pnpm changeset publish`, which uses `pnpm publish` to publish
-to the npm registry with provenance. See [GitHub publishing](GITHUB_PUBLISHING.md) for setup.
+to the npm registry with provenance via Trusted Publishing. See
+[GitHub publishing](GITHUB_PUBLISHING.md) for initial publication and trusted publisher setup.
 
 ### Manual Emergency Publish
 

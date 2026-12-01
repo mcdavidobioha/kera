@@ -1,6 +1,6 @@
 # Kera Product Roadmap
 
-## Phase 1 — `@kera/mcp` (Current)
+## Phase 1 — `kera` MCP Server (Current)
 
 - [x] **Milestone 0:** TypeScript ESM foundation, quality gates, CI, agent rules, skills, and design documentation
 - [x] **Milestone 1:** Configuration validation & SQLite persistence with migrations and ring-buffer pruning

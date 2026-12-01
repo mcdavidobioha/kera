@@ -1,6 +1,6 @@
 # Kera Brand Assets (`assets/`)
 
-Centralized brand assets for the `mcdavidobioha/kera` repository and future Phase 2/3 monorepo packages (`@kera/mcp`, `@kera/cli`, `@kera/dashboard`).
+Centralized brand assets for the `mcdavidobioha/kera` repository, the `kera` npm package, and the planned CLI and dashboard.
 
 ## Directory Structure
 
@@ -13,7 +13,7 @@ assets/
 │   ├── kera-logo-light.svg             # Transparent mark + wordmark (light backgrounds)
 │   └── kera-icon-transparent-*.png     # Transparent raster icons (512, 128, 64, 32 px)
 ├── badges/
-│   ├── kera-mcp-header.svg             # Phase 1 package header (@kera/mcp)
+│   ├── kera-mcp-header.svg             # Phase 1 package header (kera)
 │   ├── kera-cli-header.svg             # Phase 2 package header (@kera/cli)
 │   └── kera-dashboard-header.svg       # Phase 3 package header (@kera/dashboard)
 └── social/

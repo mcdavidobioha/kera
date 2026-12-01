@@ -1,21 +1,29 @@
 # Publishing Kera from GitHub Actions
 
 Kera is packaged for the public npm registry. Contributors and the release workflow use the pnpm
-version pinned in `package.json`. End users can run `npx @kera/mcp`, `pnpx @kera/mcp`, or
-`bunx @kera/mcp` after publication.
+version pinned in `package.json`. End users can run `npx kera` after publication.
 
 ## One-time setup
 
-1. Claim the `@kera` scope on npm and confirm the publishing account can publish `@kera/mcp`.
+1. Confirm the `mcdavidobioha` npm account can publish `kera`.
 2. Enable **Allow GitHub Actions to create and approve pull requests** in the repository's Actions
    settings so Changesets can open version PRs.
-3. Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for this repository
-   and `release.yml`. If publishing with a token instead, use an npm granular access token with the
-   required publish permissions and bypass 2FA enabled. Save it as the GitHub Actions secret `NPM_TOKEN`.
+3. npm requires an existing package before you can configure a trusted publisher. For a new
+   package, obtain explicit owner approval and publish the first version manually with 2FA from
+   a clean checkout of the approved, versioned release commit. Run `pnpm install --frozen-lockfile`
+   and `pnpm run check`, then `npm publish --access public` while signed in as the authorized
+   publisher. This step publishes the package publicly.
+4. In the package's **Settings → Trusted publishing** on npm, add a GitHub Actions trusted
+   publisher. Set **Organization or user** to `mcdavidobioha`, **Repository** to `kera`, and
+   **Workflow filename** to `release.yml`. Leave **Environment name** blank and enable
+   **Allow npm publish**. npm requires the first successful OIDC publish within two days of
+   creating the configuration, so set it up when the next release is ready.
 
-The release workflow runs on a GitHub-hosted runner with `id-token: write`. It sets
-`NPM_CONFIG_PROVENANCE=true`. For npm provenance, the `repository.url` in `package.json` must match
-the public GitHub repository running the workflow.
+The release workflow runs on a GitHub-hosted Node.js 24 runner with `id-token: write`. pnpm 10
+delegates publication to the bundled npm CLI, which authenticates using
+[Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) without a repository npm token.
+npm generates provenance for the public package from this public repository. The
+`repository.url` in `package.json` must match the GitHub repository running the workflow.
 
 ## Cut a release
 

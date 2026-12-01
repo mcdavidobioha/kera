@@ -9,7 +9,7 @@
   <p>Capture, inspect, redact, and replay local HTTP traffic over MCP — without leaving your editor.</p>
 
   <p>
-    <a href="https://www.npmjs.com/package/@kera/mcp"><img src="https://img.shields.io/npm/v/@kera/mcp?color=10B981&label=npm" alt="npm version" /></a>
+    <a href="https://www.npmjs.com/package/kera"><img src="https://img.shields.io/npm/v/kera?color=10B981&label=npm" alt="npm version" /></a>
     <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
@@ -48,7 +48,7 @@ External Webhook / HTTP Client
 **Phase 1 is complete.** Kera provides [local capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
 [provider detection](docs/PROVIDERS.md), [redacted inspection](docs/ARCHITECTURE.md#core-services),
 and [bounded replay and JSON diffs](docs/ARCHITECTURE.md#replay-and-payload-diffs) over MCP `stdio`.
-Publication is pending owner approval. Build the server from a checkout using Node.js 20 or newer:
+Build the server from a checkout using Node.js 20 or newer:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -56,7 +56,7 @@ pnpm run build
 ```
 
 Replace `/absolute/path/to/kera` with your checkout path and point `--target` at your local app.
-After npm publication, the same entrypoint will be available via `npx -y @kera/mcp`.
+To launch the npm release instead, use `npx -y kera --target http://127.0.0.1:3000`.
 
 Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
 
@@ -179,7 +179,7 @@ Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsi
 
 Kera is built around a single decoupled core engine (`src/core/`) powering three progressive interfaces:
 
-- **Phase 1 — `@kera/mcp` (Complete):** Local MCP stdio server for AI coding agents.
+- **Phase 1 — `kera` on npm (Complete):** Local MCP stdio server for AI coding agents.
 - **Phase 2 — `kera` CLI (Planned):** Standalone terminal listener (`kera listen 3000`), live TUI stream, and optional opt-in tunneling.
 - **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
@@ -198,7 +198,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 | [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Eight webhook providers, replay warnings, and extension guide    |
 | [docs/SECURITY.md](docs/SECURITY.md)                   | Redaction policy, SSRF protections, and local data handling      |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
-| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm publication setup                         |
+| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm Trusted Publishing                        |
 | [assets/README.md](assets/README.md)                   | Brand logos, icons, and monorepo asset guidelines                |
 
 ---
