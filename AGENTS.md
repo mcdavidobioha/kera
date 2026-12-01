@@ -22,10 +22,10 @@ You are working on **Kera** (`kera-mcp` on npm), a local-first HTTP reverse prox
 16. **Sync Documentation:** Update `README.md` and `docs/` in the same change whenever behavior, tools, schemas, or config options change.
 17. **Protect Secrets:** Never commit credentials, `.env` files, real customer webhook payloads, or SQLite database files.
 18. **Ask Before Destructive Actions:** Ask before clearing stored traffic, altering release configuration, or triggering replays with external side effects.
-19. Upon completing a milestone—after `pnpm run check` (lint, format, typecheck, tests, and build) passes and `git status` is verified clean of `.env`, `.db`, or secrets—commit with a conventional commit message (e.g., `feat(milestone-1): implement config and SQLite persistence`) and push to the remote repository.
-20. Branch workflow:
-    - During initial core feature implementation (while `main` is unlocked), push completed milestones directly to `main`.
-    - Once `main` branch protection is active (requiring pull requests), never push directly to `main`. Instead, create/use a milestone branch (e.g., `feat/milestone-4`), push to that branch (`git push -u origin feat/milestone-4`), and open or prepare a Pull Request into `main`.
+19. Upon completing a milestone—after `pnpm run check` (lint, format, typecheck, tests, and build) passes and `git status` is verified clean of `.env`, `.db`, or secrets—commit with a conventional commit message (e.g., `feat(milestone-1): implement config and SQLite persistence`) and push the feature branch.
+20. **Branch workflow:** `main` is protected. Start all new work on a feature branch (`feat/...`, `fix/...`, or `chore/...`). Never commit or push directly to `main`.
+    - Push the feature branch and open a pull request targeting `main`.
+    - Squash-merge through the pull request after the branch is up to date, required CI checks pass, and review threads are resolved.
     - Never force-push (`git push --force`) or bypass git hooks (`--no-verify`).
 
 ## Engineering Workflow

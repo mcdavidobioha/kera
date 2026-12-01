@@ -243,4 +243,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 
 Contributions, bug reports, and new webhook provider integrations are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before submitting a pull request.
 
+`main` is protected. Submit changes from a feature branch for squash merge through a pull request.
+
 Released under the [MIT License](LICENSE).

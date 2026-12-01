@@ -35,8 +35,8 @@ npm generates provenance for the public package from this public repository. The
 ## Cut a release
 
 Obtain explicit project-owner approval before publishing to npm or creating a public GitHub
-release. A normal push to `main` can trigger publication of an unpublished version. Milestone
-pushes before approval use `[skip ci]` after running the quality gates locally.
+release. Merging a pull request into `main` can trigger publication of an unpublished version.
+Keep any pull request that would trigger publication open until the owner approves the release.
 
 1. Run `pnpm install` and `pnpm run check` locally. Use `pnpm test` to run only the tests.
 2. Run `pnpm changeset` for a publishable change. Include the generated file in the pull request.
