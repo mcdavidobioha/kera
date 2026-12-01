@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 484 128" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 594 128" fill="none">
   <g transform="translate(8, 0)">
     <polygon points="56,16 72,16 78,112 50,112" fill="#FFFFFF"/>
     <polygon points="18,32 50,64 18,96 32,64" fill="#2EE59D"/>
@@ -7,6 +7,6 @@
     <polygon points="110,32 78,64 96,64" fill="#18B87A"/>
   </g>
   <text x="144" y="86" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5" fill="#FFFFFF">kera</text>
-  <rect x="304" y="38" width="162" height="48" rx="24" fill="#0D2822" stroke="#2EE59D" stroke-width="2.5"/>
-  <text x="385" y="69" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="24" font-weight="600" fill="#2EE59D">npm: kera</text>
+  <rect x="304" y="38" width="272" height="48" rx="24" fill="#0D2822" stroke="#2EE59D" stroke-width="2.5"/>
+  <text x="440" y="69" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20" font-weight="600" fill="#2EE59D">@mcdavidobioha/kera</text>
 </svg>
