@@ -1,6 +1,6 @@
 {
   "name": "kera",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Capture, inspect, and replay local HTTP traffic and webhooks with Kera.",
   "documentationUrl": "https://github.com/mcdavidobioha/kera#readme",
   "icon": "./assets/logos/kera-icon-transparent-512.png",

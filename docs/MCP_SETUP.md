@@ -33,7 +33,8 @@ The plugin runs `npx -y kera-mcp` and defaults to `KERA_TARGET_URL=http://localh
 and `KERA_TUNNEL=false`.
 Set these variables in the environment that launches Claude Code to override the defaults.
 Use `/mcp` to check the connection and `/kera:webhook-debugging` to load the skill.
-If the npm release does not include `get_tunnel_url`, connect a local build to use tunneling.
+The published `kera-mcp@0.2.0` package does not include `get_tunnel_url`. Until an npm release
+includes Milestone 7, connect a local build to use tunneling.
 
 ### Connect a local build
 
