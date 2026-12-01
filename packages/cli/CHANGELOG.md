@@ -1,5 +1,18 @@
 # kera-terminal
 
+## 0.4.0
+
+### Minor Changes
+
+- 5b2ffe5: Track active Kera instances and stop them gracefully with `kera status`, `kera stop`, and
+  the MCP tools `get_status` and `stop_server`. Shutdown requests authenticate to the registered
+  instance, protecting unrelated processes from stale or recycled PIDs.
+
+### Patch Changes
+
+- Updated dependencies [5b2ffe5]
+  - kera-mcp@1.1.0
+
 ## 0.3.0
 
 ### Minor Changes
