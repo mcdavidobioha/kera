@@ -49,8 +49,15 @@ function isEntrypoint(): boolean {
 }
 
 if (isEntrypoint()) {
-  void runMcp(process.argv.slice(2), KERA_VERSION).catch(() => {
-    console.error('Kera could not run the MCP server. Check the Node.js version and installation.');
-    process.exitCode = 1;
-  });
+  const args = process.argv.slice(2);
+  if (args.length === 1 && (args[0] === '--version' || args[0] === '-v')) {
+    process.stdout.write(`${KERA_VERSION}\n`);
+  } else {
+    void runMcp(args, KERA_VERSION).catch(() => {
+      console.error(
+        'Kera could not run the MCP server. Check the Node.js version and installation.',
+      );
+      process.exitCode = 1;
+    });
+  }
 }

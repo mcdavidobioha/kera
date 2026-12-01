@@ -186,6 +186,12 @@ Use `kera status` to see active instances and their proxy, dashboard, and tunnel
 Kera instance is already using a port, run `kera stop --port 4000` (or use `--pid`) to stop it
 gracefully. `kera stop --all` stops all instances in the current `KERA_DATA_DIR`.
 
+Check your installed version with `kera --version` or check npm for a newer release with
+`kera update --check`. Run `kera update` to upgrade a global npm install after confirmation,
+or add `--yes` to skip the prompt. Restart running proxy or dashboard processes afterward.
+See [Update Kera](https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md#update-kera)
+for other installation methods.
+
 ### Open the local dashboard
 
 Install `kera-terminal` from npm, then start the dashboard with your app running on port `3000`:

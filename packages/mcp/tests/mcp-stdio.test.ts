@@ -24,6 +24,7 @@ import {
   stripeWebhook,
 } from '../../../tests/fixtures/webhooks.js';
 import { openDatabase, RequestRepository } from '../src/index.js';
+import packageMetadata from '../package.json' with { type: 'json' };
 
 const executable = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const cliExecutable = fileURLToPath(new URL('../../cli/dist/index.js', import.meta.url));
@@ -213,6 +214,14 @@ process.stdout.write('INF Registered tunnel connection connIndex=0\\n');
 }
 
 describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
+  it.each(['--version', '-v'])('prints the exact MCP package version with %s', async (flag) => {
+    const app = launch([flag], { KERA_DATA_DIR: dataDir });
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    expect(app.stdout()).toBe(`${packageMetadata.version}\n`);
+    expect(app.stderr()).toBe('');
+    expect(readdirSync(dataDir)).toEqual([]);
+  });
+
   it('captures through the proxy, advertises its tools, and emits only JSON-RPC on stdout', async () => {
     const upstreamRequests: {
       body: string;

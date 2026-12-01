@@ -34,11 +34,13 @@
     "hono": "^4.6.15",
     "kera-mcp": "workspace:*",
     "parse5": "^7.3.0",
+    "semver": "^7.8.6",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@kera-internal/core": "workspace:*",
     "@kera-internal/dashboard": "workspace:*",
-    "@modelcontextprotocol/sdk": "1.32.2"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/semver": "^7.7.1"
   }
 }
