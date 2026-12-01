@@ -185,7 +185,7 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = execut
   return instance;
 }
 
-function cloudflaredFixture(): NodeJS.ProcessEnv {
+function cloudflaredFixture(ignoresSigterm: boolean): NodeJS.ProcessEnv {
   const script = join(dataDir, 'cloudflared.mjs');
   writeFileSync(
     script,
@@ -197,8 +197,8 @@ const keepAlive = setInterval(() => {
   if (process.ppid !== parentPid) clearInterval(keepAlive);
 }, 100);
 process.on('SIGTERM', () => {
-  process.stderr.write('fixture tunnel closed\\n');
-  clearInterval(keepAlive);
+  process.stderr.write('fixture tunnel received SIGTERM\\n');
+  if (process.env.KERA_FIXTURE_IGNORE_SIGTERM !== 'true') clearInterval(keepAlive);
 });
 
 const origin = process.argv[process.argv.indexOf('--url') + 1];
@@ -221,6 +221,7 @@ process.stdout.write('INF Registered tunnel connection connIndex=0\\n');
     KERA_FIXTURE_NODE: process.execPath,
     KERA_FIXTURE_SCRIPT: script,
     KERA_FIXTURE_PID: join(dataDir, 'cloudflared.pid'),
+    KERA_FIXTURE_IGNORE_SIGTERM: String(ignoresSigterm),
   };
 }
 
@@ -446,13 +447,18 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');
   });
 
-  it.skipIf(process.platform === 'win32').each(['SIGINT', 'SIGTERM', 'stdin EOF'] as const)(
-    'keeps tunnel diagnostics off stdout and reaps cloudflared on %s',
-    async (shutdown) => {
+  it.skipIf(process.platform === 'win32').each([
+    ['SIGINT', false],
+    ['SIGTERM', false],
+    ['stdin EOF', false],
+    ['SIGTERM', true],
+  ] as const)(
+    'keeps tunnel diagnostics off stdout and reaps cloudflared on %s (child ignores SIGTERM: %s)',
+    async (shutdown, ignoresSigterm) => {
       const upstream = await listen();
       const listenPort = await unusedPort();
       const app = launch([], {
-        ...cloudflaredFixture(),
+        ...cloudflaredFixture(ignoresSigterm),
         KERA_TARGET_URL: `${url(port(upstream))}?token=${fixtureSecret}`,
         KERA_LISTEN_PORT: String(listenPort),
         KERA_DATA_DIR: dataDir,
@@ -486,7 +492,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       if (shutdown === 'stdin EOF') app.child.stdin.end();
       else app.child.kill(shutdown);
       expect(await app.closed).toEqual({ code: 0, signal: null });
-      expect(app.stderr()).toContain('cloudflared: fixture tunnel closed');
+      expect(app.stderr()).toContain('cloudflared: fixture tunnel received SIGTERM');
       expect(app.stderr()).not.toContain(fixtureSecret);
       expect(() => process.kill(pid, 0)).toThrow('ESRCH');
       expect(app.stdout().endsWith('\n')).toBe(true);

@@ -132,9 +132,10 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.
 ```
 
 With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.
-Call `get_tunnel_url` and append your webhook path to the returned `https://…trycloudflare.com`
-URL. If the tool is missing, check that your npm release includes Milestone 7 or use the local
-build command above. A Quick Tunnel needs no Cloudflare account, exposes every route served
+The published `kera-mcp@0.2.0` package does not support tunnels. Use the local build command
+above until an npm release includes Milestone 7. Call `get_tunnel_url` and append your webhook
+path to the returned `https://…trycloudflare.com` URL.
+A Quick Tunnel needs no Cloudflare account, exposes every route served
 through Kera, and gets a new URL each time it starts. Keep application authentication or
 signature verification enabled and stop the MCP server when done. See
 [Public tunnels](docs/SECURITY.md#public-tunnels).
@@ -242,6 +243,6 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 
 Contributions, bug reports, and new webhook provider integrations are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before submitting a pull request.
 
-Maintainers can find the [MCP registry publishing steps](docs/GITHUB_PUBLISHING.md#publish-to-the-official-mcp-registry) and release metadata requirements in the publishing guide.
+`main` is protected. Submit changes from a feature branch for squash merge through a pull request.
 
 Released under the [MIT License](LICENSE).
