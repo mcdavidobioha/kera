@@ -1,6 +1,8 @@
 import type { Database, Statement, Transaction } from 'better-sqlite3';
 import { z } from 'zod';
+import { searchableRequestBody } from '../compression/compress-request.js';
 import {
+  headerJsonSchema,
   requestIdSchema,
   requestRecordSchema,
   statusSchema,
@@ -41,6 +43,8 @@ const listOptionsSchema = z
     provider: z.string().optional(),
     pathContains: z.string().optional(),
     search: z.string().optional(),
+    searchBody: z.boolean().optional(),
+    replays: z.boolean().optional(),
   })
   .strict();
 
@@ -64,6 +68,24 @@ export class RequestRepository {
     maxStoredRequests: number,
   ) {
     this.#limit = retentionLimit.parse(maxStoredRequests);
+    database.function(
+      'kera_body_matches',
+      { deterministic: true },
+      (body: unknown, headers: unknown, search: unknown) => {
+        const parsed = headerJsonSchema.safeParse(headers);
+        if (!Buffer.isBuffer(body) || typeof search !== 'string' || !parsed.success) return 0;
+        return Number(
+          searchableRequestBody({
+            bytes: body,
+            size: body.byteLength,
+            captureTruncated: false,
+            headers: parsed.data,
+          })
+            .toLowerCase()
+            .includes(search),
+        );
+      },
+    );
     this.#trafficVersion = database.prepare(
       'SELECT data_version AS version, total_changes() AS changes FROM pragma_data_version',
     );
@@ -127,13 +149,20 @@ export class RequestRepository {
       conditions.push('instr(path, ?) > 0');
       values.push(filters.pathContains);
     }
+    if (filters.replays) conditions.push('replayed_from_id IS NOT NULL');
     if (filters.search !== undefined) {
+      const bodyMatch = filters.searchBody
+        ? `OR CASE WHEN length(request_body) = request_body_size
+            AND request_body_size BETWEEN 1 AND 65536 AND request_body_truncated = 0
+            THEN kera_body_matches(request_body, request_headers_json, ?) ELSE 0 END`
+        : '';
       conditions.push(
         `(instr(lower(id), ?) > 0 OR instr(lower(method), ?) > 0 OR instr(lower(path), ?) > 0
-          OR instr(lower(provider), ?) > 0 OR instr(lower(event_type), ?) > 0)`,
+          OR instr(lower(provider), ?) > 0 OR instr(lower(event_type), ?) > 0 ${bodyMatch})`,
       );
       const search = filters.search.toLowerCase();
       values.push(search, search, search, search, search);
+      if (filters.searchBody) values.push(search);
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     return this.database

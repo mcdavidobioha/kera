@@ -8,6 +8,7 @@ const credentialHeaders = new Set([
   'cookie',
   'set-cookie',
   'x-shopify-hmac-sha256',
+  'verif-hash',
 ]);
 const secretFieldNames = new Set([
   'password',

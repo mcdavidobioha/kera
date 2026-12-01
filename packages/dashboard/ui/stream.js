@@ -3,20 +3,33 @@ import {
   badge,
   button,
   byId,
+  copyText,
   elapsed,
   element,
   mutation,
   notice,
+  pressed,
   statusLabel,
 } from './shared.js';
+import { providerLabel, providers } from './providers.js';
 
 const filters = byId('filters');
 const rows = byId('requests');
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
-const providers = new Map(
-  [...filters.elements.provider.options].map(({ value, label }) => [value, label]),
-);
 let currentRequests = [];
+let selected;
+
+function rowButton(id) {
+  return [...rows.querySelectorAll('button')].find((button) => button.dataset.id === id);
+}
+
+export function selectRequest(id) {
+  selected = id;
+  for (const button of rows.querySelectorAll('button')) {
+    if (button.dataset.id === id) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  }
+}
 
 export function visibleRequests() {
   return currentRequests;
@@ -25,8 +38,30 @@ export function visibleRequests() {
 export function startStream(openInspector) {
   let listController;
   let refreshTimer;
+  let status = 'all';
+  let replayEnabled = false;
+  let paused = false;
+  let queued = 0;
+  let connected = false;
+  let tunnelUrl;
+  const scroll = rows.closest('.table-scroll');
 
-  async function loadRequests() {
+  for (const [slug, [label]] of [...providers].sort(([, [a]], [, [b]]) => a.localeCompare(b))) {
+    filters.elements.provider.add(new Option(label, slug));
+  }
+
+  function open(id) {
+    openInspector(id, replayEnabled);
+  }
+
+  function openLinkedCapture() {
+    const id = new URLSearchParams(location.hash.slice(1)).get('request');
+    if (id) open(id);
+  }
+
+  let initialLinkHandled = false;
+  window.addEventListener('hashchange', openLinkedCapture);
+  async function loadRequests({ fromStream = false } = {}) {
     listController?.abort();
     const controller = new AbortController();
     listController = controller;
@@ -34,13 +69,30 @@ export function startStream(openInspector) {
     for (const [key, value] of new FormData(filters)) {
       if (value.trim()) params.set(key, value.trim());
     }
+    if (status === 'replays') params.set('replays', 'true');
+    else if (status !== 'all') params.set('status', status);
     try {
-      const { requests, replayEnabled } = await api(`/api/requests?${params}`, {
+      const result = await api(`/api/requests?${params}`, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      if (fromStream && paused) return;
+      const { requests } = result;
+      replayEnabled = result.replayEnabled;
       currentRequests = requests;
-      renderRows(requests, (id) => openInspector(id, replayEnabled));
+      const follow = fromStream && byId('auto-scroll').checked;
+      const top = scroll.getBoundingClientRect().top;
+      const anchor =
+        !follow && scroll.scrollTop > 0
+          ? [...rows.rows].find((row) => row.getBoundingClientRect().bottom > top)
+          : undefined;
+      const anchorTop = anchor?.getBoundingClientRect().top;
+      renderRows(requests, open);
+      const sameRow = anchor && rowButton(anchor.dataset.id)?.closest('tr');
+      if (follow) scroll.scrollTop = 0;
+      else if (sameRow && anchorTop !== undefined) {
+        scroll.scrollTop += sameRow.getBoundingClientRect().top - anchorTop;
+      }
       const filtered = [...params.keys()].some((key) => key !== 'limit');
       const empty = byId('empty');
       empty.hidden = requests.length !== 0;
@@ -53,6 +105,10 @@ export function startStream(openInspector) {
       byId('request-count').textContent =
         `${requests.length} ${requests.length === 1 ? 'exchange' : 'exchanges'}`;
       notice('list-error', '');
+      if (!initialLinkHandled) {
+        initialLinkHandled = true;
+        openLinkedCapture();
+      }
     } catch (error) {
       if (!controller.signal.aborted) notice('list-error', error.message, true);
     }
@@ -67,6 +123,28 @@ export function startStream(openInspector) {
     event.preventDefault();
     clearTimeout(refreshTimer);
     void loadRequests();
+  });
+  const quickFilters = byId('quick-filters');
+  quickFilters.addEventListener('click', (event) => {
+    const control = event.target.closest('button[data-filter]');
+    if (!control) return;
+    status = control.dataset.filter;
+    pressed(quickFilters, control);
+    clearTimeout(refreshTimer);
+    void loadRequests();
+  });
+  byId('pause').addEventListener('click', () => {
+    paused = !paused;
+    byId('pause-label').textContent = paused ? 'Resume' : 'Pause';
+    connectionStatus(connected, paused);
+    if (!paused) {
+      queued = 0;
+      updateQueue();
+      void loadRequests({ fromStream: true });
+    }
+  });
+  byId('auto-scroll').addEventListener('change', (event) => {
+    if (event.target.checked && !paused) scroll.scrollTop = 0;
   });
   byId('clear').addEventListener('click', async () => {
     if (!window.confirm('Delete all captures from the shared Kera database?')) return;
@@ -96,22 +174,72 @@ export function startStream(openInspector) {
   });
 
   const events = new EventSource('/api/events');
-  events.addEventListener('ready', () => {
-    connectionStatus(true);
-    void loadRequests();
+  events.addEventListener('ready', (event) => {
+    connected = true;
+    connectionStatus(connected, paused);
+    setTunnel(JSON.parse(event.data).tunnelUrl);
+    if (!paused) void loadRequests({ fromStream: true });
   });
-  events.addEventListener('traffic', () => void loadRequests());
-  events.addEventListener('error', () => connectionStatus(false));
+  events.addEventListener('traffic', (event) => {
+    if (!paused) {
+      void loadRequests({ fromStream: true });
+      return;
+    }
+    const { captures, replays } = JSON.parse(event.data);
+    queued += captures.length + replays.length;
+    updateQueue();
+  });
+  events.addEventListener('tunnel', (event) => setTunnel(JSON.parse(event.data).url));
+  events.addEventListener('error', () => {
+    connected = false;
+    connectionStatus(connected, paused);
+    setTunnel(null);
+  });
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) events.close();
   });
+  byId('tunnel').addEventListener('click', async () => {
+    try {
+      if (tunnelUrl) await copyText(byId('tunnel'), tunnelUrl, () => tunnelUrl);
+    } catch {
+      notice('announcement', 'Clipboard access failed. The tunnel URL is in the toolbar.', true);
+    }
+  });
   void loadRequests();
+
+  function setTunnel(url) {
+    tunnelUrl = url;
+    const control = byId('tunnel');
+    control.hidden = !url;
+    control.textContent = url ?? '';
+    control.title = url ? `Copy tunnel URL: ${url}` : '';
+  }
+
+  function updateQueue() {
+    const badge = byId('queue');
+    badge.hidden = !paused || queued === 0;
+    badge.textContent = `${queued} queued`;
+  }
+
+  return {
+    step(direction) {
+      if (!currentRequests.length) return;
+      const current = currentRequests.findIndex(({ id }) => id === selected);
+      const index =
+        current < 0 ? 0 : Math.min(Math.max(current + direction, 0), currentRequests.length - 1);
+      const { id } = currentRequests[index];
+      open(id);
+      const target = rowButton(id);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest' });
+    },
+  };
 }
 
-function connectionStatus(live) {
+function connectionStatus(live, paused) {
   const connection = byId('connection');
-  connection.classList.toggle('live', live);
-  connection.querySelector('span').textContent = live ? 'Live' : 'Reconnecting';
+  connection.classList.toggle('live', live && !paused);
+  connection.querySelector('span').textContent = paused ? 'Paused' : live ? 'Live' : 'Reconnecting';
 }
 
 function renderRows(requests, open) {
@@ -119,9 +247,8 @@ function renderRows(requests, open) {
     ? document.activeElement.dataset.id
     : null;
   rows.replaceChildren(...requests.map((item) => requestRow(item, open)));
-  if (focusedId) {
-    [...rows.querySelectorAll('button')].find((node) => node.dataset.id === focusedId)?.focus();
-  }
+  selectRequest(selected);
+  if (focusedId) rowButton(focusedId)?.focus({ preventScroll: true });
 }
 
 function statusTone(status) {
@@ -133,16 +260,12 @@ function statusTone(status) {
 
 function requestRow(item, open) {
   const tr = element('tr');
+  tr.dataset.id = item.id;
   const path = button(item.path, () => open(item.id));
   path.dataset.id = item.id;
   path.title = item.path;
   const status = badge(statusLabel(item.responseStatus), statusTone(item.responseStatus));
-  const provider = item.provider
-    ? badge(
-        providers.get(item.provider) ?? item.provider,
-        providers.has(item.provider) ? item.provider : '',
-      )
-    : element('span', '—', 'muted');
+  const provider = providerLabel(item.provider);
   const captured = new Date(item.timestamp);
   const time = Number.isNaN(captured.valueOf()) ? '—' : clock.format(captured);
   const cells = [badge(item.method), path, status, provider, elapsed(item.durationMs), time].map(
@@ -153,6 +276,7 @@ function requestRow(item, open) {
     },
   );
   cells[1].className = 'path';
+  cells[4].className = cells[5].className = 'numeric';
   if (item.replayedFromId) {
     const lineage = badge(`Replay · ${item.replayedFromId.slice(0, 8)}`, 'replay');
     lineage.title = `Replayed from ${item.replayedFromId}`;

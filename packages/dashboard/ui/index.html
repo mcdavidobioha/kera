@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101413" />
     <title>Kera · Traffic Inspector</title>
-    <link rel="icon" href="/kera-icon.svg" type="image/svg+xml" />
+    <link id="favicon" rel="icon" href="/kera-icon-dark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/app.js"></script>
   </head>
@@ -13,10 +13,18 @@
     <header class="topbar">
       <div class="shell topbar-inner">
         <div class="brand">
-          <img src="/kera-icon.svg" width="32" height="32" alt="" />
-          <strong>Kera</strong><span class="divider"></span><span>Traffic Inspector</span>
+          <img id="logo" src="/kera-icon-dark.svg" width="24" height="24" alt="" />
+          <strong>Kera</strong><span class="divider"></span><span>Traffic inspector</span>
         </div>
-        <div class="connection" id="connection" role="status"><i></i><span>Connecting</span></div>
+        <div class="actions">
+          <button id="tunnel" class="tunnel" type="button" hidden></button>
+          <div class="connection" id="connection" role="status"><i></i><span>Connecting</span></div>
+          <div class="segmented" id="themes" role="group" aria-label="Color theme">
+            <button type="button" data-theme="light" aria-pressed="false">Light</button>
+            <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
+            <button type="button" data-theme="system" aria-pressed="true">System</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -31,179 +39,205 @@
         </div>
       </section>
 
-      <p id="announcement" class="notice" role="status" hidden></p>
-      <section class="stream" aria-label="Captured requests">
-        <form id="filters" class="filters">
-          <label class="search"
-            >Search<input
-              type="search"
-              name="search"
-              maxlength="512"
-              placeholder="ID, method, route, or event"
-          /></label>
-          <label
-            >Status<input name="status" list="statuses" placeholder="Any status" maxlength="4"
-          /></label>
-          <datalist id="statuses">
-            <option value="2xx"></option>
-            <option value="3xx"></option>
-            <option value="4xx"></option>
-            <option value="5xx"></option>
-            <option value="none">No upstream response</option>
-          </datalist>
-          <label
-            >Provider<select name="provider">
-              <option value="">All providers</option>
-              <option value="stripe">Stripe</option>
-              <option value="github">GitHub</option>
-              <option value="paystack">Paystack</option>
-              <option value="shopify">Shopify</option>
-              <option value="twilio">Twilio</option>
-              <option value="svix">Svix</option>
-              <option value="paddle">Paddle</option>
-              <option value="lemonsqueezy">Lemon Squeezy</option>
-            </select></label
-          >
-          <label
-            >Path contains<input type="search" name="path" placeholder="/webhooks" maxlength="512"
-          /></label>
-          <label
-            >Limit<select name="limit">
-              <option value="25">25</option>
-              <option value="100" selected>100</option>
-              <option value="250">250</option>
-              <option value="1000">1000</option>
-            </select></label
-          >
-        </form>
-        <p id="list-error" class="notice error" role="alert" hidden></p>
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Method</th>
-                <th scope="col">Path</th>
-                <th scope="col">Status</th>
-                <th scope="col">Provider</th>
-                <th scope="col">Duration</th>
-                <th scope="col">Captured</th>
-              </tr>
-            </thead>
-            <tbody id="requests"></tbody>
-          </table>
-        </div>
-        <div class="empty" id="empty">
-          <h2>No captured requests</h2>
-          <p>Send a request through the Kera proxy.</p>
-        </div>
-        <footer class="stream-footer">
-          <span id="request-count">0 exchanges</span><span>SQLite · Local only</span>
-        </footer>
-      </section>
-    </main>
-
-    <dialog id="inspector" class="drawer" aria-labelledby="inspect-title">
-      <header class="panel-header">
-        <h2 id="inspect-title">Exchange</h2>
-        <form method="dialog">
-          <button class="close" aria-label="Close inspector" autofocus>×</button>
-        </form>
-      </header>
-      <p id="inspect-meta" class="meta"></p>
-      <div id="inspect-tools" hidden>
-        <div class="actions inspect-actions">
-          <button class="primary" id="replay" type="button">Replay original</button>
-          <button id="edit" type="button" aria-expanded="false" aria-controls="replay-editor">
-            Edit &amp; replay
-          </button>
-          <button id="compare-selected" type="button">Compare…</button>
-          <button id="view-original" type="button" hidden>Open original</button>
-        </div>
-        <p class="muted small" id="replay-target" hidden>
-          Set <code>--target</code> or <code>KERA_TARGET_URL</code> to enable replay.
-        </p>
-        <form id="replay-editor" class="editor" hidden>
-          <label
-            >Body handling<select id="body-mode">
-              <option value="original">Keep original bytes</option>
-              <option value="replace">Replace with UTF-8 text</option>
-              <option value="remove">Remove body</option>
-            </select></label
-          >
-          <div id="body-editor" hidden>
+      <div id="announcement" class="notice" role="status" hidden></div>
+      <div class="workspace">
+        <section class="stream" aria-label="Captured requests">
+          <form id="filters" class="filters">
+            <label class="search"
+              ><span>Search <kbd>/</kbd></span
+              ><input
+                type="search"
+                name="search"
+                maxlength="512"
+                placeholder="Path, ID, provider, or payload"
+            /></label>
             <label
-              >Replacement body<textarea id="override-body" rows="6" spellcheck="false"></textarea>
-            </label>
-            <button id="copy-preview" type="button">Insert displayed body</button>
+              >Provider<select name="provider">
+                <option value="">All providers</option>
+              </select></label
+            >
+          </form>
+          <div class="stream-controls">
+            <div class="segmented" id="quick-filters" role="group" aria-label="Filter requests">
+              <button type="button" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-filter="2xx" aria-pressed="false">2xx</button>
+              <button type="button" data-filter="4xx" aria-pressed="false">4xx</button>
+              <button type="button" data-filter="5xx" aria-pressed="false">5xx</button>
+              <button type="button" data-filter="replays" aria-pressed="false">Replays</button>
+            </div>
+            <div class="actions">
+              <button id="pause" type="button">
+                <span id="pause-label">Pause</span>
+                <span id="queue" class="badge" aria-live="polite" hidden></span>
+              </button>
+              <label class="checkbox"
+                ><input type="checkbox" id="auto-scroll" checked /> Auto-scroll</label
+              >
+            </div>
           </div>
-          <label
-            >Header overrides (JSON object)<textarea
-              id="override-headers"
-              rows="4"
-              spellcheck="false"
-              placeholder='{"x-example": "value"}'
-            ></textarea>
-          </label>
-          <p class="muted small">
-            Only the headers you enter are replaced. A body copied from inspection may be redacted,
-            shortened, or reformatted. Editing a signed payload can invalidate its signature.
-          </p>
-          <button id="submit-replay" class="primary" type="submit">Send edited replay</button>
-        </form>
+          <p id="list-error" class="notice error" role="alert" hidden></p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Method</th>
+                  <th scope="col">Path</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Provider</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col">Captured</th>
+                </tr>
+              </thead>
+              <tbody id="requests"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="empty">
+            <h2>No captured requests</h2>
+            <p>Send a request through the Kera proxy.</p>
+          </div>
+          <footer class="stream-footer">
+            <span id="request-count">0 exchanges</span
+            ><span
+              ><kbd>↑</kbd> <kbd>↓</kbd> Navigate <kbd>r</kbd> Replay <kbd>c</kbd> Copy curl</span
+            >
+          </footer>
+        </section>
+        <aside id="inspector" class="inspector" aria-labelledby="inspect-title" hidden>
+          <header class="panel-header">
+            <h2 id="inspect-title">Exchange</h2>
+            <button id="close-inspector" type="button" class="close" aria-label="Close inspector">
+              ×
+            </button>
+          </header>
+          <div id="inspect-provider"></div>
+          <p id="inspect-meta" class="meta"></p>
+          <div id="inspect-tools" hidden>
+            <div class="actions inspect-actions">
+              <button class="primary" id="replay" type="button">Replay original</button>
+              <button id="edit" type="button" aria-haspopup="dialog">Edit &amp; replay</button>
+              <button id="compare-selected" type="button">Compare…</button>
+              <button id="copy-curl" type="button">Copy as curl</button>
+              <button id="view-original" type="button" hidden>Open original</button>
+            </div>
+            <p class="muted small" id="replay-target" hidden>
+              Set <code>--target</code> or <code>KERA_TARGET_URL</code> to enable replay.
+            </p>
+          </div>
+          <dialog id="edit-drawer" class="drawer" aria-labelledby="editor-title">
+            <header class="panel-header">
+              <h2 id="editor-title">Edit &amp; replay</h2>
+              <form method="dialog">
+                <button class="close" aria-label="Close editor">×</button>
+              </form>
+            </header>
+            <form id="replay-editor" class="editor">
+              <label
+                >Body handling<select id="body-mode">
+                  <option value="original">Keep original bytes</option>
+                  <option value="replace">Replace with UTF-8 text</option>
+                  <option value="remove">Remove body</option>
+                </select></label
+              >
+              <div id="body-editor" hidden>
+                <label
+                  >Replacement body<textarea
+                    id="override-body"
+                    rows="10"
+                    spellcheck="false"
+                  ></textarea>
+                </label>
+                <button id="copy-preview" type="button">Insert displayed body</button>
+              </div>
+              <label
+                >Header overrides (JSON object)<textarea
+                  id="override-headers"
+                  rows="4"
+                  spellcheck="false"
+                  placeholder='{"x-example": "value"}'
+                ></textarea>
+              </label>
+              <p class="muted small">
+                Only the headers you enter are replaced. A body copied from inspection may be
+                redacted, shortened, or reformatted. Editing a signed payload can invalidate its
+                signature.
+              </p>
+              <p id="editor-message" class="notice error" role="alert" hidden></p>
+              <button id="submit-replay" class="primary" type="submit">Send edited replay</button>
+            </form>
+          </dialog>
+          <div id="replay-result" class="notice" role="status" hidden></div>
+          <div id="inspect-view" hidden>
+            <div class="view-settings">
+              <span id="view-badge" class="badge"></span>
+              <label
+                class="checkbox"
+                title="May show secrets if unredacted raw inspection is enabled"
+              >
+                <input type="checkbox" id="raw" /> Raw view
+              </label>
+            </div>
+            <div class="tabs" role="tablist" aria-label="Exchange details">
+              <button
+                id="tab-headers"
+                role="tab"
+                type="button"
+                aria-controls="inspect-content"
+                aria-selected="true"
+              >
+                Headers
+              </button>
+              <button
+                id="tab-query"
+                role="tab"
+                type="button"
+                aria-controls="inspect-content"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                Query params
+              </button>
+              <button
+                id="tab-body"
+                role="tab"
+                type="button"
+                aria-controls="inspect-content"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                Payload
+              </button>
+              <button
+                id="tab-response"
+                role="tab"
+                type="button"
+                aria-controls="inspect-content"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                Response
+              </button>
+              <button
+                id="tab-timing"
+                role="tab"
+                type="button"
+                aria-controls="inspect-content"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                Timing &amp; error
+              </button>
+            </div>
+            <div
+              id="inspect-content"
+              role="tabpanel"
+              tabindex="0"
+              aria-labelledby="tab-headers"
+            ></div>
+          </div>
+          <p id="inspect-message" class="notice" role="status" hidden></p>
+        </aside>
       </div>
-      <div id="replay-result" class="notice" role="status" hidden></div>
-      <div id="inspect-view" hidden>
-        <div class="view-settings">
-          <span id="view-badge" class="badge"></span>
-          <label class="checkbox" title="May show secrets if unredacted raw inspection is enabled">
-            <input type="checkbox" id="raw" /> Raw view
-          </label>
-        </div>
-        <div class="tabs" role="tablist" aria-label="Exchange details">
-          <button
-            id="tab-headers"
-            role="tab"
-            type="button"
-            aria-controls="inspect-content"
-            aria-selected="true"
-          >
-            Headers
-          </button>
-          <button
-            id="tab-query"
-            role="tab"
-            type="button"
-            aria-controls="inspect-content"
-            aria-selected="false"
-            tabindex="-1"
-          >
-            Query params
-          </button>
-          <button
-            id="tab-body"
-            role="tab"
-            type="button"
-            aria-controls="inspect-content"
-            aria-selected="false"
-            tabindex="-1"
-          >
-            Body
-          </button>
-          <button
-            id="tab-timing"
-            role="tab"
-            type="button"
-            aria-controls="inspect-content"
-            aria-selected="false"
-            tabindex="-1"
-          >
-            Timing &amp; error
-          </button>
-        </div>
-        <div id="inspect-content" role="tabpanel" tabindex="0" aria-labelledby="tab-headers"></div>
-      </div>
-      <p id="inspect-message" class="notice" role="status" hidden></p>
-    </dialog>
+    </main>
 
     <dialog id="diff-dialog" class="diff-dialog" aria-labelledby="diff-title">
       <header class="panel-header">
@@ -226,6 +260,10 @@
         <datalist id="capture-ids"></datalist>
         <button class="primary" type="submit">Compare</button>
       </form>
+      <div class="segmented" id="diff-layout" role="group" aria-label="Diff layout">
+        <button type="button" data-layout="split" aria-pressed="true">Side by side</button>
+        <button type="button" data-layout="inline" aria-pressed="false">Inline</button>
+      </div>
       <div id="diff-result" aria-live="polite"></div>
     </dialog>
   </body>
