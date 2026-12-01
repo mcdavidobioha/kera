@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { RequestRecord } from '../../src/index.js';
-import { diffPayloads } from '../../src/core/services/diff-payloads.js';
+import type { RequestRecord } from '../../packages/mcp/src/index.js';
+import { diffPayloads } from '../../packages/core/src/services/diff-payloads.js';
 import { requestRecord } from '../fixtures/request-record.js';
 
 function payload(text: string | Buffer, overrides: Partial<RequestRecord> = {}): RequestRecord {

@@ -10,10 +10,7 @@ pnpm run build
 ```
 
 Replace `/absolute/path/to/kera` below with the checkout path. To use the npm release instead,
-launch `npx -y kera-mcp` followed by the Kera flags. Run that command from a directory outside
-this repository: inside the checkout, npm resolves the local `package.json` (same package name)
-instead of the registry release and exits with `sh: kera: command not found`. Installing globally
-with `npm install -g kera-mcp` and running `kera` avoids the ambiguity.
+launch `npx -y kera-mcp` followed by the Kera flags.
 Run one MCP instance per capture port. See [Configuration](CONFIGURATION.md) for flags
 and `KERA_*` environment variables.
 Supply the required upstream URL with `--target` or `KERA_TARGET_URL`. To change the default
@@ -38,7 +35,7 @@ includes Milestone 7, connect a local build to use tunneling.
 
 ### Connect a local build
 
-Add this entry to the project’s `.mcp.json`, or register it with `claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000`.
+Add this entry to the project’s `.mcp.json`, or register it with `claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mcp/dist/index.js --target http://127.0.0.1:3000`.
 Use `/mcp` to check the connection.
 
 ```json
@@ -47,7 +44,11 @@ Use `/mcp` to check the connection.
     "kera": {
       "type": "stdio",
       "command": "node",
-      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
+      "args": [
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
+        "--target",
+        "http://127.0.0.1:3000"
+      ]
     }
   }
 }
@@ -78,7 +79,7 @@ Add the entry to `.cursor/mcp.json` for the project, or `~/.cursor/mcp.json` for
     "kera": {
       "type": "stdio",
       "command": "node",
-      "args": ["/absolute/path/to/kera/dist/index.js"],
+      "args": ["/absolute/path/to/kera/packages/mcp/dist/index.js"],
       "env": {
         "KERA_TARGET_URL": "http://127.0.0.1:3000",
         "KERA_LISTEN_PORT": "4000"
@@ -98,7 +99,11 @@ In Cascade’s MCP menu, choose **Open MCP config file** and add the following e
   "mcpServers": {
     "kera": {
       "command": "node",
-      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
+      "args": [
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
+        "--target",
+        "http://127.0.0.1:3000"
+      ]
     }
   }
 }
@@ -114,7 +119,11 @@ Open **MCP Servers → Configure → Configure MCP Servers** and add the entry t
   "mcpServers": {
     "kera": {
       "command": "node",
-      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"],
+      "args": [
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
+        "--target",
+        "http://127.0.0.1:3000"
+      ],
       "disabled": false,
       "autoApprove": []
     }

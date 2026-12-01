@@ -41,13 +41,14 @@ Keep any pull request that would trigger publication open until the owner approv
 1. Run `pnpm install` and `pnpm run check` locally. Use `pnpm test` to run only the tests.
 2. Run `pnpm changeset` for a publishable change. Include the generated file in the pull request.
 3. After the change merges to `main`, review the version PR opened by Changesets. Update both
-   `version` and `packages[0].version` in `server.json` to match the new `package.json` version
+   `version` and `packages[0].version` in the root `server.json` to match `packages/mcp/package.json`
    before merging the version PR.
 4. The release workflow installs with `pnpm install --frozen-lockfile`, runs `pnpm run check`, and
    invokes `pnpm changeset publish`. Changesets uses `pnpm publish` for unpublished versions and the
    action creates the corresponding GitHub release.
 
-To inspect the package contents locally, run `pnpm run build` followed by `pnpm pack --dry-run`.
+To inspect package contents locally, run `pnpm run build`, then `pnpm -C packages/mcp pack --dry-run`
+and `pnpm -C packages/cli pack --dry-run`.
 See the [development guide](DEVELOPMENT.md) for the tarball smoke test.
 
 ## Publish to the official MCP Registry

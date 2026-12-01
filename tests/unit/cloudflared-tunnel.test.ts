@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CloudflaredTunnel } from '../../src/core/tunnel/cloudflared-tunnel.js';
+import { CloudflaredTunnel } from '../../packages/core/src/tunnel/cloudflared-tunnel.js';
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawn }));

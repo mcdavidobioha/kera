@@ -10,7 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadConfig, openDatabase, RequestRepository, startProxyServer } from '../../src/index.js';
+import {
+  loadConfig,
+  openDatabase,
+  RequestRepository,
+  startProxyServer,
+} from '../../packages/mcp/src/index.js';
 
 const host = '127.0.0.1';
 const servers = new Set<Server>();

@@ -1,0 +1,16 @@
+{
+  "name": "@kera-internal/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "types": "./src/index.ts",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@types/better-sqlite3": "^7.6.12",
+    "better-sqlite3": "^11.7.0",
+    "hono": "^4.6.15",
+    "parse5": "^7.3.0",
+    "zod": "^3.24.1"
+  }
+}

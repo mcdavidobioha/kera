@@ -7,31 +7,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@hono/node-server':
-        specifier: ^1.13.7
-        version: 1.19.19(hono@4.13.23)
-      '@modelcontextprotocol/sdk':
-        specifier: 1.32.2
-        version: 1.32.2(zod@3.25.76)
-      '@types/better-sqlite3':
-        specifier: ^7.6.12
-        version: 7.6.13
-      better-sqlite3:
-        specifier: ^11.7.0
-        version: 11.10.0
-      hono:
-        specifier: ^4.6.15
-        version: 4.13.23
-      parse5:
-        specifier: ^7.3.0
-        version: 7.3.0
-      zod:
-        specifier: ^3.24.1
-        version: 3.25.76
-      zod-to-json-schema:
-        specifier: 3.25.2
-        version: 3.25.2(zod@3.25.76)
     devDependencies:
       '@changesets/cli':
         specifier: ^2.31.1
@@ -39,9 +14,18 @@ importers:
       '@eslint/js':
         specifier: ^9.17.0
         version: 9.39.5
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(zod@3.25.76)
+      '@types/better-sqlite3':
+        specifier: ^7.6.12
+        version: 7.6.13
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.7
+      better-sqlite3:
+        specifier: ^11.7.0
+        version: 11.10.0
       eslint:
         specifier: ^9.17.0
         version: 9.39.5
@@ -69,6 +53,83 @@ importers:
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.7)
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/cli:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.13.7
+        version: 1.19.19(hono@4.13.23)
+      better-sqlite3:
+        specifier: ^11.7.0
+        version: 11.10.0
+      hono:
+        specifier: ^4.6.15
+        version: 4.13.23
+      parse5:
+        specifier: ^7.3.0
+        version: 7.3.0
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
+      '@kera-internal/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/core:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.13.7
+        version: 1.19.19(hono@4.13.23)
+      '@types/better-sqlite3':
+        specifier: ^7.6.12
+        version: 7.6.13
+      better-sqlite3:
+        specifier: ^11.7.0
+        version: 11.10.0
+      hono:
+        specifier: ^4.6.15
+        version: 4.13.23
+      parse5:
+        specifier: ^7.3.0
+        version: 7.3.0
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/mcp:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.13.7
+        version: 1.19.19(hono@4.13.23)
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(zod@3.25.76)
+      '@types/better-sqlite3':
+        specifier: ^7.6.12
+        version: 7.6.13
+      better-sqlite3:
+        specifier: ^11.7.0
+        version: 11.10.0
+      hono:
+        specifier: ^4.6.15
+        version: 4.13.23
+      parse5:
+        specifier: ^7.3.0
+        version: 7.3.0
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+      zod-to-json-schema:
+        specifier: 3.25.2
+        version: 3.25.2(zod@3.25.76)
+    devDependencies:
+      '@kera-internal/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

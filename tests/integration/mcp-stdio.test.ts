@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -15,15 +15,13 @@ import {
   LATEST_PROTOCOL_VERSION,
   isJSONRPCResultResponse,
 } from '@modelcontextprotocol/sdk/types.js';
-import { build } from 'tsup';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { openDatabase, RequestRepository } from '../../src/index.js';
+import { openDatabase, RequestRepository } from '../../packages/mcp/src/index.js';
 import { requestRecord } from '../fixtures/request-record.js';
 import { additionalWebhooks, githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
 
-let buildDir: string;
-let executable: string;
+const executable = fileURLToPath(new URL('../../packages/mcp/dist/index.js', import.meta.url));
 let dataDir: string;
 const servers = new Set<Server>();
 const children = new Set<ReturnType<typeof launch>>();
@@ -31,22 +29,6 @@ const host = '127.0.0.1';
 const fixtureSecret = 'fixture-token-should-not-appear';
 const zId = z.object({ id: z.string() });
 const zList = z.array(zId);
-
-beforeAll(async () => {
-  buildDir = mkdtempSync(join(tmpdir(), 'kera-stdio-build-'));
-  symlinkSync(
-    fileURLToPath(new URL('../../node_modules', import.meta.url)),
-    join(buildDir, 'node_modules'),
-    'junction',
-  );
-  writeFileSync(join(buildDir, 'package.json'), '{"type":"module"}');
-  await build({ outDir: join(buildDir, 'dist'), dts: false, silent: true });
-  executable = join(buildDir, 'dist', 'index.js');
-}, 30_000);
-
-afterAll(() => {
-  rmSync(buildDir, { recursive: true, force: true });
-});
 
 beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), 'kera-stdio-data-'));

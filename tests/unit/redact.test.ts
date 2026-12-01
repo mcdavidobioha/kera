@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseRedactedJson, redactHeaders, redactQuery } from '../../src/core/redaction/redact.js';
+import {
+  parseRedactedJson,
+  redactHeaders,
+  redactQuery,
+} from '../../packages/core/src/redaction/redact.js';
 
 const mask = '[REDACTED]';
 

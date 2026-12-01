@@ -39,12 +39,12 @@ may fail verification if the provider checks timestamps or the original delivery
 
 ## Add a provider
 
-1. Add a module in [`src/core/providers/`](../src/core/providers/) implementing `WebhookProvider`.
+1. Add a module in [`packages/core/src/providers/`](../packages/core/src/providers/) implementing `WebhookProvider`.
    `detect(headers, body?)` receives lowercase, multi-value headers and optional captured bytes.
    Return `{ matched: false }` for unrelated requests and `{ matched: true, eventType? }` for a
    match. Keep labels bounded, and handle absent or malformed bodies.
 2. If the provider sends signatures, declare the lowercase `signatureHeaders` and verify that
-   [centralized redaction](../src/core/redaction/redact.ts) masks them.
-3. Register the implementation in [`registry.ts`](../src/core/providers/registry.ts) in the
+   [centralized redaction](../packages/core/src/redaction/redact.ts) masks them.
+3. Register the implementation in [`registry.ts`](../packages/core/src/providers/registry.ts) in the
    desired precedence order. Use only synthetic payloads and non-authenticating signature
    placeholders in fixtures and matching tests.

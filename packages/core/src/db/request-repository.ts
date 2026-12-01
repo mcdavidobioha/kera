@@ -1,0 +1,172 @@
+import type { Database, Statement, Transaction } from 'better-sqlite3';
+import { z } from 'zod';
+import {
+  requestIdSchema,
+  requestRecordSchema,
+  statusSchema,
+  storedRequestSchema,
+  storedSummarySchema,
+  type RequestRecord,
+  type RequestSummary,
+} from './request-record.js';
+
+const insertSql = `
+  INSERT INTO requests (
+    id, timestamp, method, path, raw_query, provider, event_type,
+    request_headers_json, request_body, request_body_size, request_body_truncated,
+    response_status, response_headers_json, response_body, response_body_size,
+    response_body_truncated, duration_ms, error_message, replayed_from_id
+  ) VALUES (
+    @id, @timestamp, @method, @path, @rawQuery, @provider, @eventType,
+    @requestHeaders, @requestBody, @requestBodySize, @requestBodyTruncated,
+    @responseStatus, @responseHeaders, @responseBody, @responseBodySize,
+    @responseBodyTruncated, @durationMs, @errorMessage, @replayedFromId
+  )
+`;
+
+const summaryColumns = `
+  id, timestamp, method, path, raw_query AS rawQuery, provider, event_type AS eventType,
+  request_body_size AS requestBodySize, request_body_truncated AS requestBodyTruncated,
+  response_status AS responseStatus, response_body_size AS responseBodySize,
+  response_body_truncated AS responseBodyTruncated, duration_ms AS durationMs,
+  error_message AS errorMessage, replayed_from_id AS replayedFromId
+`;
+
+const listOptionsSchema = z
+  .object({
+    limit: z.number().int().safe().positive().default(100),
+    status: statusSchema.nullable().optional(),
+    statusFamily: z.number().int().min(1).max(5).optional(),
+    failed: z.boolean().optional(),
+    provider: z.string().optional(),
+    pathContains: z.string().optional(),
+  })
+  .strict();
+
+export type ListRequestOptions = z.input<typeof listOptionsSchema>;
+
+const retentionLimit = z.number().int().safe().positive();
+export const ageInMinutesSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(Math.floor(Number.MAX_SAFE_INTEGER / 60_000));
+
+export class RequestRepository {
+  readonly #limit: number;
+  readonly #prune: Statement<[number]>;
+  readonly #insertAndPrune: Transaction<(row: ReturnType<typeof encodeRecord>) => void>;
+
+  constructor(
+    private readonly database: Database,
+    maxStoredRequests: number,
+  ) {
+    this.#limit = retentionLimit.parse(maxStoredRequests);
+    this.#prune = database.prepare<[number]>(`
+      DELETE FROM requests WHERE rowid IN (
+        SELECT rowid FROM requests ORDER BY timestamp DESC, rowid DESC LIMIT -1 OFFSET ?
+      )
+    `);
+    const insert = database.prepare<ReturnType<typeof encodeRecord>>(insertSql);
+    this.#insertAndPrune = database.transaction((row: ReturnType<typeof encodeRecord>) => {
+      insert.run(row);
+      this.#prune.run(this.#limit);
+    });
+  }
+
+  insert(record: RequestRecord): void {
+    this.#insertAndPrune.immediate(encodeRecord(record));
+  }
+
+  getById(id: string): RequestRecord | undefined {
+    const row = this.database
+      .prepare<[string]>(
+        `
+      SELECT ${summaryColumns},
+        request_headers_json AS requestHeaders, request_body AS requestBody,
+        response_headers_json AS responseHeaders, response_body AS responseBody
+      FROM requests WHERE id = ?
+    `,
+      )
+      .get(requestIdSchema.parse(id));
+    return row === undefined ? undefined : parseStored(storedRequestSchema, row);
+  }
+
+  listSummaries(options: ListRequestOptions = {}): RequestSummary[] {
+    const filters = listOptionsSchema.parse(options);
+    const conditions: string[] = [];
+    const values: (number | string | null)[] = [];
+    if (filters.status !== undefined) {
+      conditions.push('response_status IS ?');
+      values.push(filters.status);
+    }
+    if (filters.statusFamily !== undefined) {
+      conditions.push('response_status BETWEEN ? AND ?');
+      values.push(filters.statusFamily * 100, filters.statusFamily * 100 + 99);
+    }
+    if (filters.failed) {
+      conditions.push('(response_status >= 400 OR error_message IS NOT NULL)');
+    }
+    if (filters.provider !== undefined) {
+      conditions.push('provider = ?');
+      values.push(filters.provider);
+    }
+    if (filters.pathContains !== undefined) {
+      conditions.push('instr(path, ?) > 0');
+      values.push(filters.pathContains);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    return this.database
+      .prepare<(number | string | null)[]>(
+        `
+      SELECT ${summaryColumns} FROM requests ${where}
+      ORDER BY timestamp DESC, rowid DESC LIMIT ?
+    `,
+      )
+      .all(...values, filters.limit)
+      .map((row) => parseStored(storedSummarySchema, row));
+  }
+
+  deleteAll(): number {
+    return this.database.prepare('DELETE FROM requests').run().changes;
+  }
+
+  deleteOlderThan(minutes: number): number {
+    const cutoff = Date.now() - ageInMinutesSchema.parse(minutes) * 60_000;
+    return this.database.prepare<[number]>('DELETE FROM requests WHERE timestamp < ?').run(cutoff)
+      .changes;
+  }
+
+  prune(): number {
+    return this.#prune.run(this.#limit).changes;
+  }
+}
+
+function encodeRecord(record: RequestRecord) {
+  const parsed = requestRecordSchema.safeParse(record);
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid request record: ${String(parsed.error.issues[0]?.path[0] ?? 'record')}.`,
+    );
+  }
+  const value = parsed.data;
+  return {
+    ...value,
+    requestHeaders: JSON.stringify(value.requestHeaders),
+    requestBody: value.requestBody === null ? null : Buffer.from(value.requestBody),
+    requestBodyTruncated: Number(value.requestBodyTruncated),
+    responseHeaders: value.responseHeaders === null ? null : JSON.stringify(value.responseHeaders),
+    responseBody: value.responseBody === null ? null : Buffer.from(value.responseBody),
+    responseBodyTruncated: Number(value.responseBodyTruncated),
+  };
+}
+
+function parseStored<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, row: unknown): T {
+  const parsed = schema.safeParse(row);
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid data in the Kera traffic database: ${String(parsed.error.issues[0]?.path[0] ?? 'row')}.`,
+    );
+  }
+  return parsed.data;
+}

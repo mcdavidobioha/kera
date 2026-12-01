@@ -1,0 +1,40 @@
+{
+  "name": "kera-cli",
+  "version": "0.0.0",
+  "description": "Capture, inspect, and replay local HTTP traffic and webhooks from your terminal.",
+  "type": "module",
+  "bin": {
+    "kera": "./dist/index.js",
+    "kera-cli": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsup --config ../../tsup.config.ts --tsconfig ../../tsconfig.json"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mcdavidobioha/kera",
+    "directory": "packages/cli"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "better-sqlite3": "^11.7.0",
+    "hono": "^4.6.15",
+    "parse5": "^7.3.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@kera-internal/core": "workspace:*"
+  }
+}

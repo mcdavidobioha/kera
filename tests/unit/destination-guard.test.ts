@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isSafeReplayRedirect,
   resolveReplayDestination,
-} from '../../src/core/replay/destination-guard.js';
+} from '../../packages/core/src/replay/destination-guard.js';
 
 const { lookup } = vi.hoisted(() => ({
   lookup: vi.fn<(hostname: string, options: LookupAllOptions) => Promise<LookupAddress[]>>(),

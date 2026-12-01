@@ -11,8 +11,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseStartupArguments } from '../../src/config/arguments.js';
-import { loadConfig } from '../../src/index.js';
+import { parseStartupArguments } from '../../packages/mcp/src/arguments.js';
+import { loadConfig } from '../../packages/mcp/src/index.js';
 
 const { lookup } = vi.hoisted(() => ({
   lookup: vi.fn<(hostname: string, options: LookupAllOptions) => Promise<LookupAddress[]>>(),

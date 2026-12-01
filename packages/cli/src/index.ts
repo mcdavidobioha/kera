@@ -1,0 +1,61 @@
+import packageMetadata from '../package.json' with { type: 'json' };
+import { clear } from './commands/clear.js';
+import { inspect } from './commands/inspect.js';
+import { listen, tui } from './commands/listen.js';
+import { replay } from './commands/replay.js';
+import { requests } from './commands/requests.js';
+import { CliError } from './input.js';
+import { json, write } from './output.js';
+
+const commands = new Map<string, (args: string[]) => void | Promise<void>>([
+  ['listen', listen],
+  ['tui', tui],
+  ['requests', requests],
+  ['inspect', inspect],
+  ['replay', replay],
+  ['clear', clear],
+]);
+
+const help = `Usage: kera <command> [options]
+
+  listen <port-or-url>  [--port 4000] [--host 127.0.0.1] [--tunnel] [--json]
+  tui                   [--target <port-or-url>] [--json]
+  requests              [--limit 20] [--status <code|5xx>] [--provider <name>] [--path <substring>] [--json]
+  inspect <id>          [--raw] [--json]
+  replay <id>           [--target <port-or-url>] [--body <json-or-file>] [--header <name:value>] [--json]
+  clear                 [--older-than <minutes>] [--yes] [--json]
+
+  -h, --help            Show this help
+  -v, --version         Show the CLI version
+
+Replay uses --target or KERA_TARGET_URL. Both the CLI and MCP use ~/.kera/traffic.db by default.`;
+
+async function main([command, ...args]: string[]): Promise<void> {
+  if (
+    command === undefined ||
+    command === '-h' ||
+    command === '--help' ||
+    (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
+  ) {
+    write(help);
+    return;
+  }
+  if (command === '-v' || command === '--version') {
+    write(packageMetadata.version);
+    return;
+  }
+  const run = commands.get(command);
+  if (!run) throw new CliError('Unknown command. See kera --help.');
+  await run(args);
+}
+
+const args = process.argv.slice(2);
+void main(args).catch((error: unknown) => {
+  const message =
+    error instanceof CliError
+      ? error.message
+      : 'Kera could not complete the command. Check the local database and configuration.';
+  if (args.includes('--json')) write(json({ ok: false, error: { message } }));
+  else console.error(message);
+  process.exitCode = 1;
+});

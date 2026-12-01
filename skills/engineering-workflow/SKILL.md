@@ -11,7 +11,7 @@ Follow this workflow for non-trivial changes, feature additions, bug fixes, and 
 
 1. Read `AGENTS.md`, `README.md`, and `docs/DESIGN.md` to confirm the active milestone and phase constraints.
 2. Inspect the relevant source modules, tests, and configuration files before proposing or writing code.
-3. Confirm existing conventions for module boundaries (`src/core/` vs `src/mcp/`), error handling, redaction, and tests.
+3. Confirm existing conventions for module boundaries (`packages/core/` vs its adapters), error handling, redaction, and tests.
 4. Identify hidden risks early:
    - Breaking MCP `stdout` protocol cleanliness (`console.log` leaks)
    - Breaking changes to MCP tool schemas or SQLite migrations

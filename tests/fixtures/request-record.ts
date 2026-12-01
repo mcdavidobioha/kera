@@ -1,4 +1,4 @@
-import type { RequestRecord } from '../../src/index.js';
+import type { RequestRecord } from '../../packages/mcp/src/index.js';
 
 export function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
   return {

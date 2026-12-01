@@ -1,23 +1,24 @@
 # Kera Architecture
 
-## Phase 1 layout
+## Workspace layout
 
-Phase 1 ships as the single `kera-mcp` package. Milestone 0 reserves these directories;
-Milestones 1–6 implement their modules:
+The repository builds two public packages over a single private workspace:
 
-| Directory     | Responsibility                                                                |
-| ------------- | ----------------------------------------------------------------------------- |
-| `src/config/` | Parse and validate startup settings, including the data directory and target. |
-| `src/core/`   | Shared proxy, capture, SQLite, replay, redaction, and provider logic.         |
-| `src/mcp/`    | MCP `stdio` adapter: validate tool arguments and format service results.      |
+| Directory        | Package               | Responsibility                                                                               |
+| ---------------- | --------------------- | -------------------------------------------------------------------------------------------- |
+| `packages/core/` | `@kera-internal/core` | Shared startup validation, proxy, capture, SQLite, replay, redaction, providers, and tunnel. |
+| `packages/mcp/`  | `kera-mcp`            | MCP `stdio` tool schemas and results. Preserves the existing executable and library exports. |
+| `packages/cli/`  | `kera-cli`            | Terminal commands, human-readable and JSON formatting, and interactive feed.                 |
 
 ## Core vs. Interface Adapter Separation
 
-Kera is structured around a strict boundary between **core domain services** (`src/core/`) and **interface adapters** (`src/mcp/`, and future CLI/Dashboard adapters):
+Kera is structured around a strict boundary between the core and its adapters:
 
-1. **Core Engine (`src/core/`):** Owns HTTP proxying, raw request/response capture, SQLite persistence, replay execution, destination/loop guards, redaction, compression, and webhook provider detection. It has zero knowledge of MCP transport or CLI formatting.
-2. **Application Service Layer (`src/core/services/kera-service.ts`):** Exposes `listRequests`, `inspectRequest`, `replayRequest`, `diffPayloads`, `clearTraffic`, and `getTunnelStatus` to adapters.
-3. **MCP Adapter (`src/mcp/`):** Validates incoming tool arguments with Zod, delegates execution to `KeraService`, and formats structured responses over `stdio`.
+1. **Core Engine:** Owns the proxy, SQLite and request lifecycle independently of either transport.
+2. **Application Service (`packages/core/src/services/kera-service.ts`):** Exposes `listRequests`,
+   `inspectRequest`, `replayRequest`, `diffPayloads`, `clearTraffic`, and `getTunnelStatus`.
+3. **Adapters:** Validate input, call core services, and format results. Both builds bundle the
+   core into their own `dist/`; neither requires the private package at runtime.
 
 ## MCP stdio lifecycle
 
@@ -42,22 +43,14 @@ calls and HTTP connections. It allows active tool calls to finish and gives acti
 five seconds to drain before closing SQLite. It then gives already queued stdout replies up to
 one second to flush so an MCP client that has stopped reading cannot hold the process open.
 
-## Future workspaces
+## CLI lifecycle
 
-The [Kera repository](https://github.com/mcdavidobioha/kera) is the home of both the MCP server and the future CLI.
-The root `pnpm-workspace.yaml` includes `.` and `packages/*`. Phase 2 will move the existing core
-and MCP modules into their own workspaces and add the CLI. Both adapters will use the `kera`
-command. Phase 3 will add the dashboard workspace.
-
-| Phase | Module           | Workspace             |
-| ----- | ---------------- | --------------------- |
-| 2     | `src/core/`      | `packages/core/`      |
-| 2     | `src/mcp/`       | `packages/mcp/`       |
-| 2     | `src/cli/`       | `packages/cli/`       |
-| 3     | `src/dashboard/` | `packages/dashboard/` |
-
-The CLI and dashboard paths in the module column are conceptual. Their adapters will be created
-in their workspaces when those phases start.
+`kera listen` validates the target with the shared config loader, opens the same SQLite
+database, and starts the same proxy and optional tunnel as MCP. `kera tui` attaches to the
+database without binding a listener. Both views refresh persisted summaries and restore terminal
+mode on exit. Store-only commands do not require a target URL. Replays require an explicit
+configured origin; the capture schema has no upstream target field and is unchanged.
+See the [CLI guide](CLI.md) for command and output details.
 
 ## Reverse proxy and capture
 
