@@ -80,9 +80,10 @@ can be tunneled. The CLI closes SSE connections and waits for in-flight replays 
 closing SQLite.
 
 The dashboard adapter validates HTTP inputs, serves bundled static assets, and calls
-`KeraService` directly. While browser clients are connected, one timer checks the SQLite
-traffic version every 250 ms. This combines SQLite's connection-local `total_changes()`
-with `PRAGMA data_version` so both same-process and other-process writes trigger updates.
+`KeraService` directly. While browser clients are connected, the shared repository notifies
+the dashboard after it commits a capture or replay. One timer also checks the SQLite traffic
+version every 250 ms. The version combines connection-local `total_changes()` with
+`PRAGMA data_version` to detect other processes' commits and avoid duplicate updates.
 The adapter sends new summaries, invalidations, and live tunnel URL changes through SSE.
 The browser reloads the filtered list unless paused. The dashboard requests bounded
 body search and curl export through core; both use redacted previews. On reconnect,

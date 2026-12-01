@@ -175,7 +175,7 @@ function bodyText(body) {
   }
 }
 
-function bodyDetail(title, body, size) {
+function bodyDetail(title, body, size, copyLabel) {
   const value =
     bodyText(body) ??
     (body?.format === 'omitted'
@@ -186,7 +186,7 @@ function bodyDetail(title, body, size) {
   return section(
     `${title} · ${size} bytes${body ? ` · ${body.format}` : ''}`,
     element('pre', value, 'code'),
-    body && body.format !== 'omitted' ? copyButton('Copy payload', value) : undefined,
+    body && body.format !== 'omitted' ? copyButton(copyLabel, value) : undefined,
   );
 }
 
@@ -205,12 +205,19 @@ function renderInspection(tab, request) {
       sections = [section('Query parameters', pairs([...new URLSearchParams(request.rawQuery)]))];
       break;
     case 'tab-body':
-      sections = [bodyDetail('Request', request.requestBody, request.requestBodySize)];
+      sections = [
+        bodyDetail('Request payload', request.requestBody, request.requestBodySize, 'Copy payload'),
+      ];
       break;
     case 'tab-response':
       sections = [
         headerDetail('Response headers', request.responseHeaders ?? {}),
-        bodyDetail('Response', request.responseBody, request.responseBodySize),
+        bodyDetail(
+          `Upstream response · ${statusLabel(request.responseStatus)}`,
+          request.responseBody,
+          request.responseBodySize,
+          'Copy response body',
+        ),
       ];
       break;
     case 'tab-timing':

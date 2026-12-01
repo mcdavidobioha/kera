@@ -8,5 +8,9 @@
   "dependencies": {
     "@kera-internal/core": "workspace:*",
     "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "eventsource": "4.1.1",
+    "happy-dom": "21.0.4"
   }
 }
