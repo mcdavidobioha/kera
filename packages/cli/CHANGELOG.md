@@ -1,5 +1,13 @@
 # kera-terminal
 
+## 0.3.0
+
+### Minor Changes
+
+- 0ce4807: Ship the dashboard in the terminal package. The refreshed inspector adds theme switching,
+  provider marks, pause and auto-scroll controls, payload search, keyboard navigation,
+  redacted curl export, and inline and side-by-side diffs.
+
 ## 0.2.0
 
 ### Minor Changes
