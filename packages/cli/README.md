@@ -32,3 +32,21 @@ It accepts the same MCP flags as `kera-mcp`, including `--tunnel`, `--data-dir`,
 If the global `kera` name is already in use, run `npx --yes --package=kera-terminal -- kera`
 with the same arguments. See the
 [CLI guide](https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md) for more commands.
+
+## Privacy & Data Handling
+
+- **Local-first:** Kera requires no account or hosted service and collects no analytics
+  or telemetry. The loopback dashboard serves bundled assets and uses system fonts.
+- **Storage and deletion:** Captures live in `~/.kera/traffic.db` by default (`0600` on POSIX),
+  with the newest 1,000 kept by default. The database can contain original headers and body
+  bytes. Inspection redacts recognized secrets by default. Run `kera clear` and confirm to
+  delete captures, or stop Kera and delete `~/.kera/` (or your configured data directory) to
+  remove the store.
+- **Network access:** A configured remote target receives forwarded and replayed requests.
+  Cloudflare Quick Tunnels are off by default; `kera listen 3000 --tunnel` enables one, and
+  proxied requests and responses transit Cloudflare. With `kera mcp`, your connected MCP
+  client may send tool results to its model provider.
+
+See the [security model](https://github.com/mcdavidobioha/kera/blob/main/docs/SECURITY.md),
+[security policy](https://github.com/mcdavidobioha/kera/blob/main/SECURITY.md), and
+[Privacy and Data Handling](https://github.com/mcdavidobioha/kera/wiki/Privacy-and-Data-Handling).
