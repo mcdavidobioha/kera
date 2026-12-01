@@ -154,25 +154,25 @@ signature verification enabled and stop the MCP server when done. See
 
 ### Use Kera from the terminal
 
-After building the workspace, run your app on port `3000`, then start Kera in another terminal:
+Set up the `kera` command using the [CLI installation instructions](docs/CLI.md#installation).
+With your app running on port `3000`, start Kera in a separate terminal:
 
 ```bash
-node packages/cli/dist/index.js listen 3000
+kera listen 3000
 ```
 
-In another terminal, send traffic through the proxy and inspect the capture. Replace `/health`
-with a route your app handles and `<capture-id>` with the ID from `requests`:
+Send a test request to your app through `http://127.0.0.1:4000`. Then list recent captures,
+copy an ID, and replace `<capture-id>` with it:
 
 ```bash
-curl -i http://127.0.0.1:4000/health
-node packages/cli/dist/index.js requests --limit 5
-node packages/cli/dist/index.js inspect '<capture-id>'
-node packages/cli/dist/index.js requests --status 5xx --json
+kera requests --limit 5
+kera inspect '<capture-id>'
+kera requests --status 5xx --json
 ```
 
 The standalone `kera-cli` package shares `~/.kera/traffic.db` with MCP. The CLI starts a
-public tunnel only when you pass `listen --tunnel`. See the [CLI guide](docs/CLI.md) for
-installation, replay, and terminal shortcuts.
+public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide](docs/CLI.md)
+for replay, cleanup, and terminal shortcuts.
 
 ### MCP directories & registries
 
