@@ -4,6 +4,7 @@ import {
   closeProxy,
   CloudflaredTunnel,
   redactUrl,
+  registerRuntimeInstance,
   startProxyServer,
   type KeraConfig,
   type KeraService,
@@ -59,9 +60,12 @@ export async function tui(args: string[]): Promise<void> {
 type FeedOptions = { listen: boolean; json: boolean; uiPort?: number | undefined };
 
 async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): Promise<void> {
+  const traffic = openTraffic(config);
+  let runtime: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
   const tunnel =
-    options.listen && config?.tunnel ? new CloudflaredTunnel(config.dataDir) : undefined;
-  const traffic = openTraffic(config, tunnel);
+    options.listen && config?.tunnel
+      ? new CloudflaredTunnel(config.dataDir, (url) => runtime?.updateTunnelUrl(url))
+      : undefined;
   const controller = new AbortController();
   const stopped = () => controller.signal.aborted;
   const stop = () => {
@@ -80,8 +84,20 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
       if (options.uiPort !== undefined) {
         dashboard = await launchDashboard(traffic.service, options.uiPort);
         if (stopped()) return;
-        console.error(`Kera dashboard: ${dashboard.url}`);
       }
+      runtime = await registerRuntimeInstance(
+        config.dataDir,
+        {
+          mode: 'listen',
+          listenHost: config.listenHost,
+          listenPort: config.listenPort,
+          uiPort: options.uiPort,
+          targetUrl: config.targetUrl,
+        },
+        stop,
+      );
+      if (stopped()) return;
+      if (dashboard) console.error(`Kera dashboard: ${dashboard.url}`);
       const address = `${config.listenHost.includes(':') ? `[${config.listenHost}]` : config.listenHost}:${String(config.listenPort)}`;
       heading = `Kera listening on ${address} → ${terminalText(redactUrl(config.targetUrl))}`;
       console.error(heading);
@@ -116,9 +132,16 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
       proxy && closeProxy(proxy),
       dashboard?.close(),
     ]);
-    process.off('SIGINT', stop).off('SIGTERM', stop);
-    process.stdout.off('error', stop);
-    traffic.close();
+    try {
+      traffic.close();
+    } finally {
+      try {
+        await runtime?.close();
+      } finally {
+        process.off('SIGINT', stop).off('SIGTERM', stop);
+        process.stdout.off('error', stop);
+      }
+    }
     if (results.some((result) => result.status === 'rejected')) {
       console.error('Kera could not fully close its tunnel, proxy, or dashboard listener.');
       process.exitCode = 1;

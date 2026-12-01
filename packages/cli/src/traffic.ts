@@ -32,6 +32,7 @@ export function openTraffic(config?: KeraConfig, tunnel?: Pick<CloudflaredTunnel
     const repository = new RequestRepository(database, settings.maxStoredRequests);
     const service = new KeraService(repository, settings, tunnel);
     return {
+      dataDir: settings.dataDir,
       repository,
       service,
       close() {

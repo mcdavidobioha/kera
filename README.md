@@ -177,6 +177,10 @@ The standalone `kera-terminal` package shares `~/.kera/traffic.db` with MCP. The
 public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide](docs/CLI.md)
 for replay, cleanup, and terminal shortcuts.
 
+Use `kera status` to see active instances and their proxy, dashboard, and tunnel URLs. If a
+Kera instance is already using a port, run `kera stop --port 4000` (or use `--pid`) to stop it
+gracefully. `kera stop --all` stops all instances in the current `KERA_DATA_DIR`.
+
 ### Open the local dashboard
 
 Install `kera-terminal` from npm, then start the dashboard with your app running on port `3000`:
@@ -223,14 +227,16 @@ Your agent uses Kera's MCP tools in sequence:
 
 ## Available MCP Tools
 
-| Tool                  | Parameters                                         | Description                                                                                              |
-| :-------------------- | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name](docs/PROVIDERS.md), such as `stripe` or `paystack`. |
-| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).        |
-| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.           |
-| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                    |
-| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                       |
-| **`get_tunnel_url`**  | —                                                  | Returns the active public HTTPS URL or tells you how to enable or troubleshoot the tunnel.               |
+| Tool                  | Parameters                                         | Description                                                                                                              |
+| :-------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name](docs/PROVIDERS.md), such as `stripe` or `paystack`.                 |
+| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).                        |
+| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.                           |
+| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                                    |
+| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                                       |
+| **`get_tunnel_url`**  | —                                                  | Returns the active public HTTPS URL or tells you how to enable or troubleshoot the tunnel.                               |
+| **`get_status`**      | —                                                  | Lists active Kera instances and their proxy, dashboard, tunnel, and target URLs.                                         |
+| **`stop_server`**     | `port?`, `pid?`, `include_self?`, `confirm?`       | Previews matching instances. Stops them with `confirm: true`; skips the current MCP process unless `include_self: true`. |
 
 `override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
 to strings or arrays of strings. A capture with a truncated body requires an override.

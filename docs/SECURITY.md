@@ -48,6 +48,14 @@ local processes able to connect to the port can access it.
   destination at the time of replay against both the proxy and dashboard sockets. See
   [Replay destinations](#replay-destinations).
 
+## Local process control
+
+`kera status`, `kera stop`, and the MCP process tools are scoped to the current Kera data
+directory. The registry stores private per-instance credentials that are never included in
+status or tool output. Stop requests authenticate to a loopback control listener and cannot
+send termination signals to arbitrary numeric PIDs. `stop_server` requires confirmation and
+excludes its own MCP session unless explicitly included.
+
 ## Inspection redaction
 
 | Surface                               | Masked values                                                                                                                                                                                                                                    |

@@ -55,6 +55,19 @@ mode on exit. Store-only commands do not require a target URL. Replays require a
 configured origin; the capture schema has no upstream target field and is unchanged.
 See the [CLI guide](CLI.md) for command and output details.
 
+## Runtime instance registry
+
+After binding, `listen`, `ui`, and the MCP server register in `<dataDir>/instances/` (`0700`
+directory, `0600` files on POSIX). Each file is written atomically and contains one instance's
+PID, listen addresses, redacted target URL, startup time, and active tunnel URL when present.
+Clean shutdown removes the entry after the listeners and database close. Readers prune entries
+whose PID no longer exists.
+
+The registry uses a per-instance capability and a loopback control listener to verify live
+status and request shutdown. The registered process signals itself to enter the existing
+graceful shutdown path; a PID in a stale or forged file is never used to send a termination
+signal. The MCP transport schedules self-stop only after sending the requesting tool's reply.
+
 ## Dashboard lifecycle
 
 `kera listen --dashboard` runs a separate loopback HTTP listener alongside the proxy with
