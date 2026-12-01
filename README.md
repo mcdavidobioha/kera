@@ -170,7 +170,7 @@ kera inspect '<capture-id>'
 kera requests --status 5xx --json
 ```
 
-The standalone `kera-cli` package shares `~/.kera/traffic.db` with MCP. The CLI starts a
+The standalone `kera-terminal` package shares `~/.kera/traffic.db` with MCP. The CLI starts a
 public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide](docs/CLI.md)
 for replay, cleanup, and terminal shortcuts.
 
@@ -258,7 +258,7 @@ Kera is built around a single core engine (`packages/core/`) shared by its adapt
 
 - **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents, published as `kera-mcp@0.3.0`.
 - **Phase 1.5 — Tunnels, Claude Code plugin, and MCP listings (Complete):** Opt-in Cloudflare Quick Tunnels, a Claude Code marketplace plugin, and listings on Glama and the Official MCP Registry.
-- **Phase 2 — `kera-cli`:** Standalone terminal commands and interactive live feed.
+- **Phase 2 — `kera-terminal`:** Standalone terminal commands and interactive live feed.
 - **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.

@@ -6,7 +6,7 @@ your development app. It shares the same local SQLite database as `kera-mcp`.
 Install the CLI, start your development app on port `3000`, and run Kera in a separate terminal:
 
 ```bash
-npm install -g kera-cli
+npm install -g kera-terminal
 kera listen 3000
 ```
 
@@ -19,5 +19,5 @@ kera inspect '<capture-id>' --json
 ```
 
 Use `kera tui` to watch an existing listener. If the global `kera` name is already in use,
-you can run `npx -y kera-cli` with the same arguments. See the
+you can run `npx --yes --package=kera-terminal -- kera` with the same arguments. See the
 [CLI guide](https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md) for more commands.
