@@ -14,7 +14,7 @@ assets/
 │   └── kera-icon-transparent-*.png     # Transparent raster icons (512, 128, 64, 32 px)
 ├── badges/
 │   ├── kera-header.svg                 # Phase 1 package header (kera-mcp)
-│   ├── kera-cli-header.svg             # Phase 2 package header (@kera/cli)
+│   ├── kera-cli-header.svg             # Phase 2 package header (kera-terminal)
 │   └── kera-dashboard-header.svg       # Phase 3 package header (@kera/dashboard)
 └── social/
     └── social-preview.png              # 1280x640 GitHub OpenGraph repository preview

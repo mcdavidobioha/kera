@@ -8,7 +8,7 @@ The repository builds two public packages over a single private workspace:
 | ---------------- | --------------------- | -------------------------------------------------------------------------------------------- |
 | `packages/core/` | `@kera-internal/core` | Shared startup validation, proxy, capture, SQLite, replay, redaction, providers, and tunnel. |
 | `packages/mcp/`  | `kera-mcp`            | MCP `stdio` tool schemas and results. Preserves the existing executable and library exports. |
-| `packages/cli/`  | `kera-cli`            | Terminal commands, human-readable and JSON formatting, and interactive feed.                 |
+| `packages/cli/`  | `kera-terminal`       | Terminal commands, human-readable and JSON formatting, and interactive feed.                 |
 
 ## Core vs. Interface Adapter Separation
 

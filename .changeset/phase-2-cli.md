@@ -1,5 +1,5 @@
 ---
-'kera-cli': minor
+'kera-terminal': minor
 'kera-mcp': patch
 ---
 

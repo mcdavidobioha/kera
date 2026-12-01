@@ -24,7 +24,7 @@ Phase 1.5 is complete. Tunneling, `get_tunnel_url`, and the Claude Code plugin s
 
 ## Phase 2 — Standalone `kera` CLI
 
-- [x] Private shared core and independent `kera-cli` and `kera-mcp` workspace packages.
+- [x] Private shared core and independent `kera-terminal` and `kera-mcp` workspace packages.
 - [x] `listen`, `tui`, `requests`, `inspect`, `replay`, and `clear` terminal commands.
 - [x] Interactive live feed and scriptable JSON output.
 

@@ -1,21 +1,21 @@
 # Kera terminal CLI
 
-The `kera-cli` package provides the `kera` and `kera-cli` commands. Both the CLI and MCP
+The `kera-terminal` package provides the `kera` and `kera-cli` commands. Both the CLI and MCP
 server use `~/.kera/traffic.db` by default (`KERA_DATA_DIR` selects another directory).
 
 ## Installation
 
-Once `kera-cli` is published on npm, install it with:
+Install the terminal CLI from npm:
 
 ```bash
-npm install -g kera-cli
+npm install -g kera-terminal
 kera --help
 ```
 
-If another package already owns the global `kera` command, run `npx -y kera-cli --help`
-and use `npx -y kera-cli` in place of `kera`.
+If another package already owns the global `kera` command, use
+`npx --yes --package=kera-terminal -- kera` in place of `kera`.
 
-To use the CLI before publication, run this from the repository root in Bash or Zsh:
+To try the CLI from source, run this from the repository root in Bash or Zsh:
 
 ```bash
 pnpm install --frozen-lockfile
