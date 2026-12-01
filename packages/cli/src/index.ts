@@ -4,12 +4,14 @@ import { inspect } from './commands/inspect.js';
 import { listen, tui } from './commands/listen.js';
 import { replay } from './commands/replay.js';
 import { requests } from './commands/requests.js';
+import { ui } from './commands/ui.js';
 import { CliError } from './input.js';
 import { json, write } from './output.js';
 
 const commands = new Map<string, (args: string[]) => void | Promise<void>>([
   ['listen', listen],
   ['tui', tui],
+  ['ui', ui],
   ['requests', requests],
   ['inspect', inspect],
   ['replay', replay],
@@ -18,8 +20,9 @@ const commands = new Map<string, (args: string[]) => void | Promise<void>>([
 
 const help = `Usage: kera <command> [options]
 
-  listen <port-or-url>  [--port 4000] [--host 127.0.0.1] [--tunnel] [--json]
+  listen <port-or-url>  [--port 4000] [--host 127.0.0.1] [--tunnel] [--dashboard] [--ui-port 4040] [--json]
   tui                   [--target <port-or-url>] [--json]
+  ui                    [--port 4040] [--target <port-or-url>]
   requests              [--limit 20] [--status <code|5xx>] [--provider <name>] [--path <substring>] [--json]
   inspect <id>          [--raw] [--json]
   replay <id>           [--target <port-or-url>] [--body <json-or-file>] [--header <name:value>] [--json]

@@ -1,6 +1,9 @@
 export {
+  DASHBOARD_HOST,
   loadConfig,
   loadStorageConfig,
+  loadUiPort,
+  rejectSelfTarget,
   type KeraConfig,
   type RedactionPolicy,
 } from './config/config.js';

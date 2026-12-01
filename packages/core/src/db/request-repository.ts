@@ -40,6 +40,7 @@ const listOptionsSchema = z
     failed: z.boolean().optional(),
     provider: z.string().optional(),
     pathContains: z.string().optional(),
+    search: z.string().optional(),
   })
   .strict();
 
@@ -56,12 +57,16 @@ export class RequestRepository {
   readonly #limit: number;
   readonly #prune: Statement<[number]>;
   readonly #insertAndPrune: Transaction<(row: ReturnType<typeof encodeRecord>) => void>;
+  readonly #trafficVersion: Statement<[], { version: number; changes: number }>;
 
   constructor(
     private readonly database: Database,
     maxStoredRequests: number,
   ) {
     this.#limit = retentionLimit.parse(maxStoredRequests);
+    this.#trafficVersion = database.prepare(
+      'SELECT data_version AS version, total_changes() AS changes FROM pragma_data_version',
+    );
     this.#prune = database.prepare<[number]>(`
       DELETE FROM requests WHERE rowid IN (
         SELECT rowid FROM requests ORDER BY timestamp DESC, rowid DESC LIMIT -1 OFFSET ?
@@ -76,6 +81,13 @@ export class RequestRepository {
 
   insert(record: RequestRecord): void {
     this.#insertAndPrune.immediate(encodeRecord(record));
+  }
+
+  getTrafficVersion(): string {
+    // data_version detects other connections' commits; total_changes detects our own writes.
+    const revision = this.#trafficVersion.get();
+    if (!revision) throw new Error('Could not read the SQLite traffic version.');
+    return `${String(revision.version)}:${String(revision.changes)}`;
   }
 
   getById(id: string): RequestRecord | undefined {
@@ -114,6 +126,14 @@ export class RequestRepository {
     if (filters.pathContains !== undefined) {
       conditions.push('instr(path, ?) > 0');
       values.push(filters.pathContains);
+    }
+    if (filters.search !== undefined) {
+      conditions.push(
+        `(instr(lower(id), ?) > 0 OR instr(lower(method), ?) > 0 OR instr(lower(path), ?) > 0
+          OR instr(lower(provider), ?) > 0 OR instr(lower(event_type), ?) > 0)`,
+      );
+      const search = filters.search.toLowerCase();
+      values.push(search, search, search, search, search);
     }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     return this.database

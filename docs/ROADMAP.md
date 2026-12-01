@@ -30,7 +30,11 @@ Phase 1.5 is complete. Tunneling, `get_tunnel_url`, and the Claude Code plugin s
 
 See the [CLI guide](CLI.md). CLI npm publication requires owner approval.
 
-## Phase 3 — Kera Dashboard & Optional Relay (Planned)
+## Phase 3 — Kera Local Dashboard
 
-- Local browser UI on a configurable port for visual inspection, payload diffs, and one-click replay.
-- Optional hosted webhook relay for persistent public URLs.
+- [x] Local browser UI on a configurable loopback port (`kera ui` and `kera listen --dashboard`).
+- [x] Live request stream, redacted inspection, original and edited replay, and JSON payload diffs.
+- [x] Shared SQLite store with the CLI and MCP; assets ship in `kera-terminal`.
+
+See the [dashboard guide](DASHBOARD.md). A hosted webhook relay for persistent public URLs
+remains a separate roadmap item.

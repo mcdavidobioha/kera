@@ -88,7 +88,11 @@ export class ReplayService {
     };
   }
 
-  async replayRequest(id: string, options: ReplayOptions = {}): Promise<ReplayResult> {
+  async replayRequest(
+    id: string,
+    options: ReplayOptions = {},
+    additionalListener?: Pick<KeraConfig, 'listenHost' | 'listenPort'>,
+  ): Promise<ReplayResult> {
     const parsed = replayOptions.safeParse(options);
     if (!requestIdSchema.safeParse(id).success || !parsed.success) {
       return {
@@ -165,7 +169,10 @@ export class ReplayService {
             { once: true },
           );
         });
-        destination = await Promise.race([resolveReplayDestination(this.#targetConfig), timedOut]);
+        destination = await Promise.race([
+          resolveReplayDestination(this.#targetConfig, additionalListener),
+          timedOut,
+        ]);
       } catch (error) {
         return {
           ok: false,

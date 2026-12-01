@@ -26,6 +26,26 @@ proxied traffic, `cloudflared` logs beyond recognized URL credentials, or the SQ
 The tunnel exposes the HTTP proxy only; MCP remains on stdio. Stop the MCP process when
 finished, and remove the temporary URL from any webhook provider configuration.
 
+## Local dashboard
+
+The dashboard binds only to `127.0.0.1` and is served separately from the application proxy.
+`--host` and `--tunnel` apply to the proxy only. The dashboard has no account or login;
+local processes able to connect to the port can access it.
+
+- Every route checks `Host` against `127.0.0.1` or `localhost` on the actual dashboard port.
+  A supplied `Origin` must match the HTTP origin for that exact host and port. Mutations also
+  require an explicit matching `Origin` and `X-Kera-UI: 1`. The server grants no CORS access.
+- Clearing stored traffic requires `X-Kera-Confirm: clear` and a JSON body with
+  `"confirm": true`. The browser prompts before sending the request.
+- Captured data is rendered as text. Responses are marked `no-store` and same-origin, and
+  the dashboard's Content Security Policy blocks framing, inline code, and external resources.
+- The inspector reuses the core redaction policy. Raw previews can expose secrets only when
+  `KERA_REDACTION_POLICY=allow-unredacted-raw` is set. Stream events contain the same metadata
+  as list results; they omit bodies, headers, and query strings.
+- Replay overrides apply only to the body and headers; the core checks the configured
+  destination at the time of replay against both the proxy and dashboard sockets. See
+  [Replay destinations](#replay-destinations).
+
 ## Inspection redaction
 
 | Surface                               | Masked values                                                                                                                                                                                                                                    |

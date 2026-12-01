@@ -6,7 +6,7 @@
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
 
-**Status:** Implemented through Phase 2. CLI publication requires owner approval.
+**Status:** Implemented through the Phase 3 local dashboard. CLI publication requires owner approval.
 Phase 1.5 shipped as `kera-mcp@0.3.0` and is listed on Glama and the Official MCP Registry
 as `io.github.mcdavidobioha/kera`.
 
@@ -83,9 +83,11 @@ Potential capabilities:
 
 Do not implement a separate proxy, database, or replay engine for the CLI. Reuse Phase 1 core modules.
 
-### Phase 3 — Companion dashboard and optional relay
+### Phase 3 — Companion local dashboard
 
-Add a local browser dashboard, initially served on a configurable local port, plus optional hosted relay for stable public webhook URLs. Do not introduce cloud accounts, hosted persistence, multi-user auth, or a mandatory external service into Phase 1.
+Serve a [companion dashboard](DASHBOARD.md) on a configurable loopback port through `kera ui`
+or `kera listen --dashboard`. It shares the local SQLite store and core inspection, replay,
+and diff services. A hosted relay for stable public webhook URLs is a separate roadmap item.
 
 ---
 

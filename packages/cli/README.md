@@ -18,6 +18,10 @@ kera requests --limit 5
 kera inspect '<capture-id>' --json
 ```
 
-Use `kera tui` to watch an existing listener. If the global `kera` name is already in use,
-you can run `npx --yes --package=kera-terminal -- kera` with the same arguments. See the
+Use `kera tui` to watch an existing listener from the terminal or `kera ui` to open
+the traffic dashboard at `http://127.0.0.1:4040`. Use `kera listen 3000 --dashboard`
+to run the proxy and dashboard together.
+
+If the global `kera` name is already in use, run `npx --yes --package=kera-terminal -- kera`
+with the same arguments. See the
 [CLI guide](https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md) for more commands.

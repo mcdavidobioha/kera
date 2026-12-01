@@ -2,13 +2,14 @@
 
 ## Workspace layout
 
-The repository builds two public packages over a single private workspace:
+The repository builds two public packages from four workspace packages:
 
-| Directory        | Package               | Responsibility                                                                               |
-| ---------------- | --------------------- | -------------------------------------------------------------------------------------------- |
-| `packages/core/` | `@kera-internal/core` | Shared startup validation, proxy, capture, SQLite, replay, redaction, providers, and tunnel. |
-| `packages/mcp/`  | `kera-mcp`            | MCP `stdio` tool schemas and results. Preserves the existing executable and library exports. |
-| `packages/cli/`  | `kera-terminal`       | Terminal commands, human-readable and JSON formatting, and interactive feed.                 |
+| Directory             | Package                    | Responsibility                                                                               |
+| --------------------- | -------------------------- | -------------------------------------------------------------------------------------------- |
+| `packages/core/`      | `@kera-internal/core`      | Shared startup validation, proxy, capture, SQLite, replay, redaction, providers, and tunnel. |
+| `packages/mcp/`       | `kera-mcp`                 | MCP `stdio` tool schemas and results. Preserves the existing executable and library exports. |
+| `packages/cli/`       | `kera-terminal`            | Terminal commands, human-readable and JSON formatting, and interactive feed.                 |
+| `packages/dashboard/` | `@kera-internal/dashboard` | Loopback HTTP API, live SSE feed, and static browser UI shipped inside `kera-terminal`.      |
 
 ## Core vs. Interface Adapter Separation
 
@@ -16,7 +17,8 @@ Kera is structured around a strict boundary between the core and its adapters:
 
 1. **Core Engine:** Owns the proxy, SQLite and request lifecycle independently of either transport.
 2. **Application Service (`packages/core/src/services/kera-service.ts`):** Exposes `listRequests`,
-   `inspectRequest`, `replayRequest`, `diffPayloads`, `clearTraffic`, and `getTunnelStatus`.
+   `inspectRequest`, `replayRequest`, `diffPayloads`, `clearTraffic`, `getTunnelStatus`, and
+   `getTrafficVersion`.
 3. **Adapters:** Validate input, call core services, and format results. Both builds bundle the
    core into their own `dist/`; neither requires the private package at runtime.
 
@@ -51,6 +53,22 @@ database without binding a listener. Both views refresh persisted summaries and 
 mode on exit. Store-only commands do not require a target URL. Replays require an explicit
 configured origin; the capture schema has no upstream target field and is unchanged.
 See the [CLI guide](CLI.md) for command and output details.
+
+## Dashboard lifecycle
+
+`kera listen --dashboard` runs a separate loopback HTTP listener alongside the proxy with
+the same `KeraService`. `kera ui` opens its own connection to the shared SQLite store and
+doesn't start a proxy. If given a target, dashboard replay settings exclude both the
+dashboard address and the configured proxy listener. The proxy is the only listener that
+can be tunneled. The CLI closes SSE connections and waits for in-flight replays before
+closing SQLite.
+
+The dashboard adapter validates HTTP inputs, serves bundled static assets, and calls
+`KeraService` directly. While browser clients are connected, one timer checks the SQLite
+traffic version every 250 ms. This combines SQLite's connection-local `total_changes()`
+with `PRAGMA data_version` so both same-process and other-process writes trigger updates.
+The adapter sends new summaries and invalidations through SSE, and the browser reloads
+the current filtered list. Each reconnect takes a fresh snapshot. See [Dashboard API](DASHBOARD.md#local-api).
 
 ## Reverse proxy and capture
 
@@ -102,10 +120,11 @@ const [latest] = service.listRequests({ status: 500, limit: 1 });
 const result = latest && service.inspectRequest(latest.id);
 ```
 
-- `listRequests({ limit, status, provider, pathContains })` uses the SQLite summary projection
+- `listRequests({ limit, status, provider, pathContains, search })` uses the SQLite summary projection
   without loading bodies or headers. The default limit is 100, with a valid range of 1–1000.
   `status: null` matches records without an upstream response, `pathContains` is a literal
-  substring, and `hasError` reflects the presence of a recorded proxy error.
+  substring, `search` matches ID, method, path, provider, or event type (ASCII case-insensitive),
+  and `hasError` reflects the presence of a recorded proxy error.
 - `inspectRequest(id, { raw })` returns `{ ok: true, request }` or
   `{ ok: false, error: { code: 'REQUEST_NOT_FOUND', message } }`.
 - `clearTraffic({ olderThanMinutes })` returns `{ deletedCount }` for rows strictly older than

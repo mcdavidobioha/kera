@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101413" />
+    <title>Kera · Traffic Inspector</title>
+    <link rel="icon" href="/kera-icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <div class="brand">
+          <img src="/kera-icon.svg" width="32" height="32" alt="" />
+          <strong>Kera</strong><span class="divider"></span><span>Traffic Inspector</span>
+        </div>
+        <div class="connection" id="connection" role="status"><i></i><span>Connecting</span></div>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="heading">
+        <div>
+          <h1>Request stream</h1>
+        </div>
+        <div class="actions">
+          <button id="compare" type="button">Compare payloads</button>
+          <button id="clear" class="danger" type="button">Clear traffic</button>
+        </div>
+      </section>
+
+      <p id="announcement" class="notice" role="status" hidden></p>
+      <section class="stream" aria-label="Captured requests">
+        <form id="filters" class="filters">
+          <label class="search"
+            >Search<input
+              type="search"
+              name="search"
+              maxlength="512"
+              placeholder="ID, method, route, or event"
+          /></label>
+          <label
+            >Status<input name="status" list="statuses" placeholder="Any status" maxlength="4"
+          /></label>
+          <datalist id="statuses">
+            <option value="2xx"></option>
+            <option value="3xx"></option>
+            <option value="4xx"></option>
+            <option value="5xx"></option>
+            <option value="none">No upstream response</option>
+          </datalist>
+          <label
+            >Provider<select name="provider">
+              <option value="">All providers</option>
+              <option value="stripe">Stripe</option>
+              <option value="github">GitHub</option>
+              <option value="paystack">Paystack</option>
+              <option value="shopify">Shopify</option>
+              <option value="twilio">Twilio</option>
+              <option value="svix">Svix</option>
+              <option value="paddle">Paddle</option>
+              <option value="lemonsqueezy">Lemon Squeezy</option>
+            </select></label
+          >
+          <label
+            >Path contains<input type="search" name="path" placeholder="/webhooks" maxlength="512"
+          /></label>
+          <label
+            >Limit<select name="limit">
+              <option value="25">25</option>
+              <option value="100" selected>100</option>
+              <option value="250">250</option>
+              <option value="1000">1000</option>
+            </select></label
+          >
+        </form>
+        <p id="list-error" class="notice error" role="alert" hidden></p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Method</th>
+                <th scope="col">Path</th>
+                <th scope="col">Status</th>
+                <th scope="col">Provider</th>
+                <th scope="col">Duration</th>
+                <th scope="col">Captured</th>
+              </tr>
+            </thead>
+            <tbody id="requests"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty">
+          <h2>No captured requests</h2>
+          <p>Send a request through the Kera proxy.</p>
+        </div>
+        <footer class="stream-footer">
+          <span id="request-count">0 exchanges</span><span>SQLite · Local only</span>
+        </footer>
+      </section>
+    </main>
+
+    <dialog id="inspector" class="drawer" aria-labelledby="inspect-title">
+      <header class="panel-header">
+        <h2 id="inspect-title">Exchange</h2>
+        <form method="dialog">
+          <button class="close" aria-label="Close inspector" autofocus>×</button>
+        </form>
+      </header>
+      <p id="inspect-meta" class="meta"></p>
+      <div id="inspect-tools" hidden>
+        <div class="actions inspect-actions">
+          <button class="primary" id="replay" type="button">Replay original</button>
+          <button id="edit" type="button" aria-expanded="false" aria-controls="replay-editor">
+            Edit &amp; replay
+          </button>
+          <button id="compare-selected" type="button">Compare…</button>
+          <button id="view-original" type="button" hidden>Open original</button>
+        </div>
+        <p class="muted small" id="replay-target" hidden>
+          Set <code>--target</code> or <code>KERA_TARGET_URL</code> to enable replay.
+        </p>
+        <form id="replay-editor" class="editor" hidden>
+          <label
+            >Body handling<select id="body-mode">
+              <option value="original">Keep original bytes</option>
+              <option value="replace">Replace with UTF-8 text</option>
+              <option value="remove">Remove body</option>
+            </select></label
+          >
+          <div id="body-editor" hidden>
+            <label
+              >Replacement body<textarea id="override-body" rows="6" spellcheck="false"></textarea>
+            </label>
+            <button id="copy-preview" type="button">Insert displayed body</button>
+          </div>
+          <label
+            >Header overrides (JSON object)<textarea
+              id="override-headers"
+              rows="4"
+              spellcheck="false"
+              placeholder='{"x-example": "value"}'
+            ></textarea>
+          </label>
+          <p class="muted small">
+            Only the headers you enter are replaced. A body copied from inspection may be redacted,
+            shortened, or reformatted. Editing a signed payload can invalidate its signature.
+          </p>
+          <button id="submit-replay" class="primary" type="submit">Send edited replay</button>
+        </form>
+      </div>
+      <div id="replay-result" class="notice" role="status" hidden></div>
+      <div id="inspect-view" hidden>
+        <div class="view-settings">
+          <span id="view-badge" class="badge"></span>
+          <label class="checkbox" title="May show secrets if unredacted raw inspection is enabled">
+            <input type="checkbox" id="raw" /> Raw view
+          </label>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Exchange details">
+          <button
+            id="tab-headers"
+            role="tab"
+            type="button"
+            aria-controls="inspect-content"
+            aria-selected="true"
+          >
+            Headers
+          </button>
+          <button
+            id="tab-query"
+            role="tab"
+            type="button"
+            aria-controls="inspect-content"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Query params
+          </button>
+          <button
+            id="tab-body"
+            role="tab"
+            type="button"
+            aria-controls="inspect-content"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Body
+          </button>
+          <button
+            id="tab-timing"
+            role="tab"
+            type="button"
+            aria-controls="inspect-content"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Timing &amp; error
+          </button>
+        </div>
+        <div id="inspect-content" role="tabpanel" tabindex="0" aria-labelledby="tab-headers"></div>
+      </div>
+      <p id="inspect-message" class="notice" role="status" hidden></p>
+    </dialog>
+
+    <dialog id="diff-dialog" class="diff-dialog" aria-labelledby="diff-title">
+      <header class="panel-header">
+        <h2 id="diff-title">Compare payloads</h2>
+        <form method="dialog"><button class="close" aria-label="Close comparison">×</button></form>
+      </header>
+      <p class="muted">Changes in captured JSON request bodies. Sensitive fields stay masked.</p>
+      <form id="diff-form" class="diff-form">
+        <label
+          >Original ID (A)<input
+            id="diff-a"
+            required
+            list="capture-ids"
+            spellcheck="false"
+            autofocus
+        /></label>
+        <label
+          >Comparison ID (B)<input id="diff-b" required list="capture-ids" spellcheck="false"
+        /></label>
+        <datalist id="capture-ids"></datalist>
+        <button class="primary" type="submit">Compare</button>
+      </form>
+      <div id="diff-result" aria-live="polite"></div>
+    </dialog>
+  </body>
+</html>

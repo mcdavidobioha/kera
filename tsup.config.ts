@@ -17,7 +17,7 @@ export default defineConfig({
         },
       }
     : false,
-  noExternal: ['@kera-internal/core'],
+  noExternal: ['@kera-internal/core', '@kera-internal/dashboard'],
   sourcemap: true,
   clean: true,
   banner: {
@@ -29,6 +29,9 @@ export default defineConfig({
       for (const path of ['README.md', 'server.json', 'skills']) {
         cpSync(`../../${path}`, path, { recursive: true });
       }
+    } else {
+      cpSync('../dashboard/ui', 'dist/ui', { recursive: true });
+      cpSync('../../assets/logos/kera-icon-dark.svg', 'dist/ui/kera-icon.svg');
     }
     return Promise.resolve();
   },
