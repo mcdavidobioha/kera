@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import packageMetadata from '../package.json' with { type: 'json' };
 
 export { loadConfig, type KeraConfig, type RedactionPolicy } from './config/config.js';
 export {
@@ -20,7 +21,7 @@ export {
   type RequestListItem,
 } from './core/services/kera-service.js';
 
-export const KERA_VERSION = '0.1.0';
+export const KERA_VERSION = packageMetadata.version;
 
 export function getFoundationStatus(): { name: string; version: string; phase: number } {
   return {

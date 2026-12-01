@@ -382,8 +382,9 @@ describe('replay service', () => {
     { kind: 'ambiguous', locations: ['/first', '/second'] },
     { kind: 'empty', locations: [''] },
   ])('rejects a $kind redirect location without a second request', async ({ locations }) => {
+    const headers = locations.flatMap((location) => ['Location', location]);
     const upstream = vi.fn<RequestListener>((_request, response) =>
-      response.writeHead(307, { location: locations }).end(),
+      response.writeHead(307, headers).end(),
     );
     const port = await fixture(upstream);
     repository.insert(requestRecord());

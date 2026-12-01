@@ -20,7 +20,7 @@ Follow this disciplined workflow whenever investigating a failed webhook or loca
    - Request method, path, query string, and detected provider/event type
    - Response status code, latency, and any proxy/upstream error details
    - Compressed request/response bodies and truncation markers
-3. Request `raw: true` only to resolve a specific uncertainty. Raw output is still bounded, and startup configuration can allow it to expose unredacted content.
+3. Request `raw: true` only to resolve a specific uncertainty. Raw output is still bounded and redacted by default. `KERA_REDACTION_POLICY=allow-unredacted-raw` at startup lets raw inspection expose unredacted content.
 
 ## 3. Diagnose Before Editing
 
@@ -35,8 +35,8 @@ Follow this disciplined workflow whenever investigating a failed webhook or loca
 
 1. Apply the smallest appropriate fix to the user's application code; do not refactor unrelated files.
 2. Before calling `replay_request`, evaluate side-effect risk (see Safety Rules below).
-3. Call `replay_request` with the original `id`. Omit `override_body` and `override_headers` to preserve the captured body and replayable headers. If a test requires changes, `override_body` accepts UTF-8 text or `null` to remove the body, and `override_headers` accepts string or string-array values.
-4. Check `responseStatus` even when `ok: true` and report any `warnings`. `SIGNATURE_MAY_BE_INVALID` means Kera attempted a replacement body without re-signing it. Use the original bytes or obtain a fresh test delivery to investigate signature failures; keep signature verification in the application.
+3. Call `replay_request` with the original `id`. Replay uses the configured target and never follows redirects. Omit `override_body` and `override_headers` to preserve the captured body and replayable headers. If inspection shows `requestBodyTruncated: true` or an interrupted upload, obtain a fresh test delivery or provide a complete body override. Do the same if replay returns `INCOMPLETE_BODY`. `override_body` accepts UTF-8 text or `null` to remove the body, and `override_headers` accepts string or string-array values.
+4. Check `responseStatus` even when `ok: true` and report any `warnings`. `SIGNATURE_MAY_BE_INVALID` means Kera attempted a changed, removed, or replacement body for a signed webhook without re-signing it. Use the original bytes or obtain a fresh test delivery to investigate signature failures; keep signature verification in the application.
 5. If the result includes a replay `id`, call `inspect_request` with that ID to compare the status and response payload. Report what changed and whether the observed result resolves the original failure.
 
 ## Mandatory Safety Rules

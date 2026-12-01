@@ -4,16 +4,25 @@ import { detectWebhook } from '../../src/core/providers/registry.js';
 import { additionalWebhooks, githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
 
 describe('webhook provider registry', () => {
-  it.each([
+  const fixtures = [
     { provider: 'stripe', ...stripeWebhook },
     { provider: 'github', ...githubWebhook },
     ...additionalWebhooks,
-  ])('detects $provider from normalized headers and extracts the event type', (fixture) => {
+  ];
+
+  it.each(fixtures)('detects $provider and extracts the event type', (fixture) => {
     expect(detectWebhook(fixture.headers, Buffer.from(fixture.body))).toEqual({
       provider: fixture.provider,
       eventType: fixture.eventType,
       signed: true,
     });
+  });
+
+  it.each(fixtures)('keeps header detection for $provider with non-JSON input', (fixture) => {
+    const headerOnly = detectWebhook(fixture.headers);
+    expect(headerOnly).toMatchObject({ provider: fixture.provider, signed: true });
+    expect(detectWebhook(fixture.headers, Buffer.from('not a JSON body'))).toEqual(headerOnly);
+    expect(detectWebhook(fixture.headers, Buffer.from('{"incomplete":'))).toEqual(headerOnly);
   });
 
   it.each([

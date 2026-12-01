@@ -17,9 +17,10 @@ stores the original request bytes and does not verify or regenerate provider sig
 
 The registry tries providers in table order; the first match wins. Unrecognized requests have
 `provider: null` and `eventType: null`. A matched provider is still stored when its event label is
-unavailable. Kera only reads body metadata from complete, unencoded UTF-8 JSON bodies up to
-1 MiB. Malformed JSON, invalid or ambiguous labels, and truncated bodies fall back to header
-metadata. Existing captures are not relabeled.
+unavailable. Kera only reads body metadata from complete UTF-8 JSON bodies up to 1 MiB with
+no content encoding other than `identity`. Malformed JSON, invalid event labels,
+and incomplete bodies fall back to header metadata. Repeated event headers are not used as
+labels. Existing captures are not relabeled.
 
 ## Filter captures and replay signed deliveries
 
@@ -27,10 +28,11 @@ Call `list_requests` with `{"provider":"stripe","limit":10}` to see matching cap
 a returned `id` to `inspect_request`. Filter values are exact, lowercase provider names.
 Captured signature headers are masked by default in agent-facing inspection.
 
-To keep a signed body intact, omit `override_body` from `replay_request`. If a replay attempts to
-send a changed or removed signed body, or replaces one that was only partially captured, the
-result includes `warnings[]` with code `SIGNATURE_MAY_BE_INVALID`. Kera has not re-signed the
-replacement, so upstream verification may fail. GitHub uses `x-hub-signature-256` or legacy
+To keep a complete signed body intact, omit `override_body` from `replay_request`. If a replay
+attempts to send a changed or removed signed body, or replaces one marked as truncated,
+the result includes `warnings[]` with code `SIGNATURE_MAY_BE_INVALID`. Warnings are
+based on the original capture's headers. Kera has not re-signed the replacement, so upstream
+verification may fail. GitHub uses `x-hub-signature-256` or legacy
 `x-hub-signature` to identify signed deliveries; Shopify uses `x-shopify-hmac-sha256`. The
 remaining providers use the signature headers shown in the table. Even unchanged bytes
 may fail verification if the provider checks timestamps or the original delivery URL.

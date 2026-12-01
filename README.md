@@ -136,12 +136,13 @@ Your agent uses Kera's MCP tools in sequence:
 | **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                       |
 
 `override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
-to strings or arrays of strings. Omit `older_than_minutes` to preview all stored traffic.
+to strings or arrays of strings. A capture with a truncated body requires an override.
+Omit `older_than_minutes` to preview all stored traffic.
 `clear_traffic` reports the requested scope even if a confirmed deletion fails.
-`inspect_request` with `raw: true` shows more detail within a byte limit. It still redacts by
-default and displays parsed JSON without changing the capture in SQLite.
-Replays never follow redirects. `diff_payloads` requires complete UTF-8 JSON bodies without
-content encoding and masks recognized credential and signature fields.
+`inspect_request` with `raw: true` shows more detail within a byte limit. By default, it still
+redacts sensitive values and re-serializes JSON for display without changing the capture in SQLite.
+Replays never follow redirects. `diff_payloads` requires complete UTF-8 JSON bodies with no
+content encoding other than `identity` and masks recognized credential and signature fields.
 
 ---
 
@@ -194,10 +195,10 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)           | Module boundaries, request lifecycle, and SQLite schema          |
 | [docs/MCP_SETUP.md](docs/MCP_SETUP.md)                 | Detailed setup instructions for supported MCP clients            |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md)         | Flags, environment variables, storage paths, and limits          |
-| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Webhook provider detection (Stripe, GitHub) and extension guide  |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Eight webhook providers, replay warnings, and extension guide    |
 | [docs/SECURITY.md](docs/SECURITY.md)                   | Redaction policy, SSRF protections, and local data handling      |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
-| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | Repository governance, releases, and launch checklist            |
+| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm publication setup                         |
 | [assets/README.md](assets/README.md)                   | Brand logos, icons, and monorepo asset guidelines                |
 
 ---

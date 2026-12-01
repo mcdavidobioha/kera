@@ -31,6 +31,8 @@ pnpm install
 ```
 
 Commit `pnpm-lock.yaml` with dependency changes. CI and release jobs use `pnpm install --frozen-lockfile`.
+If you switch Node.js major versions and see a SQLite native module version mismatch, run
+`pnpm rebuild better-sqlite3` with the Node.js version you intend to use.
 
 ### Standard pnpm Scripts
 
@@ -95,27 +97,21 @@ Test the packed tarball in an isolated temporary directory before releasing:
 
 ```bash
 smoke_dir=$(mktemp -d)
-pnpm pack --pack-destination "$smoke_dir"
+pnpm pack --out "$smoke_dir/kera.tgz"
 cd "$smoke_dir"
-npm_config_cache="$smoke_dir/npm-cache" npx --yes --package ./kera-mcp-0.1.0.tgz -- \
+mkdir "$smoke_dir/home"
+env -i PATH="$PATH" HOME="$smoke_dir/home" npm_config_cache="$smoke_dir/npm-cache" \
+  npx --yes --package ./kera.tgz -- \
   kera-mcp --target http://127.0.0.1:3000 --port 4400 --data-dir "$smoke_dir/data"
 ```
 
-Replace the tarball version with the one printed by `pnpm pack`, and choose a free port. Send
-this line over stdin and check for a JSON-RPC result with `serverInfo.name: "kera"` on stdout.
-Close stdin after receiving the result. The upstream need not be running for the handshake.
+Choose a free listen port. Send the following as a single line over stdin and check for a
+JSON-RPC result with `serverInfo.name: "kera"` and `serverInfo.version` matching `package.json`
+on stdout. Startup diagnostics belong on stderr. Close stdin after receiving the result.
+The upstream need not be running for the handshake.
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "method": "initialize",
-  "params": {
-    "protocolVersion": "2025-11-25",
-    "capabilities": {},
-    "clientInfo": { "name": "kera-smoke", "version": "1.0.0" }
-  }
-}
+```text
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kera-smoke","version":"1.0.0"}}}
 ```
 
 After owner-approved publication, end users can launch the package with `npx @kera/mcp`,

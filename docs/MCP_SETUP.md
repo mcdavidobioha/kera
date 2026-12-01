@@ -110,5 +110,9 @@ scope before confirming with the same arguments. Confirmed calls return the scop
 `deletedCount` on success; an operational error still reports the requested scope. Ask before
 replaying requests with external side effects.
 
-Omit `override_body` to replay the captured bytes. If a replay changes a signed webhook body,
-check `warnings` for `SIGNATURE_MAY_BE_INVALID` before interpreting the upstream response.
+Omit `override_body` to replay a complete captured body byte for byte. Captures marked as
+truncated require an override. If a replay changes a signed webhook body, check `warnings` for
+`SIGNATURE_MAY_BE_INVALID` before interpreting the upstream response.
+
+`diff_payloads` accepts complete UTF-8 JSON request bodies with no content encoding other than
+`identity`.

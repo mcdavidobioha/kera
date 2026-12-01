@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
@@ -102,6 +103,15 @@ function url(port: number): string {
   return `http://${host}:${String(port)}`;
 }
 
+async function connectToPort(port: number): Promise<void> {
+  const socket = connect(port, host);
+  try {
+    await once(socket, 'connect');
+  } finally {
+    socket.destroy();
+  }
+}
+
 function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = executable) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.startsWith('KERA_')),
@@ -139,7 +149,8 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = execut
           throw new Error(`Unexpected JSON-RPC error for ${method}`);
         return response.result;
       },
-      { timeout: method === 'initialize' ? 8000 : 5000 },
+      // Each fresh subprocess loads the bundled server and its native SQLite dependency.
+      { timeout: method === 'initialize' ? 30_000 : 5000 },
     );
   }
   async function initialize() {
@@ -174,7 +185,7 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}, entry = execut
   return instance;
 }
 
-describe('built MCP stdio entrypoint', () => {
+describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
   it('captures through the proxy, calls all five tools, and emits only JSON-RPC on stdout', async () => {
     const upstreamRequests: {
       body: string;
@@ -385,7 +396,7 @@ describe('built MCP stdio entrypoint', () => {
     expect(app.stdout()).not.toContain(fixtureSecret);
     expect(app.stdout()).not.toContain('different-fixture-token');
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');
-  }, 15_000);
+  });
 
   it('persists Stripe and GitHub metadata, filters by provider, and warns on modified signed replays', async () => {
     const upstream = await listen((request, response) => {
@@ -462,7 +473,7 @@ describe('built MCP stdio entrypoint', () => {
           {
             code: 'SIGNATURE_MAY_BE_INVALID',
             message:
-              'Kera replayed a replacement body without re-signing the webhook. Signature verification upstream may fail.',
+              'Kera did not re-sign the modified webhook body. Upstream signature verification may fail.',
           },
         ],
       });
@@ -497,6 +508,24 @@ describe('built MCP stdio entrypoint', () => {
       expect(listed.structuredContent?.requests).toMatchObject([
         { path: `/${path}`, provider: 'stripe', eventType: null },
       ]);
+      if (path === 'truncated') {
+        const [truncated] = zList.parse(listed.structuredContent?.requests);
+        if (!truncated) throw new Error('Expected a truncated Stripe capture');
+        const { id } = truncated;
+        expect((await app.call('replay_request', { id })).structuredContent).toMatchObject({
+          ok: false,
+          error: { code: 'INCOMPLETE_BODY' },
+        });
+        // The retained prefix can look like complete JSON, but it is not the signed body.
+        const replacement = await app.call('replay_request', {
+          id,
+          override_body: body.slice(0, 512),
+        });
+        expect(replacement.structuredContent).toMatchObject({
+          ok: true,
+          warnings: [{ code: 'SIGNATURE_MAY_BE_INVALID' }],
+        });
+      }
     }
 
     app.child.stdin.end();
@@ -512,9 +541,9 @@ describe('built MCP stdio entrypoint', () => {
     } finally {
       database.close();
     }
-  }, 15_000);
+  });
 
-  it('filters additional providers and masks their signature headers', async () => {
+  it('filters additional providers, masks their signatures, and warns only when their bodies change', async () => {
     const upstream = await listen((request, response) => {
       request.resume().once('end', () => response.end());
     });
@@ -546,6 +575,9 @@ describe('built MCP stdio entrypoint', () => {
       expect(inspected.structuredContent).toMatchObject({
         request: { requestHeaders: { [signatureHeader]: '[REDACTED]' } },
       });
+      const unchanged = await app.call('replay_request', { id: item.id, override_body: body });
+      expect(unchanged.structuredContent).toMatchObject({ ok: true, responseStatus: 200 });
+      expect(unchanged.structuredContent).not.toHaveProperty('warnings');
       const replayed = await app.call('replay_request', { id: item.id, override_body: null });
       expect(replayed.structuredContent).toMatchObject({
         ok: true,
@@ -554,7 +586,7 @@ describe('built MCP stdio entrypoint', () => {
     }
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
-  }, 15_000);
+  });
 
   it.each(['SIGINT', 'SIGTERM'] as const)(
     'closes the HTTP port and SQLite on %s',
@@ -586,9 +618,8 @@ describe('built MCP stdio entrypoint', () => {
       } finally {
         database.close();
       }
-      await expect(fetch(url(listenPort))).rejects.toThrow();
+      await expect(connectToPort(listenPort)).rejects.toMatchObject({ code: 'ECONNREFUSED' });
     },
-    10_000,
   );
 
   it('exits on SIGTERM even if the client stops reading queued replies', async () => {
@@ -650,14 +681,14 @@ describe('built MCP stdio entrypoint', () => {
       app.child.stdout.resume();
     }
     expect(await app.closed).toEqual({ code: 0, signal: null });
-    await expect(fetch(url(listenPort))).rejects.toThrow();
+    await expect(connectToPort(listenPort)).rejects.toMatchObject({ code: 'ECONNREFUSED' });
     const reopened = openDatabase(dataDir);
     try {
       expect(new RequestRepository(reopened, 100).listSummaries()).toHaveLength(1);
     } finally {
       reopened.close();
     }
-  }, 12_000);
+  });
 
   it('persists a replay already in progress when the MCP process receives SIGTERM', async () => {
     let upstreamResponse: ServerResponse | undefined;
@@ -695,7 +726,7 @@ describe('built MCP stdio entrypoint', () => {
     });
     app.child.kill('SIGTERM');
     await vi.waitFor(async () => {
-      await expect(fetch(url(listenPort))).rejects.toThrow();
+      await expect(connectToPort(listenPort)).rejects.toMatchObject({ code: 'ECONNREFUSED' });
     });
     response.writeHead(201).end('completed during shutdown');
     expect(await app.closed).toEqual({ code: 0, signal: null });
@@ -709,7 +740,7 @@ describe('built MCP stdio entrypoint', () => {
     } finally {
       reopened.close();
     }
-  }, 10_000);
+  });
 
   it('bounds list output when captures have long paths', async () => {
     const database = openDatabase(dataDir);
@@ -739,7 +770,7 @@ describe('built MCP stdio entrypoint', () => {
     expect(Buffer.byteLength(JSON.stringify(result.structuredContent))).toBeLessThan(25 * 1024);
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
-  }, 12_000);
+  });
 
   it('reports invalid startup arguments on stderr without echoing their contents', async () => {
     const app = launch([`--${fixtureSecret}`]);

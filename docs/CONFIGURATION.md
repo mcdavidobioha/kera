@@ -15,8 +15,9 @@ See [MCP Client Setup](MCP_SETUP.md) for client JSON examples.
 | —                  | `redactionPolicy`   | `KERA_REDACTION_POLICY`    | `redact`    | `redact` or `allow-unredacted-raw`; compressed inspection always redacts.     |
 | `--log-level`      | `logLevel`          | `KERA_LOG_LEVEL`           | `info`      | `error`, `warn`, `info`, or `debug`.                                          |
 
-Numeric flag and environment values are parsed as decimal integers. `loadConfig` returns an absolute
-`dataDir` path; other relative directory paths are resolved from the process working directory.
+Numeric flag and environment values are parsed as decimal integers and must be within
+JavaScript's safe integer range. `loadConfig` returns an absolute `dataDir` path; relative
+directory paths are resolved from the process working directory.
 An explicit target port must be in `1..65535`.
 
 The MCP entrypoint applies the startup redaction policy to `KeraService`. If you use the library,

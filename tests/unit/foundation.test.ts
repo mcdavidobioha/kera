@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import packageMetadata from '../../package.json' with { type: 'json' };
 import { getFoundationStatus, KERA_VERSION } from '../../src/index.js';
 
 describe('Kera Milestone 0 Foundation', () => {
@@ -6,6 +7,7 @@ describe('Kera Milestone 0 Foundation', () => {
     const status = getFoundationStatus();
     expect(status.name).toBe('Kera');
     expect(status.version).toBe(KERA_VERSION);
+    expect(KERA_VERSION).toBe(packageMetadata.version);
     expect(status.phase).toBe(1);
   });
 });

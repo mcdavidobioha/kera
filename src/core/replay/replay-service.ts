@@ -62,7 +62,7 @@ const timeoutError: ReplayError = { code: 'REPLAY_TIMEOUT', message: 'The replay
 const signatureWarning: ReplayWarning = {
   code: 'SIGNATURE_MAY_BE_INVALID',
   message:
-    'Kera replayed a replacement body without re-signing the webhook. Signature verification upstream may fail.',
+    'Kera did not re-sign the modified webhook body. Upstream signature verification may fail.',
 };
 
 export class ReplayService {
