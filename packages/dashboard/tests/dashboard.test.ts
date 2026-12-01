@@ -1,10 +1,22 @@
+import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, get, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KeraService, openDatabase, RequestRepository } from '@kera-internal/core';
-import { afterEach, expect, it } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import {
+  closeProxy,
+  KeraService,
+  loadConfig,
+  openDatabase,
+  RequestRepository,
+  startProxyServer,
+} from '@kera-internal/core';
+import { EventSource } from 'eventsource';
+import { Window, type HTMLButtonElement, type HTMLElement } from 'happy-dom';
+import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { TunnelStatus } from '../../core/src/tunnel/tunnel-provider.js';
 import { requestRecord } from '../../../tests/fixtures/request-record.js';
@@ -14,9 +26,14 @@ const host = '127.0.0.1';
 const cleanup: (() => void | Promise<void>)[] = [];
 const signedBody =
   '{ "type": "invoice.created", "token": "fixture-body-secret", "amount": 10, "old": true }\n';
+const upstreamBody = '{"receipt":"upstream-only"}';
 
 afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
+  try {
+    for (const close of cleanup.splice(0).reverse()) await close();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 async function localServer(handler?: RequestListener) {
@@ -75,7 +92,12 @@ async function setup({
       },
       requestBody: Buffer.from(signedBody),
       requestBodySize: Buffer.byteLength(signedBody),
-      responseHeaders: { 'set-cookie': ['fixture-cookie-a', 'fixture-cookie-b'] },
+      responseHeaders: {
+        'content-type': 'application/json',
+        'set-cookie': ['fixture-cookie-a', 'fixture-cookie-b'],
+      },
+      responseBody: Buffer.from(upstreamBody),
+      responseBodySize: Buffer.byteLength(upstreamBody),
     }),
   );
   const socket = await localServer();
@@ -132,6 +154,177 @@ async function subscribe(url: string) {
     return event;
   };
 }
+
+async function openDashboard(url: string) {
+  const window = new Window({
+    url,
+    settings: {
+      enableJavaScriptEvaluation: true,
+      suppressInsecureJavaScriptEnvironmentWarning: true,
+    },
+  });
+  const streams: EventSource[] = [];
+  Object.defineProperty(window, 'EventSource', {
+    value: class extends EventSource {
+      constructor(path: string) {
+        super(new URL(path, url));
+        streams.push(this);
+      }
+    },
+  });
+  cleanup.push(async () => {
+    for (const stream of streams) stream.close();
+    await window.happyDOM.close();
+  });
+  const { document } = window;
+  const errors: string[] = [];
+  window.addEventListener('error', (event) => {
+    errors.push(event instanceof window.ErrorEvent ? event.message : event.type);
+  });
+  document.write(await (await fetch(url)).text());
+  await window.happyDOM.waitUntilComplete();
+  expect(errors).toEqual([]);
+  expect(document.getElementById('list-error')?.textContent).toBe('');
+  await expect.poll(() => document.querySelector('#connection span')?.textContent).toBe('Live');
+  return {
+    document,
+    clipboard: window.navigator.clipboard,
+    button: (selector: string) => document.querySelector<HTMLButtonElement>(selector),
+  };
+}
+
+it('shows distinct request and upstream bodies in the inspector and copies only the request payload', async () => {
+  const { url } = await setup();
+  const detail = await fetch(`${url}/api/requests/signed`);
+  const requestBody = { type: 'invoice.created', token: '[REDACTED]', amount: 10, old: true };
+  expect(detail.status).toBe(200);
+  expect(await detail.json()).toMatchObject({
+    ok: true,
+    request: {
+      requestBody: { format: 'json', value: requestBody },
+      responseBody: { format: 'json', value: { receipt: 'upstream-only' } },
+      responseStatus: 503,
+    },
+  });
+
+  const { document, clipboard, button } = await openDashboard(url);
+  await expect.poll(() => button('#requests button')?.textContent).toBe('/webhooks/stripe');
+  button('#requests button')?.click();
+  await expect
+    .poll(() => document.getElementById('inspect-title')?.textContent)
+    .toBe('POST /webhooks/stripe');
+
+  const payloadTab = button('#tab-body');
+  expect(payloadTab?.textContent.trim()).toBe('Payload');
+  payloadTab?.click();
+  const panel = document.getElementById('inspect-content');
+  const payload = JSON.stringify(requestBody, null, 2);
+  expect(panel?.querySelector('pre')?.textContent).toBe(payload);
+  const copyPayload = panel?.querySelector('button');
+  expect(copyPayload?.textContent).toBe('Copy payload');
+  copyPayload?.click();
+  await expect.poll(() => clipboard.readText()).toBe(payload);
+
+  const responseTab = button('#tab-response');
+  expect(responseTab?.textContent.trim()).toBe('Response');
+  responseTab?.click();
+  expect(panel?.textContent).toContain('503');
+  expect(panel?.querySelector('pre')?.textContent).toBe(
+    JSON.stringify({ receipt: 'upstream-only' }, null, 2),
+  );
+  expect(
+    Array.from(panel?.querySelectorAll('button') ?? [], ({ textContent }) => textContent),
+  ).toEqual(['Copy headers', 'Copy response body']);
+  button('#copy-curl')?.click();
+  await expect
+    .poll(() => clipboard.readText())
+    .toContain(`--data-raw '${JSON.stringify(requestBody)}'`);
+  expect(await clipboard.readText()).not.toContain('upstream-only');
+});
+
+it('refreshes the live list for local captures, replays and external writes, and respects Pause', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const upstream = await localServer((_request, response) => response.writeHead(201).end());
+  cleanup.push(() => upstream.close());
+  const { url, dir, repository } = await setup({ target: upstream.url });
+  const proxyPort = await localServer();
+  await proxyPort.close();
+  const config = await loadConfig(
+    {
+      targetUrl: upstream.url,
+      listenPort: proxyPort.port,
+      dataDir: dir,
+    },
+    {},
+  );
+  const proxy = await startProxyServer(config, repository);
+  cleanup.push(() => closeProxy(proxy));
+
+  const { document, button } = await openDashboard(url);
+  const paths = () =>
+    [...document.querySelectorAll('#requests .path button')].map((button) => button.textContent);
+  await expect.poll(paths).toEqual(['/webhooks/stripe']);
+  const capture = await fetch(`${proxyPort.url}/local-capture`);
+  expect(capture.status).toBe(201);
+  await capture.arrayBuffer();
+  await expect.poll(paths).toEqual(['/local-capture', '/webhooks/stripe']);
+
+  const replay = await fetch(`${url}/api/requests/signed/replay`, mutation(url, 'POST'));
+  expect(replay.status).toBe(200);
+  await replay.arrayBuffer();
+  await expect.poll(paths).toEqual(['/webhooks/stripe', '/local-capture', '/webhooks/stripe']);
+  expect(document.querySelector('#requests tr:first-child .replay')?.textContent).toContain(
+    'signed',
+  );
+
+  await promisify(execFile)(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      `
+      import { openDatabase, RequestRepository } from '@kera-internal/core';
+      const db = openDatabase(process.argv[1]);
+      try {
+        new RequestRepository(db, 1000).insert(JSON.parse(process.argv[2]));
+      } finally {
+        db.close();
+      }
+    `,
+      dir,
+      JSON.stringify(
+        requestRecord({
+          id: 'external',
+          path: '/external-capture',
+          timestamp: Date.now(),
+        }),
+      ),
+    ],
+    { cwd: fileURLToPath(new URL('..', import.meta.url)), timeout: 10_000 },
+  );
+  expect(paths()).toEqual(['/webhooks/stripe', '/local-capture', '/webhooks/stripe']);
+  vi.advanceTimersByTime(1000);
+  const livePaths = ['/external-capture', '/webhooks/stripe', '/local-capture', '/webhooks/stripe'];
+  await expect.poll(paths).toEqual(livePaths);
+
+  button('#pause')?.click();
+  repository.insert(
+    requestRecord({
+      id: 'queued',
+      path: '/paused-capture',
+      timestamp: Date.now(),
+    }),
+  );
+  const queue = document.querySelector<HTMLElement>('#queue');
+  await expect.poll(() => queue?.textContent).toBe('1 queued');
+  expect(queue?.hidden).toBe(false);
+  expect(paths()).toEqual(livePaths);
+  button('#pause')?.click();
+  await expect.poll(paths).toEqual(['/paused-capture', ...livePaths]);
+  expect(queue?.hidden).toBe(true);
+}, 15_000);
 
 it('serves local assets and filters by search, status class, provider, path and limit', async () => {
   const { url, repository } = await setup();

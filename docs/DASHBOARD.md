@@ -31,6 +31,10 @@ dashboard shares a `kera listen --dashboard` process, this also stops that proce
 
 ## Control the live feed
 
+Captures and replays in the dashboard's own process appear as soon as they are saved.
+The dashboard checks the shared SQLite store every 250 ms for writes from separate
+`kera listen` or `kera-mcp` processes.
+
 - Use **All**, **2xx**, **4xx**, **5xx**, or **Replays** and the provider dropdown.
   Webhook providers have inline brand marks in the list and inspector; generic HTTP uses a globe.
 - Search by path, ID, method, provider, event type, or a substring in the redacted request body
@@ -53,8 +57,9 @@ dashboard shares a `kera listen --dashboard` process, this also stops that proce
 
 ## Debug an exchange
 
-1. Select a row to view request and response headers, query parameters, payload previews, and
-   timing. Copy the displayed headers or payload directly from its tab.
+1. Select a row. **Payload** shows the incoming request body, and **Copy payload** copies
+   that preview. **Response** shows the upstream status, headers, and body, with a
+   separate **Copy response body** action.
 2. Toggle **Raw view** for a larger bounded preview. It stays redacted unless
    `KERA_REDACTION_POLICY=allow-unredacted-raw` was configured at startup.
 3. Use **Replay original** to send the stored bytes once, or **Edit & replay** to
@@ -67,10 +72,10 @@ dashboard shares a `kera listen --dashboard` process, this also stops that proce
    UTF-8 JSON request bodies and keeps sensitive fields masked. Switch between
    **Side by side** and **Inline** using the comparison toolbar.
 
-**Copy as curl** always uses redacted data, even in unredacted Raw view. The command targets
-the configured origin (or `http://127.0.0.1:4000` without a configured target). It omits redacted
-headers and incomplete or unsupported bodies. It is a debugging example; use **Replay
-original** for the stored bytes.
+**Copy as curl** uses the redacted incoming request, even in unredacted Raw view. The command
+targets the configured origin (or `http://127.0.0.1:4000` without a configured target). It
+omits redacted headers and incomplete or unsupported bodies. It is a debugging example;
+use **Replay original** for the stored bytes.
 
 **Clear traffic** prompts before deleting all captures from the shared database.
 

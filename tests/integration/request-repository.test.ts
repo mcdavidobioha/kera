@@ -290,6 +290,8 @@ describe('RequestRepository', () => {
     const database = connect();
     const repository = new RequestRepository(database, 1);
     repository.insert(record('kept'));
+    const listener = vi.fn();
+    repository.subscribeToCaptures(listener);
     database.exec(`
       CREATE TRIGGER block_prune BEFORE DELETE ON requests
       BEGIN
@@ -300,6 +302,22 @@ describe('RequestRepository', () => {
       repository.insert(record('rolled-back'));
     }).toThrow('prune failed');
     expect(repository.listSummaries().map(({ id }) => id)).toEqual(['kept']);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('notifies capture listeners after the insert is visible on another connection', () => {
+    const repository = new RequestRepository(connect(), 10);
+    const reader = new RequestRepository(connect(), 10);
+    const seen: string[][] = [];
+    const unsubscribe = repository.subscribeToCaptures(() => {
+      seen.push(reader.listSummaries().map(({ id }) => id));
+    });
+
+    repository.insert(record('first'));
+    unsubscribe();
+    repository.insert(record('second'));
+
+    expect(seen).toEqual([['first']]);
   });
 
   it('deletes strictly older rows and returns counts for both deletion modes', () => {

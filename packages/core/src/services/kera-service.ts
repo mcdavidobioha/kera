@@ -54,7 +54,7 @@ export class KeraService {
       RequestRepository,
       'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan'
     > &
-      Partial<Pick<RequestRepository, 'insert' | 'getTrafficVersion'>>,
+      Partial<Pick<RequestRepository, 'insert' | 'getTrafficVersion' | 'subscribeToCaptures'>>,
     config: Pick<KeraConfig, 'redactionPolicy'> &
       Partial<Pick<KeraConfig, 'targetUrl' | 'listenHost' | 'listenPort' | 'maxBodyBytes'>> = {},
     private readonly tunnel?: Pick<TunnelProvider, 'getStatus'>,
@@ -85,6 +85,10 @@ export class KeraService {
 
   getTrafficVersion(): string | undefined {
     return this.repository.getTrafficVersion?.();
+  }
+
+  subscribeToCaptures(listener: () => void): (() => void) | undefined {
+    return this.repository.subscribeToCaptures?.(listener);
   }
 
   getTunnelStatus(): KeraTunnelStatus {

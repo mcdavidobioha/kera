@@ -37,6 +37,7 @@ export function visibleRequests() {
 
 export function startStream(openInspector) {
   let listController;
+  let refreshPending = false;
   let refreshTimer;
   let status = 'all';
   let replayEnabled = false;
@@ -47,7 +48,9 @@ export function startStream(openInspector) {
   const scroll = rows.closest('.table-scroll');
 
   for (const [slug, [label]] of [...providers].sort(([, [a]], [, [b]]) => a.localeCompare(b))) {
-    filters.elements.provider.add(new Option(label, slug));
+    const option = element('option', label);
+    option.value = slug;
+    filters.elements.provider.append(option);
   }
 
   function open(id) {
@@ -61,10 +64,19 @@ export function startStream(openInspector) {
 
   let initialLinkHandled = false;
   window.addEventListener('hashchange', openLinkedCapture);
+
+  function refreshFromStream() {
+    if (paused) return;
+    // Keep the current snapshot moving under sustained traffic, then fetch the latest one.
+    if (listController) refreshPending = true;
+    else void loadRequests({ fromStream: true });
+  }
+
   async function loadRequests({ fromStream = false } = {}) {
     listController?.abort();
     const controller = new AbortController();
     listController = controller;
+    refreshPending = false;
     const params = new URLSearchParams();
     for (const [key, value] of new FormData(filters)) {
       if (value.trim()) params.set(key, value.trim());
@@ -111,6 +123,11 @@ export function startStream(openInspector) {
       }
     } catch (error) {
       if (!controller.signal.aborted) notice('list-error', error.message, true);
+    } finally {
+      if (listController === controller) {
+        listController = undefined;
+        if (refreshPending) refreshFromStream();
+      }
     }
   }
 
@@ -140,7 +157,7 @@ export function startStream(openInspector) {
     if (!paused) {
       queued = 0;
       updateQueue();
-      void loadRequests({ fromStream: true });
+      refreshFromStream();
     }
   });
   byId('auto-scroll').addEventListener('change', (event) => {
@@ -178,11 +195,11 @@ export function startStream(openInspector) {
     connected = true;
     connectionStatus(connected, paused);
     setTunnel(JSON.parse(event.data).tunnelUrl);
-    if (!paused) void loadRequests({ fromStream: true });
+    refreshFromStream();
   });
   events.addEventListener('traffic', (event) => {
     if (!paused) {
-      void loadRequests({ fromStream: true });
+      refreshFromStream();
       return;
     }
     const { captures, replays } = JSON.parse(event.data);
@@ -205,7 +222,7 @@ export function startStream(openInspector) {
       notice('announcement', 'Clipboard access failed. The tunnel URL is in the toolbar.', true);
     }
   });
-  void loadRequests();
+  refreshFromStream();
 
   function setTunnel(url) {
     tunnelUrl = url;

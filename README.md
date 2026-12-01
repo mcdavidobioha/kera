@@ -205,9 +205,11 @@ kera listen 3000 --dashboard
 kera ui
 ```
 
-Open **http://127.0.0.1:4040** to watch incoming requests, inspect redacted exchanges, replay
-original or edited payloads, and compare their JSON keys. The dashboard includes provider icons
-and Light, Dark, and System themes. Press `/` or `⌘K` to search, `j`/`k` or the arrow keys to
+Open **http://127.0.0.1:4040** to watch captures and replays appear live, including from a
+separate Kera process using the same store. Inspect the incoming body in **Payload** and the
+upstream status and body in **Response**. Replay original or edited payloads and compare
+their JSON keys. The dashboard includes provider icons and Light, Dark, and System themes.
+Press `/` or `⌘K` to search, `j`/`k` or the arrow keys to
 select a capture, `r` to replay, `c` to copy a redacted curl command, and `Esc` to close a panel.
 `kera ui --target 3000` enables
 replay when running the dashboard separately. Set `--ui-port` or `KERA_UI_PORT` to change
