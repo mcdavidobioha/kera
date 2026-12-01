@@ -14,7 +14,7 @@ Phase 1 is complete. npm publication and a public GitHub release require owner a
 
 ## Phase 1.5 — Opt-In Tunnels and Claude Code Plugin
 
-- [x] **Milestone 7 (v0.2.0):** Cloudflare Quick Tunnel, `get_tunnel_url`, and Claude Code plugin packaging. The plugin's npm launcher requires publication of `@kera/mcp`.
+- [x] **Milestone 7 (v0.2.0):** Cloudflare Quick Tunnel, `get_tunnel_url`, and Claude Code plugin packaging.
 
 ## Phase 2 — Standalone `kera` CLI (Planned)
 

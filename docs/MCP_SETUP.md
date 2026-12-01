@@ -26,10 +26,11 @@ On Claude Code v2.1.275 or later, install the plugin in one command:
 /plugin install kera --marketplace mcdavidobioha/kera
 ```
 
-The plugin runs `npx -y @kera/mcp` and requires that package to be available on npm.
-It defaults to `KERA_TARGET_URL=http://localhost:3000` and `KERA_TUNNEL=false`.
+The plugin runs `npx -y kera-mcp` and defaults to `KERA_TARGET_URL=http://localhost:3000`
+and `KERA_TUNNEL=false`.
 Set these variables in the environment that launches Claude Code to override the defaults.
 Use `/mcp` to check the connection and `/kera:webhook-debugging` to load the skill.
+If the npm release does not include `get_tunnel_url`, connect a local build to use tunneling.
 
 ### Connect a local build
 

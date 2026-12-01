@@ -3,7 +3,7 @@
     "kera": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@kera/mcp"],
+      "args": ["-y", "kera-mcp"],
       "env": {
         "KERA_TARGET_URL": "${KERA_TARGET_URL:-http://localhost:3000}",
         "KERA_TUNNEL": "${KERA_TUNNEL:-false}"
