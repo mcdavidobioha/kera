@@ -9,8 +9,8 @@ pnpm install --frozen-lockfile
 pnpm run build
 ```
 
-Replace `/absolute/path/to/kera` below with the checkout path. Once `@kera/mcp` is published,
-the same process can be launched with `npx -y @kera/mcp` followed by the Kera flags.
+Replace `/absolute/path/to/kera` below with the checkout path. To use the npm release instead,
+launch `npx -y kera` followed by the Kera flags.
 Run one MCP instance per capture port. See [Configuration](CONFIGURATION.md) for flags
 and `KERA_*` environment variables.
 Supply the required upstream URL with `--target` or `KERA_TARGET_URL`. To change the default

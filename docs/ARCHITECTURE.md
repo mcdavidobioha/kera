@@ -2,7 +2,7 @@
 
 ## Phase 1 layout
 
-Phase 1 ships as the single `@kera/mcp` package. Milestone 0 reserves these directories; later
+Phase 1 ships as the single `kera` package. Milestone 0 reserves these directories; later
 Milestones 1–6 implement their modules:
 
 | Directory     | Responsibility                                                                |
@@ -39,8 +39,10 @@ one second to flush so an MCP client that has stopped reading cannot hold the pr
 
 ## Future workspaces
 
+The `mcdavidobioha/kera` repository is the home of both the MCP server and the future CLI.
 The root `pnpm-workspace.yaml` includes `.` and `packages/*`. Phase 2 will move the existing core
-and MCP modules into their own workspaces and add the CLI. Phase 3 will add the dashboard workspace.
+and MCP modules into their own workspaces and add the CLI. Both adapters will use the `kera`
+command. Phase 3 will add the dashboard workspace.
 
 | Phase | Module           | Workspace             |
 | ----- | ---------------- | --------------------- |
@@ -55,7 +57,7 @@ in their workspaces when those phases start.
 ## Reverse proxy and capture
 
 ```ts
-import { loadConfig, openDatabase, RequestRepository, startProxyServer } from '@kera/mcp';
+import { loadConfig, openDatabase, RequestRepository, startProxyServer } from 'kera';
 
 const config = await loadConfig({ targetUrl: 'http://127.0.0.1:3000' });
 const database = openDatabase(config.dataDir);
@@ -95,7 +97,7 @@ const server = await startProxyServer(config, repository);
 ## Core services
 
 ```ts
-import { KeraService } from '@kera/mcp';
+import { KeraService } from 'kera';
 
 const service = new KeraService(repository, config);
 const [latest] = service.listRequests({ status: 500, limit: 1 });
