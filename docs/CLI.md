@@ -26,6 +26,20 @@ kera --help
 
 Set the alias in each terminal where you want to use the local build.
 
+### npm install-script warning
+
+If npm warns that `better-sqlite3` is not covered by `allowScripts`, it is referring
+to the install script that downloads or builds the native SQLite binding. On npm
+versions that print this warning, the script still runs by default unless your
+configuration blocks it. If `kera requests --json` works, no reinstall is needed.
+
+To explicitly approve only this dependency for a global install or a one-off run:
+
+```bash
+npm install -g --allow-scripts=better-sqlite3 kera-terminal
+npx --yes --allow-scripts=better-sqlite3 --package=kera-terminal -- kera requests --json
+```
+
 ## Capture your first request
 
 1. Start your development app on port `3000`. In a separate terminal, start Kera:
