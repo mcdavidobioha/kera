@@ -1,18 +1,30 @@
 # Kera terminal CLI
 
-The `kera-cli` package provides `kera` and `kera-cli`. Run `npx -y kera-cli` once the package is
-published. If you installed `kera-mcp` globally, use `kera-cli` to avoid the shared `kera` executable
-name. Both packages use `~/.kera/traffic.db` by default (`KERA_DATA_DIR` selects another directory).
+The `kera-cli` package provides the `kera` and `kera-cli` commands. Both the CLI and MCP
+server use `~/.kera/traffic.db` by default (`KERA_DATA_DIR` selects another directory).
 
-From a checkout:
+## Installation
+
+Once `kera-cli` is published on npm, install it with:
+
+```bash
+npm install -g kera-cli
+kera --help
+```
+
+If another package already owns the global `kera` command, run `npx -y kera-cli --help`
+and use `npx -y kera-cli` in place of `kera`.
+
+To use the CLI before publication, run this from the repository root in Bash or Zsh:
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm run build
-node packages/cli/dist/index.js --help
+alias kera="node \"$PWD/packages/cli/dist/index.js\""
+kera --help
 ```
 
-The examples below use `kera`. From a checkout, substitute `node packages/cli/dist/index.js`.
+Set the alias in each terminal where you want to use the local build.
 
 ## Capture your first request
 
@@ -22,19 +34,19 @@ The examples below use `kera`. From a checkout, substitute `node packages/cli/di
    kera listen 3000
    ```
 
-2. In another terminal, send a test delivery through Kera. Replace `/webhooks/example` with
-   a route your app handles:
+2. Send a test request to `http://127.0.0.1:4000` using a path your app handles, such as
+   `/webhooks/example`.
 
-   ```bash
-   curl -i http://127.0.0.1:4000/webhooks/example \
-     -H 'Content-Type: application/json' \
-     --data '{"type":"demo.created"}'
-   ```
-
-3. List captures and copy a request ID from the output:
+3. In another terminal, list the captures:
 
    ```bash
    kera requests --limit 5 --path /webhooks/example
+   ```
+
+4. Copy an ID from the output and inspect it:
+
+   ```bash
+   kera inspect '<capture-id>'
    ```
 
 To use a different local listener port, run `kera listen http://127.0.0.1:3000 --port 4100`
@@ -60,8 +72,10 @@ port for each simultaneously running proxy.
 
 ## Live feed
 
+Start your own listener with `kera listen 3000`. To watch an existing listener instead,
+run this in another terminal:
+
 ```bash
-kera listen 3000
 kera tui --target 3000
 ```
 
