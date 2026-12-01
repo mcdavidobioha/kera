@@ -1,0 +1,6 @@
+{
+  "name": "kera",
+  "description": "Kera plugins for webhook and HTTP debugging.",
+  "owner": { "name": "mcdavidobioha" },
+  "plugins": [{ "name": "kera", "source": "./" }]
+}

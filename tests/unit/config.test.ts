@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseStartupArguments } from '../../src/config/arguments.js';
 import { loadConfig } from '../../src/index.js';
 
 const { lookup } = vi.hoisted(() => ({
@@ -46,6 +47,7 @@ describe('loadConfig', () => {
       maxBodyBytes: 1_048_576,
       redactionPolicy: 'redact',
       logLevel: 'info',
+      tunnel: false,
     });
     expect(statSync(config.dataDir).isDirectory()).toBe(true);
     if (process.platform !== 'win32') expect(statSync(config.dataDir).mode & 0o777).toBe(0o700);
@@ -73,6 +75,7 @@ describe('loadConfig', () => {
       maxBodyBytes: 2048,
       redactionPolicy: 'allow-unredacted-raw',
       logLevel: 'warn',
+      tunnel: false,
     });
     const explicit = join(home, 'explicit');
     await expect(
@@ -83,6 +86,38 @@ describe('loadConfig', () => {
       redactionPolicy: 'redact',
     });
   });
+
+  it.each([
+    [[], undefined, false],
+    [[], 'false', false],
+    [[], 'true', true],
+    [['--tunnel'], undefined, true],
+    [['--tunnel'], 'false', true],
+  ] as const)('parses tunnel flags %j with KERA_TUNNEL=%s', async (args, setting, tunnel) => {
+    await expect(
+      loadConfig(parseStartupArguments([...args]), {
+        KERA_TARGET_URL: defaultTarget,
+        KERA_TUNNEL: setting,
+      }),
+    ).resolves.toMatchObject({ tunnel, listenHost: '127.0.0.1' });
+  });
+
+  it('rejects an unrecognized tunnel setting', async () => {
+    await expect(
+      loadConfig({}, { KERA_TARGET_URL: defaultTarget, KERA_TUNNEL: 'yes' }),
+    ).rejects.toThrow('tunnel');
+    expect(existsSync(join(home, '.kera'))).toBe(false);
+  });
+
+  it.each(['0.0.0.0', 'localhost', '::1'])(
+    'rejects a tunnel with the listen address %s',
+    async (listenHost) => {
+      await expect(
+        loadConfig({ targetUrl: defaultTarget, tunnel: true, listenHost }, {}),
+      ).rejects.toThrow('Tunneling requires listenHost (KERA_LISTEN_HOST) to be 127.0.0.1');
+      expect(existsSync(join(home, '.kera'))).toBe(false);
+    },
+  );
 
   it.each([
     ['targetUrl', undefined],

@@ -23,6 +23,20 @@ when launching the MCP process.
 
 ## Claude Code
 
+On Claude Code v2.1.275 or later, install the plugin in one command:
+
+```text
+/plugin install kera --marketplace mcdavidobioha/kera
+```
+
+The plugin runs `npx -y kera-mcp` and defaults to `KERA_TARGET_URL=http://localhost:3000`
+and `KERA_TUNNEL=false`.
+Set these variables in the environment that launches Claude Code to override the defaults.
+Use `/mcp` to check the connection and `/kera:webhook-debugging` to load the skill.
+If the npm release does not include `get_tunnel_url`, connect a local build to use tunneling.
+
+### Connect a local build
+
 Add this entry to the project’s `.mcp.json`, or register it with `claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000`.
 Use `/mcp` to check the connection.
 
@@ -37,6 +51,21 @@ Use `/mcp` to check the connection.
   }
 }
 ```
+
+## External webhook delivery
+
+Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
+on the MCP client's `PATH`. Add `--tunnel` to the server arguments or set `KERA_TUNNEL=true`
+in its environment, then restart the MCP server. Keep the listener bound to its default
+`127.0.0.1` address. Call `get_tunnel_url` with no arguments. When it returns `enabled: true`,
+append your webhook route, such as `/webhooks/stripe`, to the returned HTTPS URL and use that as
+the provider's endpoint. The result includes `provider: "cloudflared"` and `targetUrl`,
+with recognized query credentials masked.
+
+If the response says startup is in progress, call the tool again shortly. If startup failed,
+check the MCP client's stderr logs and restart the server after addressing the issue; the local
+proxy continues to work. Quick Tunnel URLs change between sessions. See the
+[exposure implications](SECURITY.md#public-tunnels) before enabling one.
 
 ## Cursor
 
@@ -107,6 +136,7 @@ stdout. Look at the client's MCP logs for startup errors on stderr. If startup r
 | `replay_request`  | `id`, `override_body?`, `override_headers?`        | Replays once against the configured origin. The override body is UTF-8 text, or `null` to remove it. |
 | `diff_payloads`   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive values.                                |
 | `clear_traffic`   | `older_than_minutes?`, `confirm?`                  | Returns the scope and deletes nothing until called with `confirm: true`.                             |
+| `get_tunnel_url`  | —                                                  | Returns the public HTTPS URL or actionable status about the tunnel.                                  |
 
 For `clear_traffic`, omit `older_than_minutes` to select all captures. Review the reported
 scope before confirming with the same arguments. Confirmed calls return the scope and exact

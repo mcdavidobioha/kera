@@ -11,7 +11,9 @@ import {
   type ListRequestOptions,
   type RequestRepository,
 } from '../db/request-repository.js';
+import { redactUrl } from '../redaction/redact.js';
 import { ReplayService, type ReplayOptions, type ReplayResult } from '../replay/replay-service.js';
+import type { TunnelProvider } from '../tunnel/tunnel-provider.js';
 import { diffPayloads, type PayloadDiffResult } from './diff-payloads.js';
 
 const MAX_LIST_LIMIT = 1000;
@@ -40,9 +42,15 @@ export type InspectRequestResult =
 
 export type ClearTrafficResult = { deletedCount: number } | OperationFailed;
 
+export type KeraTunnelStatus =
+  | { state: 'disabled' | 'starting' }
+  | { state: 'active'; url: string; provider: 'cloudflared'; targetUrl: string }
+  | { state: 'failed'; message: string };
+
 export class KeraService {
   readonly #redactionPolicy: RedactionPolicy;
   readonly #replay?: ReplayService;
+  readonly #targetUrl?: string;
 
   constructor(
     private readonly repository: Pick<
@@ -52,9 +60,11 @@ export class KeraService {
       Partial<Pick<RequestRepository, 'insert'>>,
     config: Pick<KeraConfig, 'redactionPolicy'> &
       Partial<Pick<KeraConfig, 'targetUrl' | 'listenHost' | 'listenPort' | 'maxBodyBytes'>> = {},
+    private readonly tunnel?: Pick<TunnelProvider, 'getStatus'>,
   ) {
     this.#redactionPolicy = redactionPolicySchema.parse(config.redactionPolicy);
     const { targetUrl, listenHost, listenPort, maxBodyBytes } = config;
+    if (targetUrl !== undefined) this.#targetUrl = redactUrl(targetUrl);
     if (
       targetUrl !== undefined &&
       listenHost !== undefined &&
@@ -69,6 +79,19 @@ export class KeraService {
         },
         { targetUrl, listenHost, listenPort, maxBodyBytes },
       );
+    }
+  }
+
+  getTunnelStatus(): KeraTunnelStatus {
+    if (this.#targetUrl === undefined || this.tunnel === undefined) return { state: 'disabled' };
+    const status = this.tunnel.getStatus();
+    switch (status.state) {
+      case 'active':
+        return { ...status, provider: 'cloudflared', targetUrl: this.#targetUrl };
+      case 'failed':
+        return status;
+      default:
+        return { state: 'starting' };
     }
   }
 

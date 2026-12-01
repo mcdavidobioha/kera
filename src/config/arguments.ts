@@ -11,6 +11,7 @@ export function parseStartupArguments(args: string[]) {
       'max-requests': { type: 'string' },
       'max-body-bytes': { type: 'string' },
       'log-level': { type: 'string' },
+      tunnel: { type: 'boolean' },
     },
     strict: true,
   });
@@ -22,5 +23,6 @@ export function parseStartupArguments(args: string[]) {
     maxStoredRequests: values['max-requests'],
     maxBodyBytes: values['max-body-bytes'],
     logLevel: values['log-level'],
+    tunnel: values.tunnel,
   };
 }
