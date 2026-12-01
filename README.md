@@ -49,15 +49,22 @@ External Webhook / HTTP Client
 **Phase 1 is complete.** Kera provides [local capture](docs/ARCHITECTURE.md#reverse-proxy-and-capture),
 [provider detection](docs/PROVIDERS.md), [redacted inspection](docs/ARCHITECTURE.md#core-services),
 and [bounded replay and JSON diffs](docs/ARCHITECTURE.md#replay-and-payload-diffs) over MCP `stdio`.
-Build the server from a checkout using Node.js 20 or newer:
+Start it without installing anything:
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm run build
+npx -y kera-mcp --target http://127.0.0.1:3000
 ```
 
-Replace `/absolute/path/to/kera` with your checkout path and point `--target` at your local app.
-To launch the npm release instead, run `npx -y kera-mcp --target http://127.0.0.1:3000`.
+Or install the umbrella CLI once and use its MCP subcommand:
+
+```bash
+npm install -g kera-terminal
+kera mcp --target http://127.0.0.1:3000
+```
+
+`kera-mcp` is the dedicated, lightweight MCP package; `kera-terminal` owns the shared `kera`
+command for MCP, proxy, CLI, and dashboard modes. See [local development](docs/DEVELOPMENT.md#run-kera-from-a-source-checkout)
+to run the MCP server from a checkout.
 
 Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
 
@@ -73,11 +80,13 @@ The plugin launches `npx -y kera-mcp`. It defaults to `http://localhost:3000`; s
 `KERA_TARGET_URL` before starting Claude Code to use a different target. Use `/mcp` to check
 the connection and `/kera:webhook-debugging` to load the debugging skill.
 
-To connect from a local build instead:
+To use the globally installed umbrella CLI instead, register `kera mcp`:
 
 ```bash
-claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mcp/dist/index.js --target http://127.0.0.1:3000
+claude mcp add --transport stdio kera -- kera mcp --target http://127.0.0.1:3000
 ```
+
+To run the MCP server from a repository checkout, see [local development](docs/DEVELOPMENT.md#run-kera-from-a-source-checkout).
 
 ### Cursor (`.cursor/mcp.json`)
 
@@ -86,12 +95,8 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mc
   "mcpServers": {
     "kera": {
       "type": "stdio",
-      "command": "node",
-      "args": [
-        "/absolute/path/to/kera/packages/mcp/dist/index.js",
-        "--target",
-        "http://127.0.0.1:3000"
-      ]
+      "command": "npx",
+      "args": ["-y", "kera-mcp", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
@@ -103,12 +108,8 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mc
 {
   "mcpServers": {
     "kera": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/kera/packages/mcp/dist/index.js",
-        "--target",
-        "http://127.0.0.1:3000"
-      ]
+      "command": "kera",
+      "args": ["mcp", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
@@ -120,12 +121,8 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mc
 {
   "mcpServers": {
     "kera": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/kera/packages/mcp/dist/index.js",
-        "--target",
-        "http://127.0.0.1:3000"
-      ]
+      "command": "npx",
+      "args": ["-y", "kera-mcp", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
@@ -137,10 +134,10 @@ Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`
 
 Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
 on the MCP client's `PATH`. Add `--tunnel` to the server's arguments; for example, to register a
-tunneled local build in Claude Code:
+tunneled `kera mcp` server in Claude Code:
 
 ```bash
-claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mcp/dist/index.js --target http://127.0.0.1:3000 --tunnel
+claude mcp add --transport stdio kera -- kera mcp --target http://127.0.0.1:3000 --tunnel
 ```
 
 With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.
@@ -272,8 +269,8 @@ Kera is built around a single core engine (`packages/core/`) shared by its adapt
 
 - **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents, published as `kera-mcp@0.3.0`.
 - **Phase 1.5 — Tunnels, Claude Code plugin, and MCP listings (Complete):** Opt-in Cloudflare Quick Tunnels, a Claude Code marketplace plugin, and listings on Glama and the Official MCP Registry.
-- **Phase 2 — `kera-terminal`:** Standalone terminal commands and interactive live feed.
-- **Phase 3 — Kera Dashboard:** Local browser UI (`127.0.0.1:4040`) for visual request inspection, JSON diffing, and one-click replay.
+- **Phase 2 — `kera-terminal` (Complete):** Standalone terminal commands, interactive live feed, and the umbrella `kera` command, including `kera mcp`.
+- **Phase 3 — Kera Dashboard (Complete):** Local browser UI (`127.0.0.1:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 

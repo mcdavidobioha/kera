@@ -7,8 +7,8 @@ The repository builds two public packages from four workspace packages:
 | Directory             | Package                    | Responsibility                                                                               |
 | --------------------- | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `packages/core/`      | `@kera-internal/core`      | Shared startup validation, proxy, capture, SQLite, replay, redaction, providers, and tunnel. |
-| `packages/mcp/`       | `kera-mcp`                 | MCP `stdio` tool schemas and results. Preserves the existing executable and library exports. |
-| `packages/cli/`       | `kera-terminal`            | Terminal commands, human-readable and JSON formatting, and interactive feed.                 |
+| `packages/mcp/`       | `kera-mcp`                 | MCP `stdio` tool schemas and results. Ships the `kera-mcp` executable and library exports.   |
+| `packages/cli/`       | `kera-terminal`            | The owned `kera` binary: terminal commands, `kera mcp`, dashboard, and interactive feed.     |
 | `packages/dashboard/` | `@kera-internal/dashboard` | Loopback HTTP API, live SSE feed, and static browser UI shipped inside `kera-terminal`.      |
 
 ## Core vs. Interface Adapter Separation
@@ -24,8 +24,8 @@ Kera is structured around a strict boundary between the core and its adapters:
 
 ## MCP stdio lifecycle
 
-Running `dist/index.js` directly starts the MCP process; importing the package keeps the
-library API side-effect free. Startup parses [flags and environment settings](CONFIGURATION.md),
+Running `kera-mcp` (the package's `dist/cli.js`) or `kera mcp` from the umbrella CLI starts
+the MCP process. Importing `kera-mcp` keeps the library API side-effect free. Startup parses [flags and environment settings](CONFIGURATION.md),
 opens SQLite, and starts the proxy before connecting the MCP SDK stdio transport. Stdout carries
 one JSON-RPC message per line; startup and error diagnostics go to stderr.
 

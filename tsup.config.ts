@@ -5,7 +5,7 @@ import { defineConfig } from 'tsup';
 const mcp = basename(process.cwd()) === 'mcp';
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: mcp ? ['src/index.ts', 'src/cli.ts'] : ['src/index.ts'],
   format: ['esm'],
   target: 'node20',
   dts: mcp

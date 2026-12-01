@@ -2,6 +2,7 @@ import packageMetadata from '../package.json' with { type: 'json' };
 import { clear } from './commands/clear.js';
 import { inspect } from './commands/inspect.js';
 import { listen, tui } from './commands/listen.js';
+import { mcp } from './commands/mcp.js';
 import { replay } from './commands/replay.js';
 import { requests } from './commands/requests.js';
 import { ui } from './commands/ui.js';
@@ -12,6 +13,7 @@ const commands = new Map<string, (args: string[]) => void | Promise<void>>([
   ['listen', listen],
   ['tui', tui],
   ['ui', ui],
+  ['mcp', mcp],
   ['requests', requests],
   ['inspect', inspect],
   ['replay', replay],
@@ -23,6 +25,7 @@ const help = `Usage: kera <command> [options]
   listen <port-or-url>  [--port 4000] [--host 127.0.0.1] [--tunnel] [--dashboard] [--ui-port 4040] [--json]
   tui                   [--target <port-or-url>] [--json]
   ui                    [--port 4040] [--target <port-or-url>]
+  mcp                   --target <port-or-url> [--port 4000] [--host 127.0.0.1] [--tunnel] [--data-dir <path>] [--max-requests <n>] [--max-body-bytes <n>] [--log-level <level>]
   requests              [--limit 20] [--status <code|5xx>] [--provider <name>] [--path <substring>] [--json]
   inspect <id>          [--raw] [--json]
   replay <id>           [--target <port-or-url>] [--body <json-or-file>] [--header <name:value>] [--json]

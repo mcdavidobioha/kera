@@ -81,6 +81,12 @@ importers:
       '@kera-internal/dashboard':
         specifier: workspace:*
         version: link:../dashboard
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(zod@3.25.76)
+      kera-mcp:
+        specifier: workspace:*
+        version: link:../mcp
 
   packages/core:
     dependencies:

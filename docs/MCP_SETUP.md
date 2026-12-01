@@ -1,16 +1,15 @@
 # MCP Client Setup Guide
 
 Kera runs as a local MCP `stdio` process on Node.js 20 or newer. Start your application
-(for example, at `http://127.0.0.1:3000`) and point the MCP client at the built entrypoint.
-From a repository checkout, run:
+(for example, at `http://127.0.0.1:3000`), then point your MCP client at either production
+entrypoint:
 
-```bash
-pnpm install --frozen-lockfile
-pnpm run build
-```
+- **Zero-install MCP package:** `npx -y kera-mcp --target http://127.0.0.1:3000`
+- **Global umbrella CLI:** `npm install -g kera-terminal`, then
+  `kera mcp --target http://127.0.0.1:3000`
 
-Replace `/absolute/path/to/kera` below with the checkout path. To use the npm release instead,
-launch `npx -y kera-mcp` followed by the Kera flags.
+`kera-mcp` is the dedicated lightweight MCP package. `kera-terminal` owns the shared `kera`
+command for `kera mcp`, `kera listen`, `kera ui`, and the other terminal commands.
 Run one MCP instance per capture port. See [Configuration](CONFIGURATION.md) for flags
 and `KERA_*` environment variables.
 Supply the required upstream URL with `--target` or `KERA_TARGET_URL`. To change the default
@@ -32,26 +31,36 @@ Set these variables in the environment that launches Claude Code to override the
 Use `/mcp` to check the connection and `/kera:webhook-debugging` to load the skill.
 The plugin installs `kera-mcp@0.3.0` or later, which includes `get_tunnel_url` and the `--tunnel` option.
 
-### Connect a local build
+### Connect the MCP package or global CLI
 
-Add this entry to the project’s `.mcp.json`, or register it with `claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mcp/dist/index.js --target http://127.0.0.1:3000`.
-Use `/mcp` to check the connection.
+Add this entry to the project’s `.mcp.json`, or register it without the package running locally:
+
+```bash
+claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0.1:3000
+```
+
+To use the umbrella CLI instead, install `kera-terminal` globally and register `kera mcp`:
+
+```bash
+claude mcp add --transport stdio kera -- kera mcp --target http://127.0.0.1:3000
+```
+
+The zero-install command corresponds to this stdio configuration:
 
 ```json
 {
   "mcpServers": {
     "kera": {
       "type": "stdio",
-      "command": "node",
-      "args": [
-        "/absolute/path/to/kera/packages/mcp/dist/index.js",
-        "--target",
-        "http://127.0.0.1:3000"
-      ]
+      "command": "npx",
+      "args": ["-y", "kera-mcp", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
 ```
+
+Use `/mcp` to check the connection. To run from a repository checkout, see
+[Run Kera from a source checkout](DEVELOPMENT.md#run-kera-from-a-source-checkout).
 
 ## External webhook delivery
 
@@ -77,8 +86,8 @@ Add the entry to `.cursor/mcp.json` for the project, or `~/.cursor/mcp.json` for
   "mcpServers": {
     "kera": {
       "type": "stdio",
-      "command": "node",
-      "args": ["/absolute/path/to/kera/packages/mcp/dist/index.js"],
+      "command": "npx",
+      "args": ["-y", "kera-mcp"],
       "env": {
         "KERA_TARGET_URL": "http://127.0.0.1:3000",
         "KERA_LISTEN_PORT": "4000"
@@ -87,6 +96,9 @@ Add the entry to `.cursor/mcp.json` for the project, or `~/.cursor/mcp.json` for
   }
 }
 ```
+
+With the global umbrella CLI installed, replace the command and arguments with
+`"command": "kera"` and `"args": ["mcp"]`.
 
 ## Windsurf
 
@@ -97,16 +109,15 @@ In Cascade’s MCP menu, choose **Open MCP config file** and add the following e
 {
   "mcpServers": {
     "kera": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/kera/packages/mcp/dist/index.js",
-        "--target",
-        "http://127.0.0.1:3000"
-      ]
+      "command": "kera",
+      "args": ["mcp", "--target", "http://127.0.0.1:3000"]
     }
   }
 }
 ```
+
+Use `npx -y kera-mcp --target http://127.0.0.1:3000` instead when installing only the
+lightweight MCP package.
 
 ## Cline
 
@@ -117,12 +128,8 @@ Open **MCP Servers → Configure → Configure MCP Servers** and add the entry t
 {
   "mcpServers": {
     "kera": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/kera/packages/mcp/dist/index.js",
-        "--target",
-        "http://127.0.0.1:3000"
-      ],
+      "command": "npx",
+      "args": ["-y", "kera-mcp", "--target", "http://127.0.0.1:3000"],
       "disabled": false,
       "autoApprove": []
     }
