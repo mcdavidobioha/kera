@@ -144,6 +144,10 @@ live in `packages/core/`, with interface adapters in `packages/mcp/` and `packag
 - `services`: expose application-level operations to interface adapters.
 - `mcp`: define MCP tools and map validated tool inputs to core services.
 
+`kera-terminal` owns the user-facing `kera` command and exposes the MCP server as
+`kera mcp`. The `kera-mcp` package remains the dedicated lightweight MCP distribution with a
+`kera-mcp` executable and a side-effect-free library export.
+
 MCP tool handlers must not contain proxy, SQL, replay, provider, or redaction business logic. They should validate inputs, call core services, and format results.
 
 ---
