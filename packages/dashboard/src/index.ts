@@ -19,6 +19,10 @@ const listQuery = z
     search: z.string().min(1).max(512).optional(),
     path: z.string().min(1).max(512).optional(),
     provider: z.string().min(1).max(100).optional(),
+    replays: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
     limit: z
       .string()
       .regex(/^\d+$/)
@@ -173,18 +177,19 @@ export async function startDashboard(
   const assets = new Map(
     await Promise.all([
       asset('/', 'index.html', 'text/html; charset=utf-8'),
-      ...['app.js', 'shared.js', 'stream.js', 'inspector.js', 'diff.js'].map((file) =>
-        asset(`/${file}`, file, 'text/javascript; charset=utf-8'),
+      ...['app.js', 'shared.js', 'stream.js', 'inspector.js', 'diff.js', 'providers.js'].map(
+        (file) => asset(`/${file}`, file, 'text/javascript; charset=utf-8'),
       ),
       asset('/style.css', 'style.css', 'text/css; charset=utf-8'),
-      asset(
-        '/kera-icon.svg',
-        'kera-icon.svg',
-        'image/svg+xml',
-        assetsDirectory
-          ? undefined
-          : new URL('../../../assets/logos/kera-icon-dark.svg', import.meta.url),
-      ),
+      ...['dark', 'light'].map((theme) => {
+        const file = `kera-icon-${theme}.svg`;
+        return asset(
+          `/${file}`,
+          file,
+          'image/svg+xml',
+          assetsDirectory ? undefined : new URL(`../../../assets/logos/${file}`, import.meta.url),
+        );
+      }),
     ]).catch(() => {
       throw new Error(
         'Kera dashboard assets could not be loaded. Rebuild or reinstall kera-terminal.',
@@ -273,7 +278,12 @@ export async function startDashboard(
                 ? { statusFamily: Number(status[0]) }
                 : { status };
           send(response, 200, {
-            requests: service.listRequests({ ...filters, ...statusFilter, pathContains: path }),
+            requests: service.listRequests({
+              ...filters,
+              ...statusFilter,
+              pathContains: path,
+              searchBody: filters.search !== undefined,
+            }),
             replayEnabled: service.replayEnabled,
           });
           return;
@@ -288,6 +298,12 @@ export async function startDashboard(
           if (!events.connect(response)) {
             throw new ApiError(503, 'STREAM_LIMIT', 'Too many dashboard live streams are open.');
           }
+          return;
+        }
+        const curl = /^\/api\/requests\/([^/]+)\/curl$/.exec(pathname)?.[1];
+        if (curl) {
+          const result = service.getRequestCurl(captureId(curl));
+          send(response, result.ok ? 200 : errorStatus(result.error.code), result);
           return;
         }
         const capture = /^\/api\/requests\/([^/]+)$/.exec(pathname)?.[1];

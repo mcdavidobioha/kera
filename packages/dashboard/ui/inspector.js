@@ -3,6 +3,8 @@ import {
   badge,
   button,
   byId,
+  copyButton,
+  copyText,
   elapsed,
   element,
   mutation,
@@ -10,9 +12,12 @@ import {
   statusLabel,
 } from './shared.js';
 import { openDiff } from './diff.js';
+import { providerLabel } from './providers.js';
+import { selectRequest } from './stream.js';
 
 const inspector = byId('inspector');
 const replayEditor = byId('replay-editor');
+const editDrawer = byId('edit-drawer');
 const tabs = [...inspector.querySelectorAll('[role="tab"]')];
 const content = byId('inspect-content');
 
@@ -26,16 +31,18 @@ const capturePath = (id) => `/api/requests/${encodeURIComponent(id)}`;
 
 function resetEditor() {
   replayEditor.reset();
-  replayEditor.hidden = true;
   byId('body-editor').hidden = true;
-  byId('edit').setAttribute('aria-expanded', 'false');
+  notice('editor-message', '');
 }
 
 export function openInspector(id, canReplay = replayEnabled) {
+  if (!inspector.hidden && selectedId === id) return;
   replayEnabled = canReplay;
   selectedId = id;
+  selectRequest(id);
   inspection = undefined;
   byId('inspect-title').textContent = 'Exchange';
+  byId('inspect-provider').replaceChildren();
   byId('inspect-meta').textContent = id;
   byId('inspect-tools').hidden = true;
   byId('inspect-view').hidden = true;
@@ -44,9 +51,19 @@ export function openInspector(id, canReplay = replayEnabled) {
   resetEditor();
   byId('replay-result').hidden = true;
   byId('replay-result').replaceChildren();
-  if (!inspector.open) inspector.showModal();
+  inspector.hidden = false;
   void loadInspection();
 }
+
+export function closeInspector() {
+  if (inspector.hidden) return;
+  detailController?.abort();
+  inspection = undefined;
+  inspector.hidden = true;
+  selectRequest(undefined);
+}
+
+byId('close-inspector').addEventListener('click', closeInspector);
 
 async function loadInspection() {
   detailController?.abort();
@@ -63,6 +80,7 @@ async function loadInspection() {
     if (controller.signal.aborted) return;
     inspection = request;
     byId('inspect-title').textContent = `${request.method} ${request.path}`;
+    byId('inspect-provider').replaceChildren(providerLabel(request.provider));
     byId('inspect-meta').textContent =
       `${selectedId} · ${statusLabel(request.responseStatus)} · ${elapsed(request.durationMs)}`;
     byId('inspect-view').hidden = false;
@@ -70,7 +88,7 @@ async function loadInspection() {
     byId('view-original').hidden = request.replayedFromId === null;
     const view = byId('view-badge');
     view.textContent = [request.mode, request.redacted ? 'redacted' : 'unredacted'].join(' · ');
-    view.className = `badge ${request.redacted ? 'good' : 'warn'}`;
+    view.className = `badge ${request.redacted ? '' : 'warn'}`;
     updateReplayControls();
     selectTab(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true'));
     notice('inspect-message', '');
@@ -83,12 +101,7 @@ async function loadInspection() {
   }
 }
 
-inspector.addEventListener('close', () => {
-  detailController?.abort();
-  inspection = undefined;
-  content.replaceChildren();
-  resetEditor();
-});
+editDrawer.addEventListener('close', resetEditor);
 byId('raw').addEventListener('change', () => void loadInspection());
 byId('view-original').addEventListener('click', () => openInspector(inspection.replayedFromId));
 
@@ -119,9 +132,12 @@ for (const tab of tabs) {
   });
 }
 
-function section(title, ...children) {
+function section(title, child, action) {
   const container = element('section', undefined, 'detail');
-  container.append(element('h3', title), ...children);
+  const heading = element('div', undefined, 'detail-heading');
+  heading.append(element('h3', title));
+  if (action) heading.append(action);
+  container.append(heading, child);
   return container;
 }
 
@@ -170,6 +186,15 @@ function bodyDetail(title, body, size) {
   return section(
     `${title} · ${size} bytes${body ? ` · ${body.format}` : ''}`,
     element('pre', value, 'code'),
+    body && body.format !== 'omitted' ? copyButton('Copy payload', value) : undefined,
+  );
+}
+
+function headerDetail(title, headers) {
+  return section(
+    title,
+    pairs(Object.entries(headers)),
+    copyButton('Copy headers', JSON.stringify(headers, null, 2)),
   );
 }
 
@@ -180,8 +205,11 @@ function renderInspection(tab, request) {
       sections = [section('Query parameters', pairs([...new URLSearchParams(request.rawQuery)]))];
       break;
     case 'tab-body':
+      sections = [bodyDetail('Request', request.requestBody, request.requestBodySize)];
+      break;
+    case 'tab-response':
       sections = [
-        bodyDetail('Request', request.requestBody, request.requestBodySize),
+        headerDetail('Response headers', request.responseHeaders ?? {}),
         bodyDetail('Response', request.responseBody, request.responseBodySize),
       ];
       break;
@@ -204,10 +232,7 @@ function renderInspection(tab, request) {
       ];
       break;
     default:
-      sections = [
-        section('Request headers', pairs(Object.entries(request.requestHeaders))),
-        section('Response headers', pairs(Object.entries(request.responseHeaders ?? {}))),
-      ];
+      sections = [headerDetail('Request headers', request.requestHeaders)];
   }
   if (request.truncations.length) {
     const fields = request.truncations.map(({ field }) => field).join(', ');
@@ -226,8 +251,18 @@ function updateReplayControls() {
 }
 
 byId('edit').addEventListener('click', () => {
-  replayEditor.hidden = !replayEditor.hidden;
-  byId('edit').setAttribute('aria-expanded', String(!replayEditor.hidden));
+  editDrawer.showModal();
+});
+byId('copy-curl').addEventListener('click', async () => {
+  const id = selectedId;
+  try {
+    const { command, bodyOmitted } = await api(`${capturePath(id)}/curl`);
+    await copyText(byId('copy-curl'), command, () => 'Copy as curl');
+    if (bodyOmitted)
+      notice('inspect-message', 'Copied curl with the incomplete or unsupported body omitted.');
+  } catch (error) {
+    notice('inspect-message', error.message, true);
+  }
 });
 byId('body-mode').addEventListener('change', (event) => {
   byId('body-editor').hidden = event.target.value !== 'replace';
@@ -249,10 +284,11 @@ replayEditor.addEventListener('submit', (event) => {
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
       options.overrideHeaders = parsed;
     } catch {
-      notice('replay-result', 'Header overrides must be a JSON object.', true);
+      notice('editor-message', 'Header overrides must be a JSON object.', true);
       return;
     }
   }
+  editDrawer.close();
   void replay(options);
 });
 
@@ -274,26 +310,26 @@ async function replay(options) {
 }
 
 function showReplay(result, original) {
-  const stillInspecting = inspector.open && selectedId === original;
+  const stillInspecting = !inspector.hidden && selectedId === original;
   const outcome = result.ok
     ? `Replay recorded · upstream ${result.responseStatus} · ${elapsed(result.durationMs)}`
     : result.error.message;
-  if (!stillInspecting) {
-    notice(
-      'announcement',
-      [outcome, ...(result.warnings ?? []).map(({ message }) => message)].join(' '),
-      !result.ok,
-    );
-    return;
-  }
-  notice('replay-result', outcome, !result.ok);
-  const panel = byId('replay-result');
+  const panelId = stillInspecting ? 'replay-result' : 'announcement';
+  notice(panelId, outcome, !result.ok);
+  const panel = byId(panelId);
   for (const warning of result.warnings ?? [])
     panel.append(element('p', warning.message, 'warning'));
   if (result.id) {
     const actions = element('div', undefined, 'actions');
+    const link = element('a', 'Open replay');
+    link.href = `#request=${encodeURIComponent(result.id)}`;
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openInspector(result.id);
+    });
     actions.append(
-      button('Open replay', () => openInspector(result.id)),
+      link,
       button('Compare original & replay', () => openDiff(original, result.id)),
     );
     panel.append(actions);

@@ -11,6 +11,12 @@ export function trafficEvents(service: KeraService) {
   let previous = new Set<string>();
   let lastWrite = 0;
   let failed = false;
+  let tunnelUrl: string | null = null;
+
+  function currentTunnelUrl() {
+    const status = service.getTunnelStatus();
+    return status.state === 'active' ? status.url : null;
+  }
 
   function publish(message: string) {
     lastWrite = Date.now();
@@ -22,6 +28,11 @@ export function trafficEvents(service: KeraService) {
   }
 
   function poll() {
+    const url = currentTunnelUrl();
+    if (url !== tunnelUrl) {
+      tunnelUrl = url;
+      publish(`event: tunnel\ndata: ${JSON.stringify({ url })}\n\n`);
+    }
     try {
       const nextVersion = service.getTrafficVersion();
       if (nextVersion === undefined || version !== nextVersion) {
@@ -51,12 +62,13 @@ export function trafficEvents(service: KeraService) {
     connect(response: ServerResponse): boolean {
       if (clients.size >= maxClients) return false;
       if (clients.size === 0) {
+        tunnelUrl = currentTunnelUrl();
         version = service.getTrafficVersion();
         previous = new Set(service.listRequests({ limit: 1000 }).map(({ id }) => id));
         timer = setInterval(poll, pollIntervalMs);
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
-      response.write('retry: 1000\nevent: ready\ndata: {}\n\n');
+      response.write(`retry: 1000\nevent: ready\ndata: ${JSON.stringify({ tunnelUrl })}\n\n`);
       lastWrite = Date.now();
       clients.add(response);
       response.once('close', () => {

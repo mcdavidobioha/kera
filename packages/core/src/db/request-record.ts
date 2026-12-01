@@ -31,7 +31,7 @@ export const headerMapSchema = z.unknown().transform((input, context) => {
   return z.NEVER;
 });
 
-const headerJsonSchema = z
+export const headerJsonSchema = z
   .string()
   .transform((json, context): unknown => {
     try {
