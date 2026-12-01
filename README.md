@@ -198,7 +198,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 | [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Eight webhook providers, replay warnings, and extension guide    |
 | [docs/SECURITY.md](docs/SECURITY.md)                   | Redaction policy, SSRF protections, and local data handling      |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
-| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm publication setup                         |
+| [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm Trusted Publishing                        |
 | [assets/README.md](assets/README.md)                   | Brand logos, icons, and monorepo asset guidelines                |
 
 ---

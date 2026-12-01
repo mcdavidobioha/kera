@@ -137,7 +137,8 @@ Select the bump level (`patch`, `minor`, or `major`), write a concise summary, a
 
 The release workflow opens or updates a version PR when changesets reach `main`. After that PR
 merges, it runs `pnpm run check` and `pnpm changeset publish`, which uses `pnpm publish` to publish
-to the npm registry with provenance. See [GitHub publishing](GITHUB_PUBLISHING.md) for setup.
+to the npm registry with provenance via Trusted Publishing. See
+[GitHub publishing](GITHUB_PUBLISHING.md) for initial publication and trusted publisher setup.
 
 ### Manual Emergency Publish
 
