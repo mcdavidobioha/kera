@@ -17,7 +17,14 @@ version pinned in `package.json`. End users can run `npx -y kera-mcp` after publ
    publisher. Set **Organization or user** to `mcdavidobioha`, **Repository** to `kera`, and
    **Workflow filename** to `release.yml`. Leave **Environment name** blank and enable
    **Allow npm publish**. npm requires the first successful OIDC publish within two days of
-   creating the configuration, so set it up when the next release is ready.
+   creating the configuration, so set it up when the next release is ready. The same relationship
+   can be registered from the CLI once the package exists:
+
+   ```bash
+   npm trust github kera-mcp --file release.yml --repo mcdavidobioha/kera --allow-publish
+   ```
+
+   `kera-mcp` already has this trusted publisher configured for `release.yml`.
 
 The release workflow runs on a GitHub-hosted Node.js 24 runner with `id-token: write`. pnpm 10
 delegates publication to the bundled npm CLI, which authenticates using
