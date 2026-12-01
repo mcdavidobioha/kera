@@ -153,7 +153,7 @@ Call `get_tunnel_url` and append your webhook path to the returned
 A Quick Tunnel needs no Cloudflare account, exposes every route served
 through Kera, and gets a new URL each time it starts. Keep application authentication or
 signature verification enabled and stop the MCP server when done. See
-[Public tunnels](docs/SECURITY.md#public-tunnels).
+[Public tunnels](https://github.com/mcdavidobioha/kera/blob/main/docs/SECURITY.md#public-tunnels).
 
 ### Use Kera from the terminal
 
@@ -284,7 +284,8 @@ for accepted values and storage permissions.
 - **Protocol-Clean `stdio`:** All diagnostic logs write exclusively to `stderr` so MCP JSON-RPC messages on `stdout` are never corrupted.
 - **Opt-In Public Exposure:** Quick Tunnels are off by default. Enabling one sends public HTTPS requests through Cloudflare to the loopback proxy.
 
-Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsible-use guidelines.
+Read the [security model](https://github.com/mcdavidobioha/kera/blob/main/docs/SECURITY.md)
+for the full threat model and responsible-use guidelines.
 
 ## Privacy & Data Handling
 
@@ -309,7 +310,8 @@ Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsi
    local `127.0.0.1` listener.
 
 Kera forwards and replays requests to your configured upstream, so a remote target receives
-that traffic even without a tunnel. See [the security guide](docs/SECURITY.md) and the
+that traffic even without a tunnel. See the
+[security policy](https://github.com/mcdavidobioha/kera/blob/main/SECURITY.md) and the
 [Privacy and Data Handling wiki page](https://github.com/mcdavidobioha/kera/wiki/Privacy-and-Data-Handling).
 
 ---
@@ -337,10 +339,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 | [docs/MCP_SETUP.md](docs/MCP_SETUP.md)                 | Detailed setup instructions for supported MCP clients            |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md)         | Flags, environment variables, storage paths, and limits          |
 | [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Webhook providers, replay warnings, and extension guide          |
-| [docs/SECURITY.md](docs/SECURITY.md)                   | Redaction policy, SSRF protections, and local data handling      |
+| [docs/SECURITY.md][security-model]                     | Redaction policy, SSRF protections, and local data handling      |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
 | [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm Trusted Publishing                        |
 | [assets/README.md](assets/README.md)                   | Brand logos, icons, and monorepo asset guidelines                |
+
+[security-model]: https://github.com/mcdavidobioha/kera/blob/main/docs/SECURITY.md
 
 ---
 
