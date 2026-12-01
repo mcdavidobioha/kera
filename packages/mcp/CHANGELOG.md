@@ -1,5 +1,13 @@
 # kera-mcp
 
+## 1.1.2
+
+### Patch Changes
+
+- 833bdb2: Use patched versions of Zod and the Hono Node adapter. Add `--help` and `-h` to the
+  standalone `kera-mcp` executable, and keep standalone dashboard shutdown working after
+  garbage collection.
+
 ## 1.1.1
 
 ### Patch Changes
