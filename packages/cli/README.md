@@ -10,6 +10,9 @@ npm install -g kera-terminal
 kera listen 3000
 ```
 
+If npm reports an `allowScripts` warning for `better-sqlite3`, see the
+[npm install-script guidance](https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md#npm-install-script-warning).
+
 Send a request to your app through `http://127.0.0.1:4000`. Then list captures in another
 terminal and replace `<capture-id>` with an ID from the list:
 
