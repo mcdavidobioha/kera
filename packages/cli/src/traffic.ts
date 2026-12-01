@@ -31,6 +31,7 @@ export function openTraffic(config?: KeraConfig) {
     const repository = new RequestRepository(database, settings.maxStoredRequests);
     const service = new KeraService(repository, settings);
     return {
+      dataDir: settings.dataDir,
       repository,
       service,
       close() {

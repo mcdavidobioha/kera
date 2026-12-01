@@ -6,26 +6,37 @@ import {
   KeraService,
   loadConfig,
   openDatabase,
+  registerRuntimeInstance,
   RequestRepository,
+  signalRuntimeShutdown,
   startProxyServer,
 } from '@kera-internal/core';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
+  isJSONRPCResultResponse,
   ListToolsRequestSchema,
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
 import { parseStartupArguments } from './arguments.js';
 import { clearTrafficTool } from './tools/clear-traffic.js';
 import { diffPayloadsTool } from './tools/diff-payloads.js';
+import { getStatusTool } from './tools/get-status.js';
 import { getTunnelUrlTool } from './tools/get-tunnel-url.js';
 import { inspectRequestTool } from './tools/inspect-request.js';
 import { listRequestsTool } from './tools/list-requests.js';
 import { replayRequestTool } from './tools/replay-request.js';
+import { stopServerTool } from './tools/stop-server.js';
 import { toolError, toolResult } from './tools/tool.js';
 
-function createMcpServer(service: KeraService, version: string) {
+function createMcpServer(
+  service: KeraService,
+  version: string,
+  dataDir: string,
+  selfShutdown: () => void,
+) {
+  const stopTool = stopServerTool(dataDir);
   const tools = [
     listRequestsTool(service),
     inspectRequestTool(service),
@@ -33,11 +44,28 @@ function createMcpServer(service: KeraService, version: string) {
     diffPayloadsTool(service),
     clearTrafficTool(service),
     getTunnelUrlTool(service),
+    getStatusTool(dataDir),
+    stopTool,
   ];
   const byName = new Map(tools.map((tool) => [tool.definition.name, tool]));
   // Use the low-level handler so argument validation errors never echo caller input.
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   const server = new Server({ name: 'kera', version }, { capabilities: { tools: {} } });
+  const transport = new StdioServerTransport();
+  const send = transport.send.bind(transport);
+  transport.send = async (message) => {
+    await send(message);
+    if (!isJSONRPCResultResponse(message)) return;
+    const result = message.result.structuredContent;
+    if (
+      typeof result === 'object' &&
+      result !== null &&
+      'selfShutdownScheduled' in result &&
+      result.selfShutdownScheduled === true
+    ) {
+      setImmediate(selfShutdown);
+    }
+  };
   const pending = new Set<Promise<CallToolResult>>();
   let closing = false;
 
@@ -63,6 +91,7 @@ function createMcpServer(service: KeraService, version: string) {
 
   return {
     server,
+    transport,
     async close() {
       closing = true;
       try {
@@ -97,6 +126,7 @@ export async function runMcp(args: string[], version: string): Promise<void> {
   let proxy: HttpServer | undefined;
   let mcp: ReturnType<typeof createMcpServer> | undefined;
   let tunnel: CloudflaredTunnel | undefined;
+  let runtime: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
   const shutdown = new AbortController();
   const stopped = new Promise<void>((resolve) => {
     shutdown.signal.addEventListener(
@@ -135,8 +165,23 @@ export async function runMcp(args: string[], version: string): Promise<void> {
     proxy = await startProxyServer(config, repository);
     if (isStopping()) return;
 
+    startupIssue = 'Check that the Kera runtime registry directory is private and writable.';
+    runtime = await registerRuntimeInstance(
+      config.dataDir,
+      {
+        mode: 'mcp',
+        listenHost: config.listenHost,
+        listenPort: config.listenPort,
+        targetUrl: config.targetUrl,
+      },
+      stop,
+    );
+    if (isStopping()) return;
+
     if (config.tunnel) {
-      const provider = new CloudflaredTunnel(config.dataDir);
+      const provider = new CloudflaredTunnel(config.dataDir, (url) =>
+        runtime?.updateTunnelUrl(url),
+      );
       tunnel = provider;
       void provider.start(config.listenPort).catch(() => {
         if (!isStopping() && provider.getStatus().state !== 'failed') {
@@ -146,12 +191,19 @@ export async function runMcp(args: string[], version: string): Promise<void> {
     }
 
     startupIssue = 'Check the MCP client stdio configuration.';
-    mcp = createMcpServer(new KeraService(repository, config, tunnel), version);
+    mcp = createMcpServer(
+      new KeraService(repository, config, tunnel),
+      version,
+      config.dataDir,
+      () => {
+        if (!isStopping()) signalRuntimeShutdown(stop);
+      },
+    );
     mcp.server.onclose = stop;
     mcp.server.onerror = () => {
       console.error('Kera received invalid MCP framing or could not send an MCP response.');
     };
-    await mcp.server.connect(new StdioServerTransport());
+    await mcp.server.connect(mcp.transport);
     if (config.logLevel === 'info' || config.logLevel === 'debug') {
       console.error('Kera MCP server is ready.');
     }
@@ -175,6 +227,12 @@ export async function runMcp(args: string[], version: string): Promise<void> {
       console.error('Kera could not close the SQLite database.');
       process.exitCode = 1;
     } finally {
+      try {
+        await runtime?.close();
+      } catch {
+        console.error('Kera could not remove its runtime registration.');
+        process.exitCode = 1;
+      }
       process.off('SIGINT', stop).off('SIGTERM', stop);
       process.stdin.off('end', stop).off('close', stop).off('error', ioError);
       await drainStdout();

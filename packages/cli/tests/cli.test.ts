@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type RequestListener, type Server } from 'node:http';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -168,6 +168,106 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     );
     app.child.kill('SIGTERM');
     expect(await app.closed).toEqual({ code: 0, signal: null });
+  });
+
+  it('reports active instances and gracefully stops the selected proxy and dashboard', async () => {
+    expect((await run('status')).stdout).toBe('No active Kera instances running\n');
+    expect((await run('stop', '--pid', String(process.pid))).stdout).toBe(
+      'No running Kera instance found\n',
+    );
+    const upstream = await serve((_request, response) => response.end('fixture'));
+    const proxy = await reserveProxyPort();
+    const dashboard = await reserveProxyPort();
+    const standalone = await reserveProxyPort();
+    const listener = launch([
+      'listen',
+      upstream.url,
+      '--port',
+      String(proxy.port),
+      '--dashboard',
+      '--ui-port',
+      String(dashboard.port),
+    ]);
+    const viewer = launch(['ui', '--port', String(standalone.port)]);
+    await vi.waitFor(
+      () => {
+        expect(listener.stderr()).toContain('Kera listening on');
+        expect(viewer.stderr()).toContain('Kera dashboard:');
+      },
+      { timeout: 5000 },
+    );
+    const snapshot = await run('status', '--json');
+    expect(snapshot.code).toBe(0);
+    const parsed = z
+      .object({
+        instances: z.array(z.object({ pid: z.number(), uptimeMs: z.number() }).passthrough()),
+      })
+      .parse(JSON.parse(snapshot.stdout));
+    expect(parsed.instances).toHaveLength(2);
+    expect(parsed.instances.find(({ pid }) => pid === listener.child.pid)).toMatchObject({
+      mode: 'listen',
+      proxyUrl: proxy.url,
+      dashboardUrl: dashboard.url,
+      tunnelUrl: null,
+    });
+    expect(parsed.instances.find(({ pid }) => pid === viewer.child.pid)).toMatchObject({
+      mode: 'ui',
+      proxyUrl: null,
+      dashboardUrl: standalone.url,
+    });
+    const ambiguous = await run('stop');
+    expect(ambiguous.code).toBe(1);
+    expect(ambiguous.stderr).toContain('More than one Kera instance matches');
+    expect(await (await fetch(`${proxy.url}/retained`)).text()).toBe('fixture');
+    const stopped = await run('stop', '--port', String(dashboard.port), '--json');
+    expect(stopped.code).toBe(0);
+    expect(JSON.parse(stopped.stdout)).toEqual({
+      ok: true,
+      results: [{ pid: listener.child.pid, state: 'stopped' }],
+    });
+    expect(await listener.closed).toEqual({ code: 0, signal: null });
+    await expect(fetch(proxy.url)).rejects.toThrow();
+    await expect(fetch(dashboard.url)).rejects.toThrow();
+    expect((await fetch(`${standalone.url}/api/requests`)).status).toBe(200);
+    expect((await run('stop', '--all')).stdout).toContain(
+      `Stopped Kera instance ${String(viewer.child.pid)}.`,
+    );
+    expect(await viewer.closed).toEqual({ code: 0, signal: null });
+    expect(readdirSync(join(dataDir, 'instances'))).toEqual([]);
+    expect(JSON.parse((await run('requests', '--json')).stdout)).toMatchObject([
+      { path: '/retained' },
+    ]);
+  });
+
+  it('reports a stop timeout without force-killing a proxy draining an active response', async () => {
+    let pendingResponse: ServerResponse | undefined;
+    const upstream = await serve((_request, response) => {
+      pendingResponse = response;
+      response.write('first chunk');
+    });
+    const proxy = await reserveProxyPort();
+    const listener = launch(['listen', upstream.url, '--port', String(proxy.port)]);
+    await vi.waitFor(
+      () => {
+        expect(listener.stderr()).toContain('Kera listening on');
+      },
+      { timeout: 5000 },
+    );
+    const request = await fetch(proxy.url);
+    try {
+      const stopped = await run('stop', '--pid', String(listener.child.pid), '--json');
+      expect(stopped.code).toBe(1);
+      expect(JSON.parse(stopped.stdout)).toEqual({
+        ok: false,
+        results: [{ pid: listener.child.pid, state: 'timeout' }],
+      });
+      expect(listener.child.exitCode).toBeNull();
+    } finally {
+      pendingResponse?.end();
+      await request.text();
+    }
+    expect(await listener.closed).toEqual({ code: 0, signal: null });
+    expect(readdirSync(join(dataDir, 'instances'))).toEqual([]);
   });
 
   it('keeps help, version, and argument errors in JSON when requested', async () => {
@@ -410,7 +510,14 @@ const timer = setInterval(() => {
         },
         { timeout: 5_000 },
       );
-      listener.child.kill('SIGTERM');
+      const running = await run('status', '--json');
+      expect(JSON.parse(running.stdout)).toMatchObject({
+        instances: [
+          { pid: listener.child.pid, tunnelUrl: 'https://cli-fixture.trycloudflare.com' },
+        ],
+      });
+      const stopped = await run('stop', '--pid', String(listener.child.pid), '--json');
+      expect(JSON.parse(stopped.stdout)).toMatchObject({ ok: true });
       expect(await listener.closed).toEqual({ code: 0, signal: null });
       expect(listener.stdout()).not.toContain('\u001b');
       expect(listener.stdout().trim().split('\n')).toHaveLength(1);

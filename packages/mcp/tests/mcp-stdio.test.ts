@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -26,6 +26,7 @@ import {
 import { openDatabase, RequestRepository } from '../src/index.js';
 
 const executable = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+const cliExecutable = fileURLToPath(new URL('../../cli/dist/index.js', import.meta.url));
 let dataDir: string;
 const servers = new Set<Server>();
 const children = new Set<ReturnType<typeof launch>>();
@@ -212,7 +213,7 @@ process.stdout.write('INF Registered tunnel connection connIndex=0\\n');
 }
 
 describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
-  it('captures through the proxy, calls all six tools, and emits only JSON-RPC on stdout', async () => {
+  it('captures through the proxy, advertises its tools, and emits only JSON-RPC on stdout', async () => {
     const upstreamRequests: {
       body: string;
       authorization: string | undefined;
@@ -266,10 +267,12 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     expect(advertised.tools.map(({ name }) => name).sort()).toEqual([
       'clear_traffic',
       'diff_payloads',
+      'get_status',
       'get_tunnel_url',
       'inspect_request',
       'list_requests',
       'replay_request',
+      'stop_server',
     ]);
     expect(
       Object.fromEntries(
@@ -288,6 +291,8 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       diff_payloads: { parameters: ['id_a', 'id_b'], required: ['id_a', 'id_b'] },
       clear_traffic: { parameters: ['older_than_minutes', 'confirm'], required: [] },
       get_tunnel_url: { parameters: [], required: [] },
+      get_status: { parameters: [], required: [] },
+      stop_server: { parameters: ['port', 'pid', 'include_self', 'confirm'], required: [] },
     });
     const disabledTunnel = await app.call('get_tunnel_url');
     expect(disabledTunnel).toMatchObject({
@@ -431,6 +436,112 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     expect(app.stdout()).not.toContain(fixtureSecret);
     expect(app.stdout()).not.toContain('different-fixture-token');
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');
+  });
+
+  it('lists shared instances and stops a background CLI listener only after confirmation', async () => {
+    const upstream = await listen();
+    const mcpPort = await unusedPort();
+    const cliPort = await unusedPort();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(mcpPort),
+      '--data-dir',
+      dataDir,
+    ]);
+    const background = launch(
+      ['listen', url(port(upstream)), '--port', String(cliPort), '--json'],
+      { KERA_DATA_DIR: dataDir },
+      cliExecutable,
+    );
+    await app.initialize();
+    await vi.waitFor(
+      () => {
+        expect(background.stderr()).toContain('Kera listening on');
+      },
+      { timeout: 5000 },
+    );
+    const status = (await app.call('get_status')).structuredContent;
+    const instances = z
+      .object({
+        instances: z.array(z.object({ pid: z.number() }).passthrough()),
+      })
+      .parse(status).instances;
+    expect(instances).toHaveLength(2);
+    expect(instances.find(({ pid }) => pid === app.child.pid)).toMatchObject({
+      mode: 'mcp',
+      proxyUrl: url(mcpPort),
+    });
+    expect(instances.find(({ pid }) => pid === background.child.pid)).toMatchObject({
+      mode: 'listen',
+      proxyUrl: url(cliPort),
+    });
+    const preview = await app.call('stop_server');
+    expect(preview.structuredContent).toMatchObject({
+      ok: true,
+      confirmationRequired: true,
+      instances: [{ pid: background.child.pid }],
+    });
+    await expect(connectToPort(cliPort)).resolves.toBeUndefined();
+    const confirmed = await app.call('stop_server', { port: cliPort, confirm: true });
+    expect(confirmed.structuredContent).toMatchObject({
+      ok: true,
+      confirmationRequired: false,
+      results: [{ pid: background.child.pid, state: 'stopped' }],
+      selfShutdownScheduled: false,
+    });
+    expect(await background.closed).toEqual({ code: 0, signal: null });
+    await expect(connectToPort(cliPort)).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+    expect(
+      (await app.call('stop_server', { port: mcpPort, confirm: true })).structuredContent,
+    ).toMatchObject({
+      ok: true,
+      results: [],
+      selfShutdownScheduled: false,
+    });
+    await expect(connectToPort(mcpPort)).resolves.toBeUndefined();
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    expect(app.stdout().endsWith('\n')).toBe(true);
+    expect(app.messages()).toHaveLength(5);
+    expect(readdirSync(join(dataDir, 'instances'))).toEqual([]);
+  });
+
+  it('delivers the confirmed self-stop reply before closing the MCP transport', async () => {
+    const upstream = await listen();
+    const listenPort = await unusedPort();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(listenPort),
+      '--data-dir',
+      dataDir,
+    ]);
+    await app.initialize();
+    const preview = await app.call('stop_server', { port: listenPort, include_self: true });
+    expect(preview.structuredContent).toMatchObject({
+      confirmationRequired: true,
+      instances: [{ pid: app.child.pid, mode: 'mcp' }],
+    });
+    expect(
+      (
+        await app.call('stop_server', {
+          port: listenPort,
+          include_self: true,
+          confirm: true,
+        })
+      ).structuredContent,
+    ).toMatchObject({
+      ok: true,
+      selfShutdownScheduled: true,
+      results: [],
+    });
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    expect(app.stdout().endsWith('\n')).toBe(true);
+    expect(app.messages()).toHaveLength(3);
+    await expect(connectToPort(listenPort)).rejects.toMatchObject({ code: 'ECONNREFUSED' });
   });
 
   it.skipIf(process.platform === 'win32').each([

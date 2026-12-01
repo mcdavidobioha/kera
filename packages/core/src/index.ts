@@ -40,3 +40,12 @@ export {
   type RequestListItem,
 } from './services/kera-service.js';
 export { CloudflaredTunnel } from './tunnel/cloudflared-tunnel.js';
+export {
+  listRuntimeInstances,
+  registerRuntimeInstance,
+  runtimePidSchema,
+  runtimePortSchema,
+  signalRuntimeShutdown,
+  stopRuntimeInstances,
+  type RuntimeInstance,
+} from './config/runtime-state.js';
