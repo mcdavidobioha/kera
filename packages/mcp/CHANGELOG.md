@@ -1,5 +1,11 @@
 # kera-mcp
 
+## 1.1.3
+
+### Patch Changes
+
+- e817724: Decode gzip (`gzip` and `x-gzip`), deflate, and Brotli HTTP bodies for MCP, CLI, and dashboard inspection. Decompression is bounded before secret redaction, and the original captured bytes stay intact.
+
 ## 1.1.2
 
 ### Patch Changes
