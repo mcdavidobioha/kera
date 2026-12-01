@@ -16,7 +16,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "tsup --config ../../tsup.config.ts --tsconfig ../../tsconfig.json"
+    "build": "tsup --tsconfig ../../tsconfig.json"
   },
   "license": "MIT",
   "repository": {

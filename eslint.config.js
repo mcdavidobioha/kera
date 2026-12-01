@@ -17,7 +17,12 @@ export default defineConfig(
       },
       parserOptions: {
         projectService: {
-          allowDefaultProject: ['eslint.config.js', 'tsup.config.ts', 'vitest.config.ts'],
+          allowDefaultProject: [
+            'eslint.config.js',
+            'tsup.config.ts',
+            'vitest.config.ts',
+            'packages/cli/tsup.config.ts',
+          ],
         },
         tsconfigRootDir: import.meta.dirname,
       },

@@ -1,8 +1,10 @@
 # Kera local dashboard
 
-Start your development app, then start the Kera proxy and its dashboard:
+The dashboard server and browser assets ship inside `kera-terminal`. Install the package,
+start your development app on port `3000`, then start the Kera proxy and dashboard:
 
 ```bash
+npm install -g kera-terminal
 kera listen 3000 --dashboard
 ```
 
@@ -24,11 +26,32 @@ to `127.0.0.1`. In standalone mode, set `--target` or `KERA_TARGET_URL` to enabl
 replay; if a separate local proxy uses a custom port, set `KERA_LISTEN_PORT` to
 that port so core replay excludes it.
 
+## Control the live feed
+
+- Use **All**, **2xx**, **4xx**, **5xx**, or **Replays** and the provider dropdown.
+  Webhook providers have inline brand marks in the list and inspector; generic HTTP uses a globe.
+- Search by path, ID, method, provider, event type, or a substring in the redacted request body
+  preview. Body search covers complete textual captures up to 64 KiB and searches the first
+  16 KiB of the redacted preview.
+- **Pause** holds the visible list and counts incoming captures and replays until **Resume**.
+  **Auto-scroll** follows the newest capture; turn it off to keep your place while the feed updates.
+- Switch among **Light**, **Dark**, and **System** in the header. The browser remembers your choice
+  and swaps the Kera mark to match.
+- When you run `kera listen --dashboard --tunnel`, the header displays the active public tunnel
+  URL. Click it to copy. A standalone dashboard cannot see tunnels owned by other processes.
+
+| Shortcut               | Action                                            |
+| ---------------------- | ------------------------------------------------- |
+| `/`, `⌘K`, or `Ctrl+K` | Focus search                                      |
+| `j` / `↓`, `k` / `↑`   | Select the next or previous request               |
+| `r`                    | Replay the selected request                       |
+| `c`                    | Copy the selected request as curl                 |
+| `Esc`                  | Close the active editor, comparison, or inspector |
+
 ## Debug an exchange
 
-1. Filter the live stream by status, provider, path, or search for an ID, method, path,
-   provider, or event type. Select a row to view request and response headers, query
-   parameters, payload previews, and timing.
+1. Select a row to view request and response headers, query parameters, payload previews, and
+   timing. Copy the displayed headers or payload directly from its tab.
 2. Toggle **Raw view** for a larger bounded preview. It stays redacted unless
    `KERA_REDACTION_POLICY=allow-unredacted-raw` was configured at startup.
 3. Use **Replay original** to send the stored bytes once, or **Edit & replay** to
@@ -37,20 +60,27 @@ that port so core replay excludes it.
    upstream handler again; changing a signed payload may invalidate its signature.
 4. Open the new linked exchange or choose **Compare original & replay**. **Compare
    payloads** also accepts two arbitrary capture IDs. The diff compares complete
-   UTF-8 JSON request bodies and keeps sensitive fields masked.
+   UTF-8 JSON request bodies and keeps sensitive fields masked. Switch between
+   **Side by side** and **Inline** using the comparison toolbar.
+
+**Copy as curl** always uses redacted data, even in unredacted Raw view. The command targets
+the configured origin (or `http://127.0.0.1:4000` without a configured target). It omits redacted
+headers and incomplete or unsupported bodies. It is a debugging example; use **Replay
+original** for the stored bytes.
 
 **Clear traffic** prompts before deleting all captures from the shared database.
 
 ## Local API
 
-| Method and path                 | Parameters and response                                                                                                                                                                                                                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/requests`             | `search`, `status` (exact HTTP status, `1xx`–`5xx`, or `none`), `provider`, `path` (literal substring), and `limit` (1–1000, default 100). Returns `{ requests, replayEnabled }`, newest first. Search matches ID, method, path, provider, or event type (ASCII case-insensitive).                                        |
-| `GET /api/requests/:id`         | Returns `{ ok: true, request }` with redacted, compressed details. `?raw=true` requests the less compressed view, still subject to the startup redaction policy and byte limits.                                                                                                                                          |
-| `POST /api/requests/:id/replay` | Optional JSON: `{ "overrideBody": "<text>", "overrideHeaders": { "name": "value" } }`. Use `null` to remove the body and a string array for repeated header values. Returns the core replay result, including any signature warnings and the redacted `exchange` when available.                                          |
-| `GET /api/diff?id_a=…&id_b=…`   | Returns `added`, `removed`, and `changed` entries with JSON Pointer paths, plus a `truncated` flag.                                                                                                                                                                                                                       |
-| `DELETE /api/requests`          | Requires `X-Kera-Confirm: clear` and `{ "confirm": true }` in the JSON body. Returns `{ deletedCount }`.                                                                                                                                                                                                                  |
-| `GET /api/events`               | `text/event-stream`. A `ready` event signals the client to load its list. `traffic` events carry `{ captures, replays }` with newly observed summaries from the latest 1,000 retained rows. Empty arrays signal a store change without newly visible rows, such as a deletion. Reconnect and reload the list to catch up. |
+| Method and path                 | Parameters and response                                                                                                                                                                                                                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/requests`             | `search`, `status` (exact HTTP status, `1xx`–`5xx`, or `none`), `provider`, `path` (literal substring), `replays=true`, and `limit` (1–1000, default 100). Returns `{ requests, replayEnabled }`, newest first. `search` checks metadata and a bounded redacted body preview.    |
+| `GET /api/requests/:id`         | Returns `{ ok: true, request }` with redacted, compressed details. `?raw=true` requests the less compressed view, still subject to the startup redaction policy and byte limits.                                                                                                 |
+| `GET /api/requests/:id/curl`    | Returns `{ ok: true, command, bodyOmitted }` with a shell-quoted, always-redacted curl example.                                                                                                                                                                                  |
+| `POST /api/requests/:id/replay` | Optional JSON: `{ "overrideBody": "<text>", "overrideHeaders": { "name": "value" } }`. Use `null` to remove the body and a string array for repeated header values. Returns the core replay result, including any signature warnings and the redacted `exchange` when available. |
+| `GET /api/diff?id_a=…&id_b=…`   | Returns `added`, `removed`, and `changed` entries with JSON Pointer paths, plus a `truncated` flag.                                                                                                                                                                              |
+| `DELETE /api/requests`          | Requires `X-Kera-Confirm: clear` and `{ "confirm": true }` in the JSON body. Returns `{ deletedCount }`.                                                                                                                                                                         |
+| `GET /api/events`               | `text/event-stream`. `ready` includes `{ tunnelUrl }`; `tunnel` publishes `{ url }` on a status change (`null` when unavailable). `traffic` sends `{ captures, replays }` summaries. Empty arrays invalidate the list after a store change such as deletion.                     |
 
 Use a `Host` of `127.0.0.1` or `localhost` on the dashboard port. For mutations,
 send the matching HTTP `Origin`, `X-Kera-UI: 1`, and `Content-Type: application/json`
