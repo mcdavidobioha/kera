@@ -5,6 +5,7 @@ import { createServer, type RequestListener, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { openDatabase, RequestRepository, type RequestRecord } from '@kera-internal/core';
 import {
   CallToolResultSchema,
@@ -342,6 +343,38 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
       stderr: '',
     });
     expect(readdirSync(dataDir)).toEqual([]);
+  });
+
+  it('inspects compressed captures without a target and honors the configured expansion limit', async () => {
+    const body = gzipSync(JSON.stringify({ token: 'secret_123', padding: 'x'.repeat(4096) }));
+    seed(
+      requestRecord({
+        responseHeaders: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
+        responseBody: body,
+        responseBodySize: body.length,
+      }),
+    );
+
+    const inspected = await run('inspect', 'capture-1', '--json');
+    expect(inspected.code).toBe(0);
+    expect(JSON.parse(inspected.stdout)).toMatchObject({
+      ok: true,
+      request: { responseBody: { format: 'json', value: { token: '[REDACTED]' } } },
+    });
+    expect(inspected.stdout).not.toContain('secret_123');
+
+    const limited = launch(['inspect', 'capture-1', '--json'], { KERA_MAX_BODY_BYTES: '256' });
+    expect(await limited.closed).toEqual({ code: 0, signal: null });
+    expect(JSON.parse(limited.stdout())).toMatchObject({
+      ok: true,
+      request: {
+        responseBody: {
+          format: 'omitted',
+          reason:
+            'Compressed (gzip) body could not be safely decompressed within inspection limit.',
+        },
+      },
+    });
   });
 
   it('lists matching traffic before the limit and inspects bounded, redacted captures', async () => {

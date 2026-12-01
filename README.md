@@ -259,6 +259,9 @@ Omit `older_than_minutes` to preview all stored traffic.
 `clear_traffic` reports the requested scope even if a confirmed deletion fails.
 `inspect_request` with `raw: true` shows more detail within a byte limit. By default, it still
 redacts sensitive values and re-serializes JSON for display without changing the capture in SQLite.
+MCP, `kera inspect`, and the dashboard decode `gzip` (`x-gzip`), `deflate`, and Brotli (`br`)
+request and response bodies before redaction. Corrupt streams and bodies that expand past the
+inspection limit are omitted.
 Replays never follow redirects. `diff_payloads` requires complete UTF-8 JSON bodies with no
 content encoding other than `identity` and masks recognized credential and signature fields.
 
@@ -276,7 +279,7 @@ content encoding other than `identity` and masks recognized credential and signa
 | `--ui-port <number>`   | `KERA_UI_PORT`             | `4040`       | Dashboard port for `kera ui` or `kera listen --dashboard`; loopback only.          |
 | `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).                                 |
 | `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum retained captures, including failures.                                     |
-| `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                                         |
+| `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`); also caps inspection decompression.     |
 | `--log-level <lvl>`    | `KERA_LOG_LEVEL`           | `info`       | `info` and `debug` show readiness on `stderr`; `warn` and `error` suppress it.     |
 | —                      | `KERA_REDACTION_POLICY`    | `redact`     | Set `allow-unredacted-raw` only if raw inspection may expose sensitive data.       |
 

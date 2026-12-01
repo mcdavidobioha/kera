@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import {
   CallToolResultSchema,
   InitializeResultSchema,
@@ -229,6 +230,8 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       replayOf: string | undefined;
       exampleHeaders: string[] | undefined;
     }[] = [];
+    const upstreamBody = JSON.stringify({ ok: true, token: fixtureSecret });
+    const gzippedResponse = gzipSync(upstreamBody);
     const upstream = await listen((request, response) => {
       void buffer(request).then(
         (bytes) => {
@@ -242,12 +245,14 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
             .writeHead(201, [
               'Content-Type',
               'application/json',
+              'Content-Encoding',
+              'gzip',
               'Set-Cookie',
               'one=fake',
               'Set-Cookie',
               'two=fake',
             ])
-            .end('{"ok":true}');
+            .end(gzippedResponse);
         },
         () => response.destroy(),
       );
@@ -317,7 +322,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       body: original,
     });
     expect(response.status).toBe(201);
-    await response.text();
+    expect(await response.text()).toBe(upstreamBody);
     const listed = await app.call('list_requests', {
       status: 201,
       path_contains: '/hook',
@@ -333,7 +338,8 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       ok: true,
       request: {
         requestHeaders: { authorization: '[REDACTED]' },
-        responseHeaders: { 'set-cookie': ['[REDACTED]', '[REDACTED]'] },
+        responseHeaders: { 'content-encoding': 'gzip', 'set-cookie': ['[REDACTED]', '[REDACTED]'] },
+        responseBody: { format: 'text', value: '{"ok":true,"token":"[REDACTED]"}' },
         rawQuery: 'token=%5BREDACTED%5D',
       },
     });

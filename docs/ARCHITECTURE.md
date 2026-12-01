@@ -153,7 +153,11 @@ const result = latest && service.inspectRequest(latest.id);
 - Operational failures in inspection and deletion return `{ ok: false, error: { code: 'OPERATION_FAILED', message } }`
   with a safe message and a stderr diagnostic. Neither includes a filesystem path or stack trace.
 
-Inspection redacts before compression. The compressed view removes low-signal browser and
+Inspection decodes `gzip` (including `x-gzip`), `deflate`, and Brotli (`br`) before applying
+redaction and reducing the preview. Decoding is limited to a single compression coding per body
+and at most `min(maxBodyBytes, 1 MiB)` of output. Corrupt, incomplete, and oversized compressed
+bodies are omitted. Headers and byte counts still describe the original capture.
+The compressed view removes low-signal browser and
 cache headers and connection framing headers, prioritizes diagnostic and webhook headers, and
 extracts text and title from HTML responses using an inert parser. Markup, scripts, styles, and
 comments are excluded from the HTML
@@ -163,7 +167,8 @@ and limit nesting and total nodes. Large JSON previews can fall back to bounded 
 `raw: true` skips noisy-header filtering, HTML summarization, and JSON structural compaction.
 It returns UTF-8 body text and re-serializes parsed JSON when redaction is enabled. Opaque bodies are
 represented by size and an omission reason by default, or a bounded base64 prefix when the
-operator allows unredacted raw output. Both modes adjust body display and metadata to bound the
+operator allows unredacted raw output. Known compressed bodies that fail decompression are always
+omitted. Both modes adjust body display and metadata to bound the
 entire serialized inspection to 24 KiB (compressed) or 64 KiB (raw); body previews have separate
 4 KiB or 16 KiB budgets per side. At most 1 MiB of stored bytes per side is considered for text
 or JSON processing. See [inspection redaction](SECURITY.md#inspection-redaction) for rules.

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { gzipSync } from 'node:zlib';
 import {
   closeProxy,
   KeraService,
@@ -240,6 +241,31 @@ it('shows distinct request and upstream bodies in the inspector and copies only 
     .poll(() => clipboard.readText())
     .toContain(`--data-raw '${JSON.stringify(requestBody)}'`);
   expect(await clipboard.readText()).not.toContain('upstream-only');
+});
+
+it('renders redacted JSON from a gzipped response in the Response tab', async () => {
+  const { url, repository } = await setup();
+  const gzip = gzipSync('{ "ok": true, "token": "secret_123" }');
+  repository.insert(
+    requestRecord({
+      id: 'gzip',
+      timestamp: Date.now(),
+      path: '/compressed',
+      responseHeaders: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
+      responseBody: gzip,
+      responseBodySize: gzip.length,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#requests button')?.textContent).toBe('/compressed');
+  button('#requests button')?.click();
+  await expect
+    .poll(() => document.getElementById('inspect-title')?.textContent)
+    .toBe('POST /compressed');
+  button('#tab-response')?.click();
+  expect(document.querySelector('#inspect-content pre')?.textContent).toBe(
+    JSON.stringify({ ok: true, token: '[REDACTED]' }, null, 2),
+  );
 });
 
 it('refreshes the live list for local captures, replays and external writes, and respects Pause', async () => {
