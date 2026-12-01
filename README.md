@@ -280,6 +280,32 @@ for accepted values and storage permissions.
 
 Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsible-use guidelines.
 
+## Privacy & Data Handling
+
+- **100% local-first execution:** Kera runs on your machine without Kera cloud servers,
+  user accounts, analytics, cloud sync, or telemetry. The Kera runtime sends **0 bytes** to
+  Kera infrastructure. The local dashboard serves its own assets and uses system fonts:
+  no external asset CDN calls.
+- **Storage and deletion:** Kera stores captures in `~/.kera/traffic.db` by default (`0600`
+  on POSIX). The database can contain original headers and body bytes, including secrets.
+  To delete captures, run `kera clear` and confirm, or call `clear_traffic` with
+  `confirm: true`. To remove the store, stop Kera and delete `~/.kera/` (or your configured
+  data directory).
+
+**What can leave your machine when you connect an AI client or enable a tunnel:**
+
+1. **LLM context:** When you or your editor's MCP client invokes an inspection tool, Kera
+   returns request and response excerpts over local `stdio`, redacted by default. The client
+   may include them in the context it sends to your chosen model provider (such as Anthropic
+   or OpenAI). Kera does not contact the model provider directly.
+2. **Public tunnels (`--tunnel`):** Off by default. If enabled, public webhook requests and
+   responses transit Cloudflare Quick Tunnels. `cloudflared` delivers requests to your
+   local `127.0.0.1` listener.
+
+Kera forwards and replays requests to your configured upstream, so a remote target receives
+that traffic even without a tunnel. See [the security guide](docs/SECURITY.md) and the
+[Privacy and Data Handling wiki page](https://github.com/mcdavidobioha/kera/wiki/Privacy-and-Data-Handling).
+
 ---
 
 ## Ecosystem Roadmap
