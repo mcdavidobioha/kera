@@ -323,7 +323,7 @@ Key repository invariants enforced by `AGENTS.md`:
 3. Preserve raw request bytes and normalize headers to lowercase multi-value maps.
 4. Keep redaction centralized and enforce SSRF/loop protections on every replay.
 5. Keep MCP `stdout` strictly protocol-clean (all logs to `stderr`).
-6. Commit and push completed milestones after `pnpm run check` passes (pushing directly to `main` during initial core implementation, and switching to `feat/milestone-*` branches with Pull Requests once `main` branch protection is active).
+6. Work on feature branches. After `pnpm run check` passes, push the branch and open a pull request into protected `main`. Squash-merge after the required checks pass and review threads are resolved.
 
 ---
 
