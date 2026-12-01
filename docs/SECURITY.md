@@ -3,12 +3,33 @@
 ## Threat Model & Guardrails
 
 1. **Network Exposure:** Kera binds to `127.0.0.1` by default. Public HTTPS forwarding is off unless the operator opts in.
-2. **SSRF & Redirect Protection:** Phase 1 restricts `replay_request` strictly to the startup-configured target URL. Arbitrary hosts are rejected, redirects to untrusted destinations are blocked, and timeouts/size caps prevent resource exhaustion.
+2. **SSRF & Redirect Protection:** Replay is restricted to the configured target origin. Replays
+   never follow redirects, and timeouts and size caps bound resource use.
 3. **Forwarding Loop Prevention:** Startup validates that the target URL does not resolve to Kera's own listener, and `x-kera-hop` headers prevent recursive proxy loops.
 4. **Secret Redaction:** The application service applies the same redaction rules to request and
    response inspection output. Captured data is untrusted, including text found in error pages.
-5. **Local Data Sensitivity:** SQLite retains the original headers and captured bytes in
-   `~/.kera/`. `KeraService.clearTraffic()` deletes captures; inspection never writes to SQLite.
+5. **Local Data Sensitivity:** SQLite retains the original headers and captured body bytes.
+   Inspection does not change the stored data.
+
+## Local data and disclosure
+
+Kera has no hosted capture store, cloud sync, analytics, or telemetry. By default, captures
+are stored in `~/.kera/traffic.db`. On POSIX, the directory uses mode `0700` and the database
+and its SQLite sidecars use `0600`. Kera keeps the newest 1,000 captures by default, including
+failures and replays. See [Configuration](CONFIGURATION.md) for storage settings.
+
+To delete captures, run `kera clear` and confirm or call `clear_traffic` with `confirm: true`.
+These actions delete SQLite rows and do not securely erase the underlying files. To remove
+the database and its sidecars, stop every Kera process using the store and delete `~/.kera/`
+or your configured data directory. Local deletion does not remove copies already exported,
+backed up, or shared with other services.
+
+Kera returns MCP tool results over local `stdio`. Your client may send results to its model
+provider or retain them in logs. Kera does not contact model providers directly. Inspection
+redaction does not apply to forwarded or replayed traffic, which can leave your machine if
+you configure a remote target. See
+[Privacy and Data Handling](https://github.com/mcdavidobioha/kera/wiki/Privacy-and-Data-Handling)
+for responsible use and third-party data handling.
 
 ## Public tunnels
 
@@ -19,12 +40,12 @@ listener through `cloudflared`. Requests and responses transit Cloudflare. The r
 assigned URL is public and carries no authentication. Anyone who can reach it can send
 requests to **every route** served by the configured upstream through Kera.
 
-Use a development target with test data. Keep application authentication or webhook
-signature verification enabled and avoid exposing administrative routes, debug endpoints,
-or real credentials. MCP redaction protects inspection output; it does not sanitize
-proxied traffic, `cloudflared` logs beyond recognized URL credentials, or the SQLite store.
-The tunnel exposes the HTTP proxy only; MCP remains on stdio. Stop the MCP process when
-finished, and remove the temporary URL from any webhook provider configuration.
+Use a development target with test data. Keep application authentication and webhook
+signature verification enabled in your upstream app. Avoid exposing administrative routes,
+debug endpoints, or real credentials. MCP redaction protects inspection output; it does not
+sanitize proxied traffic, `cloudflared` logs beyond recognized URL credentials, or the SQLite
+store. The tunnel exposes the HTTP proxy only; MCP remains on `stdio`. Stop the Kera process
+running the tunnel when finished, and remove the temporary URL from webhook provider settings.
 
 ## Local dashboard
 
@@ -39,6 +60,7 @@ local processes able to connect to the port can access it.
   `"confirm": true`. The browser prompts before sending the request.
 - Captured data is rendered as text. Responses are marked `no-store` and same-origin, and
   the dashboard's Content Security Policy blocks framing, inline code, and external resources.
+  The dashboard serves its bundled assets locally and uses system fonts.
 - The inspector reuses the core redaction policy. Raw previews can expose secrets only when
   `KERA_REDACTION_POLICY=allow-unredacted-raw` is set. Stream events contain the same metadata
   as list results; they omit bodies, headers, and query strings.
