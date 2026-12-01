@@ -81,8 +81,10 @@ The dashboard adapter validates HTTP inputs, serves bundled static assets, and c
 `KeraService` directly. While browser clients are connected, one timer checks the SQLite
 traffic version every 250 ms. This combines SQLite's connection-local `total_changes()`
 with `PRAGMA data_version` so both same-process and other-process writes trigger updates.
-The adapter sends new summaries and invalidations through SSE, and the browser reloads
-the current filtered list. Each reconnect takes a fresh snapshot. See [Dashboard API](DASHBOARD.md#local-api).
+The adapter sends new summaries, invalidations, and live tunnel URL changes through SSE.
+The browser reloads the filtered list unless paused. The dashboard requests bounded
+body search and curl export through core; both use redacted previews. On reconnect,
+the browser takes a fresh snapshot. See [Dashboard API](DASHBOARD.md#local-api).
 
 ## Reverse proxy and capture
 

@@ -52,6 +52,7 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}) {
     Object.entries(process.env).filter(([key]) => !key.startsWith('KERA_')),
   );
   const child = spawn(process.execPath, [executable, ...args], {
+    cwd: dataDir,
     env: { ...env, KERA_DATA_DIR: dataDir, ...settings },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -109,10 +110,10 @@ function seed(...records: RequestRecord[]) {
 }
 
 describe('built standalone CLI', { timeout: 20_000 }, () => {
-  it('serves the packaged dashboard without a proxy, using the shared database and port setting', async () => {
+  it('serves the bundled dashboard and API from an isolated working directory', async () => {
     seed(requestRecord({ id: 'already-stored' }));
     const ui = await reserveProxyPort();
-    const app = launch(['ui'], { KERA_UI_PORT: String(ui.port) });
+    const app = launch(['ui', '--port', String(ui.port)]);
     await vi.waitFor(
       () => {
         expect(app.stderr()).toContain(`Kera dashboard: ${ui.url}`);
@@ -121,12 +122,19 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
         timeout: 5000,
       },
     );
-    expect(await (await fetch(`${ui.url}/api/requests`)).json()).toMatchObject({
+    const html = await fetch(ui.url);
+    expect(html.status).toBe(200);
+    expect(await html.text()).toContain('Request stream');
+    const list = await fetch(`${ui.url}/api/requests`);
+    expect(list.status).toBe(200);
+    expect(await list.json()).toMatchObject({
       requests: [{ id: 'already-stored' }],
       replayEnabled: false,
     });
     expect((await fetch(`${ui.url}/app.js`)).status).toBe(200);
-    expect((await fetch(`${ui.url}/kera-icon.svg`)).status).toBe(200);
+    for (const asset of ['providers.js', 'kera-icon-dark.svg', 'kera-icon-light.svg']) {
+      expect((await fetch(`${ui.url}/${asset}`)).status).toBe(200);
+    }
     const live = await fetch(`${ui.url}/api/events`);
     expect(live.status).toBe(200);
     app.child.kill('SIGTERM');

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KeraService, openDatabase, RequestRepository } from '@kera-internal/core';
 import { afterEach, expect, it } from 'vitest';
+import { z } from 'zod';
+import type { TunnelStatus } from '../../core/src/tunnel/tunnel-provider.js';
 import { requestRecord } from '../../../tests/fixtures/request-record.js';
 import { startDashboard } from '../src/index.js';
 
@@ -41,7 +43,13 @@ async function setup({
   target,
   raw,
   self = false,
-}: { target?: string; raw?: boolean; self?: boolean } = {}) {
+  tunnel,
+}: {
+  target?: string;
+  raw?: boolean;
+  self?: boolean;
+  tunnel?: { getStatus(): TunnelStatus };
+} = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
     rmSync(dir, { recursive: true, force: true });
@@ -72,17 +80,21 @@ async function setup({
   );
   const socket = await localServer();
   await socket.close();
-  const service = new KeraService(repository, {
-    redactionPolicy: raw ? 'allow-unredacted-raw' : 'redact',
-    ...(target || self
-      ? {
-          targetUrl: self ? socket.url : target,
-          listenHost: host,
-          listenPort: 4000,
-          maxBodyBytes: 4096,
-        }
-      : {}),
-  });
+  const service = new KeraService(
+    repository,
+    {
+      redactionPolicy: raw ? 'allow-unredacted-raw' : 'redact',
+      ...(target || self
+        ? {
+            targetUrl: self ? socket.url : target,
+            listenHost: host,
+            listenPort: 4000,
+            maxBodyBytes: 4096,
+          }
+        : {}),
+    },
+    tunnel,
+  );
   const dashboard = await startDashboard(service, { port: socket.port });
   cleanup.push(() => dashboard.close());
   return { ...dashboard, dir, repository };
@@ -134,7 +146,9 @@ it('serves local assets and filters by search, status class, provider, path and 
     'stream.js',
     'shared.js',
     'style.css',
-    'kera-icon.svg',
+    'providers.js',
+    'kera-icon-dark.svg',
+    'kera-icon-light.svg',
   ]) {
     const response = await fetch(`${url}/${asset}`);
     expect(response.status).toBe(200);
@@ -152,6 +166,71 @@ it('serves local assets and filters by search, status class, provider, path and 
   for (const query of ['limit=0', 'limit=1&limit=2', 'status=no', 'provider=']) {
     expect((await fetch(`${url}/api/requests?${query}`)).status).toBe(400);
   }
+});
+
+it('searches redacted request bodies before limiting results and filters linked replays', async () => {
+  const { url, repository } = await setup({ raw: true });
+  repository.insert(
+    requestRecord({
+      id: 'linked',
+      replayedFromId: 'signed',
+      responseStatus: 200,
+      timestamp: Date.now(),
+    }),
+  );
+  expect(await (await fetch(`${url}/api/requests?search=AMOUNT&limit=1`)).json()).toMatchObject({
+    requests: [{ id: 'signed' }],
+  });
+  expect(
+    await (await fetch(`${url}/api/requests?search=fixture-body-secret`)).json(),
+  ).toMatchObject({
+    requests: [],
+  });
+  expect(await (await fetch(`${url}/api/requests?replays=true&status=2xx`)).json()).toMatchObject({
+    requests: [{ id: 'linked' }],
+  });
+});
+
+it('exports a shell-quoted redacted curl command and keeps @-prefixed payloads literal', async () => {
+  const { url, repository } = await setup({ raw: true, target: 'http://127.0.0.1:3000' });
+  const signed = await fetch(`${url}/api/requests/signed/curl`);
+  expect(signed.status).toBe(200);
+  const exported = await signed.text();
+  expect(exported).not.toContain('fixture-');
+  const curlResult = z.object({ command: z.string(), bodyOmitted: z.boolean() });
+  const signedCurl = curlResult.parse(JSON.parse(exported));
+  expect(signedCurl.command).toContain(
+    'http://127.0.0.1:3000/webhooks/stripe?token=%5BREDACTED%5D',
+  );
+  expect(signedCurl.bodyOmitted).toBe(false);
+  const literal = "@file'$(literal)";
+  repository.insert(
+    requestRecord({
+      id: 'literal',
+      requestHeaders: { 'content-type': 'text/plain', host: 'example.test', 'x-kera-hop': '1' },
+      requestBody: Buffer.from(literal),
+      requestBodySize: Buffer.byteLength(literal),
+    }),
+  );
+  const copy = await (await fetch(`${url}/api/requests/literal/curl`)).text();
+  expect(curlResult.parse(JSON.parse(copy)).command).toContain(`--data-raw '@file'"'"'$(literal)'`);
+  expect(copy).not.toMatch(/example\.test|x-kera-hop/);
+});
+
+it('broadcasts tunnel activation and removal without requiring a traffic write', async () => {
+  let status: TunnelStatus = { state: 'starting' };
+  const { url } = await setup({
+    target: 'http://127.0.0.1:3000',
+    tunnel: { getStatus: () => status },
+  });
+  const next = await subscribe(url);
+  expect(await next()).toContain('{"tunnelUrl":null}');
+  status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
+  expect(await next()).toContain(
+    'event: tunnel\ndata: {"url":"https://fixture.trycloudflare.com"}',
+  );
+  status = { state: 'failed', message: 'fixture' };
+  expect(await next()).toContain('event: tunnel\ndata: {"url":null}');
 });
 
 it.each([false, true])(

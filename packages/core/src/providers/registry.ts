@@ -3,21 +3,35 @@ import { github } from './github.js';
 import { lemonsqueezy } from './lemonsqueezy.js';
 import { paddle } from './paddle.js';
 import { paystack } from './paystack.js';
-import type { WebhookProvider } from './provider.js';
+import { readEventField, signedProvider, type WebhookProvider } from './provider.js';
 import { shopify } from './shopify.js';
 import { stripe } from './stripe.js';
-import { svix } from './svix.js';
+import { brandedSvixProviders, svix } from './svix.js';
 import { twilio } from './twilio.js';
 
 const builtInProviders: readonly WebhookProvider[] = [
   stripe,
   github,
   shopify,
+  ...brandedSvixProviders,
   svix,
   twilio,
   paystack,
   paddle,
   lemonsqueezy,
+  signedProvider('slack', 'x-slack-signature', 'type'),
+  signedProvider('linear', 'linear-signature', 'type'),
+  {
+    name: 'flutterwave',
+    signatureHeaders: ['flutterwave-signature', 'verif-hash'],
+    detect(headers, body) {
+      if (!this.signatureHeaders?.some((header) => Object.hasOwn(headers, header))) {
+        return { matched: false };
+      }
+      const eventType = readEventField(body, 'type') ?? readEventField(body, 'event');
+      return eventType ? { matched: true, eventType } : { matched: true };
+    },
+  },
 ];
 const maxEventBodyBytes = 1024 * 1024;
 

@@ -27,6 +27,37 @@ export function notice(id, message, error = false) {
   node.classList.toggle('error', error);
 }
 
+export function pressed(group, selected) {
+  for (const option of group.querySelectorAll('button')) {
+    option.setAttribute('aria-pressed', String(option === selected));
+  }
+}
+
+const copyTimers = new WeakMap();
+export async function copyText(control, text, label) {
+  await navigator.clipboard.writeText(text);
+  clearTimeout(copyTimers.get(control));
+  control.textContent = 'Copied';
+  copyTimers.set(
+    control,
+    setTimeout(() => {
+      control.textContent = label();
+      copyTimers.delete(control);
+    }, 1200),
+  );
+}
+
+export function copyButton(label, text) {
+  const control = button(label, async () => {
+    try {
+      await copyText(control, text, () => label);
+    } catch {
+      notice('announcement', 'Clipboard access failed. Copy the displayed value manually.', true);
+    }
+  });
+  return control;
+}
+
 export async function api(path, options) {
   const response = await fetch(path, options);
   const result = await response.json();

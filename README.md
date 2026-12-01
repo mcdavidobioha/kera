@@ -1,8 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/kera-logo-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/logos/kera-logo-light.svg" />
-    <img alt="Kera — Local Webhook & Network Antenna for AI Coding Agents" src="assets/logos/kera-logo-dark.svg" width="320" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/logos/kera-logo-dark.svg" />
+    <img alt="Kera — Local Webhook & Network Antenna for AI Coding Agents" src="https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/logos/kera-logo-light.svg" width="320" />
   </picture>
 
   <h3>Your local webhook and network antenna for AI coding agents.</h3>
@@ -11,7 +10,6 @@
   <p>
     <a href="https://www.npmjs.com/package/kera-mcp"><img src="https://img.shields.io/npm/v/kera-mcp?color=10B981&label=npm" alt="npm version" /></a>
     <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
-    <a href="https://glama.ai/mcp/servers/mcdavidobioha/kera"><img src="https://glama.ai/mcp/servers/mcdavidobioha/kera/badge" alt="Glama MCP Server" /></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
   </p>
@@ -185,14 +183,20 @@ gracefully. `kera stop --all` stops all instances in the current `KERA_DATA_DIR`
 
 ### Open the local dashboard
 
+Install `kera-terminal` from npm, then start the dashboard with your app running on port `3000`:
+
 ```bash
+npm install -g kera-terminal
 kera listen 3000 --dashboard
 # Or, with an existing Kera proxy:
 kera ui
 ```
 
 Open **http://127.0.0.1:4040** to watch incoming requests, inspect redacted exchanges, replay
-original or edited payloads, and compare their JSON keys. `kera ui --target 3000` enables
+original or edited payloads, and compare their JSON keys. The dashboard includes provider icons
+and Light, Dark, and System themes. Press `/` or `⌘K` to search, `j`/`k` or the arrow keys to
+select a capture, `r` to replay, `c` to copy a redacted curl command, and `Esc` to close a panel.
+`kera ui --target 3000` enables
 replay when running the dashboard separately. Set `--ui-port` or `KERA_UI_PORT` to change
 the dashboard port. See the [dashboard guide](docs/DASHBOARD.md).
 
@@ -300,7 +304,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 | [docs/DASHBOARD.md](docs/DASHBOARD.md)                 | Dashboard setup, debugging workflow, and REST/SSE API            |
 | [docs/MCP_SETUP.md](docs/MCP_SETUP.md)                 | Detailed setup instructions for supported MCP clients            |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md)         | Flags, environment variables, storage paths, and limits          |
-| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Eight webhook providers, replay warnings, and extension guide    |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Webhook providers, replay warnings, and extension guide          |
 | [docs/SECURITY.md](docs/SECURITY.md)                   | Redaction policy, SSRF protections, and local data handling      |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)             | Local development setup, testing, and npm publishing workflow    |
 | [docs/GITHUB_PUBLISHING.md](docs/GITHUB_PUBLISHING.md) | GitHub Actions and npm Trusted Publishing                        |
