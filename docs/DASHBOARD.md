@@ -26,6 +26,9 @@ to `127.0.0.1`. In standalone mode, set `--target` or `KERA_TARGET_URL` to enabl
 replay; if a separate local proxy uses a custom port, set `KERA_LISTEN_PORT` to
 that port so core replay excludes it.
 
+Use `kera stop --port 4040` to stop a registered dashboard on the default port. If the
+dashboard shares a `kera listen --dashboard` process, this also stops that process's proxy.
+
 ## Control the live feed
 
 - Use **All**, **2xx**, **4xx**, **5xx**, or **Replays** and the provider dropdown.

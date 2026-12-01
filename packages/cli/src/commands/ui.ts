@@ -1,4 +1,4 @@
-import { aborted } from 'node:util';
+import { once } from 'node:events';
 import {
   DASHBOARD_HOST,
   loadUiPort,
@@ -56,6 +56,7 @@ export async function ui(args: string[]): Promise<void> {
   if (config) await checkDashboardTarget(config, port);
   const traffic = openTraffic(config);
   const controller = new AbortController();
+  const stopped = once(controller.signal, 'abort');
   const stop = () => {
     controller.abort();
   };
@@ -77,7 +78,7 @@ export async function ui(args: string[]): Promise<void> {
           stop,
         );
         console.error(`Kera dashboard: ${dashboard.url}`);
-        await aborted(controller.signal, dashboard);
+        await stopped;
       }
     } finally {
       await dashboard.close();

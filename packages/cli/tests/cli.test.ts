@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openDatabase, RequestRepository, type RequestRecord } from '@kera-internal/core';
 import {
   CallToolResultSchema,
@@ -47,11 +47,11 @@ afterEach(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function launch(args: string[], settings: NodeJS.ProcessEnv = {}) {
+function launch(args: string[], settings: NodeJS.ProcessEnv = {}, nodeFlags: string[] = []) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.startsWith('KERA_')),
   );
-  const child = spawn(process.execPath, [executable, ...args], {
+  const child = spawn(process.execPath, [...nodeFlags, executable, ...args], {
     cwd: dataDir,
     env: { ...env, KERA_DATA_DIR: dataDir, ...settings },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -175,6 +175,45 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
       { timeout: 5000 },
     );
     app.child.kill('SIGTERM');
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+  });
+
+  it('stops a standalone dashboard after garbage collection', async () => {
+    const preload = join(dataDir, 'collect-garbage.mjs');
+    writeFileSync(
+      preload,
+      `process.stdin.once('data', () => {
+  globalThis.gc();
+  process.stdin.destroy();
+  process.stderr.write('Garbage collection complete\\n');
+});
+`,
+    );
+    const dashboard = await reserveProxyPort();
+    const app = launch(['ui', '--port', String(dashboard.port)], {}, [
+      '--expose-gc',
+      '--import',
+      pathToFileURL(preload).href,
+    ]);
+    await vi.waitFor(
+      () => {
+        expect(app.stderr()).toContain(`Kera dashboard: ${dashboard.url}`);
+      },
+      { timeout: 5000 },
+    );
+    app.child.stdin.write('collect\n');
+    await vi.waitFor(
+      () => {
+        expect(app.stderr()).toContain('Garbage collection complete');
+      },
+      { timeout: 5000 },
+    );
+
+    const stopped = await run('stop', '--port', String(dashboard.port), '--json');
+    expect(JSON.parse(stopped.stdout)).toEqual({
+      ok: true,
+      results: [{ pid: app.child.pid, state: 'stopped' }],
+    });
     expect(await app.closed).toEqual({ code: 0, signal: null });
   });
 
