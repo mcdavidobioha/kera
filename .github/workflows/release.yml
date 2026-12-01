@@ -20,15 +20,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           # pnpm 10 delegates publishing to npm, which needs OIDC support.
           node-version: 24
@@ -41,11 +41,12 @@ jobs:
 
       - name: Create Release Pull Request or Publish to npm
         id: changesets
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
-          commit: 'chore(release): version packages'
-          title: 'chore(release): version packages'
-          version: pnpm changeset version
-          publish: pnpm changeset publish
+          commit-message: 'chore(release): version packages'
+          pr-title: 'chore(release): version packages'
+          version-script: pnpm changeset version
+          publish-script: pnpm changeset publish
+          github-token: ${{ secrets.GITHUB_TOKEN }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
