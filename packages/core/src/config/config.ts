@@ -12,6 +12,18 @@ const decimalInteger = (schema: z.ZodNumber) =>
 
 export const redactionPolicySchema = z.enum(['redact', 'allow-unredacted-raw']).default('redact');
 export type RedactionPolicy = z.output<typeof redactionPolicySchema>;
+export const DASHBOARD_HOST = '127.0.0.1';
+const uiPortSchema = decimalInteger(z.number().min(1).max(65_535)).default(4040);
+
+export function loadUiPort(value?: string, env: NodeJS.ProcessEnv = process.env): number {
+  const port = uiPortSchema.safeParse(value ?? env.KERA_UI_PORT);
+  if (!port.success) {
+    throw new Error(
+      'Dashboard port (--ui-port / KERA_UI_PORT) must be an integer from 1 to 65535.',
+    );
+  }
+  return port.data;
+}
 
 const storageSchema = z.object({
   dataDir: dataDirSchema.default(DEFAULT_DATA_DIR),

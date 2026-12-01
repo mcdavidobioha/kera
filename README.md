@@ -174,6 +174,19 @@ The standalone `kera-terminal` package shares `~/.kera/traffic.db` with MCP. The
 public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide](docs/CLI.md)
 for replay, cleanup, and terminal shortcuts.
 
+### Open the local dashboard
+
+```bash
+kera listen 3000 --dashboard
+# Or, with an existing Kera proxy:
+kera ui
+```
+
+Open **http://127.0.0.1:4040** to watch incoming requests, inspect redacted exchanges, replay
+original or edited payloads, and compare their JSON keys. `kera ui --target 3000` enables
+replay when running the dashboard separately. Set `--ui-port` or `KERA_UI_PORT` to change
+the dashboard port. See the [dashboard guide](docs/DASHBOARD.md).
+
 ### MCP directories & registries
 
 Kera is listed in the public MCP directories:
@@ -229,6 +242,7 @@ content encoding other than `identity` and masks recognized credential and signa
 | `--port <number>`      | `KERA_LISTEN_PORT`         | `4000`       | Local port Kera listens on.                                                    |
 | `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                                |
 | `--tunnel`             | `KERA_TUNNEL`              | `false`      | Opt in to a public Quick Tunnel. Requires `cloudflared` and `127.0.0.1`.       |
+| `--ui-port <number>`   | `KERA_UI_PORT`             | `4040`       | Dashboard port for `kera ui` or `kera listen --dashboard`; loopback only.      |
 | `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).                             |
 | `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum retained captures, including failures.                                 |
 | `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`).                                     |
@@ -259,7 +273,7 @@ Kera is built around a single core engine (`packages/core/`) shared by its adapt
 - **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents, published as `kera-mcp@0.3.0`.
 - **Phase 1.5 — Tunnels, Claude Code plugin, and MCP listings (Complete):** Opt-in Cloudflare Quick Tunnels, a Claude Code marketplace plugin, and listings on Glama and the Official MCP Registry.
 - **Phase 2 — `kera-terminal`:** Standalone terminal commands and interactive live feed.
-- **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
+- **Phase 3 — Kera Dashboard:** Local browser UI (`127.0.0.1:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 
@@ -271,6 +285,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.
 | :----------------------------------------------------- | :--------------------------------------------------------------- |
 | [docs/DESIGN.md](docs/DESIGN.md)                       | Engineering design, product phases, and technical specifications |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)           | Module boundaries, request lifecycle, and SQLite schema          |
+| [docs/DASHBOARD.md](docs/DASHBOARD.md)                 | Dashboard setup, debugging workflow, and REST/SSE API            |
 | [docs/MCP_SETUP.md](docs/MCP_SETUP.md)                 | Detailed setup instructions for supported MCP clients            |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md)         | Flags, environment variables, storage paths, and limits          |
 | [docs/PROVIDERS.md](docs/PROVIDERS.md)                 | Eight webhook providers, replay warnings, and extension guide    |

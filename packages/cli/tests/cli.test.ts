@@ -100,6 +100,67 @@ function seed(...records: RequestRecord[]) {
 }
 
 describe('built standalone CLI', { timeout: 20_000 }, () => {
+  it('serves the packaged dashboard without a proxy, using the shared database and port setting', async () => {
+    seed(requestRecord({ id: 'already-stored' }));
+    const ui = await reserveProxyPort();
+    const app = launch(['ui'], { KERA_UI_PORT: String(ui.port) });
+    await vi.waitFor(
+      () => {
+        expect(app.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+      },
+      {
+        timeout: 5000,
+      },
+    );
+    expect(await (await fetch(`${ui.url}/api/requests`)).json()).toMatchObject({
+      requests: [{ id: 'already-stored' }],
+      replayEnabled: false,
+    });
+    expect((await fetch(`${ui.url}/app.js`)).status).toBe(200);
+    expect((await fetch(`${ui.url}/kera-icon.svg`)).status).toBe(200);
+    const live = await fetch(`${ui.url}/api/events`);
+    expect(live.status).toBe(200);
+    app.child.kill('SIGTERM');
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    await live.text();
+  });
+
+  it('starts the dashboard alongside the proxy and keeps their ports separate', async () => {
+    const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+    const proxy = await reserveProxyPort();
+    const ui = await reserveProxyPort();
+    const app = launch(
+      [
+        'listen',
+        upstream.url,
+        '--port',
+        String(proxy.port),
+        '--dashboard',
+        '--ui-port',
+        String(ui.port),
+      ],
+      { KERA_UI_PORT: 'invalid-env-port' },
+    );
+    await vi.waitFor(
+      () => {
+        expect(app.stderr()).toContain('Kera listening');
+      },
+      { timeout: 5000 },
+    );
+    expect((await fetch(`${proxy.url}/dashboard-test`)).status).toBe(202);
+    await vi.waitFor(
+      async () => {
+        expect(await (await fetch(`${ui.url}/api/requests`)).json()).toMatchObject({
+          replayEnabled: true,
+          requests: [{ path: '/dashboard-test', responseStatus: 202 }],
+        });
+      },
+      { timeout: 5000 },
+    );
+    app.child.kill('SIGTERM');
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+  });
+
   it('keeps help, version, and argument errors in JSON when requested', async () => {
     const help = await run('requests', '--json', '--help');
     expect(help.code).toBe(0);

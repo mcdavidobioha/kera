@@ -71,6 +71,7 @@ export interface ReplayDestination {
 
 export async function resolveReplayDestination(
   config: ReplayTargetConfig,
+  additionalListener?: Pick<KeraConfig, 'listenHost' | 'listenPort'>,
 ): Promise<ReplayDestination> {
   const target = parseTargetUrl(config.targetUrl);
   const host = canonicalHost(target.hostname);
@@ -93,6 +94,7 @@ export async function resolveReplayDestination(
     (host === 'localhost' ? addresses.find((ip) => isIP(ip) === 4) : undefined) ?? addresses[0];
   if (address === undefined) throw new Error('The configured replay target has no addresses.');
   await rejectSelfTarget(config, target, addresses);
+  if (additionalListener) await rejectSelfTarget(additionalListener, target, addresses);
 
   const family = isIP(address) === 4 ? 4 : 6;
   const port = target.port ? Number(target.port) : target.protocol === 'https:' ? 443 : 80;

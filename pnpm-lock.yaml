@@ -78,6 +78,9 @@ importers:
       '@kera-internal/core':
         specifier: workspace:*
         version: link:../core
+      '@kera-internal/dashboard':
+        specifier: workspace:*
+        version: link:../dashboard
 
   packages/core:
     dependencies:
@@ -96,6 +99,15 @@ importers:
       parse5:
         specifier: ^7.3.0
         version: 7.3.0
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/dashboard:
+    dependencies:
+      '@kera-internal/core':
+        specifier: workspace:*
+        version: link:../core
       zod:
         specifier: ^3.24.1
         version: 3.25.76

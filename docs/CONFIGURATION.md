@@ -50,3 +50,7 @@ received. If the target port matches the listener, Kera checks for an address ov
 effective HTTP or HTTPS port and the resolved host addresses. `localhost`, IPv4 loopback, and
 `::1` are treated as equivalent. If Kera cannot resolve a hostname needed for that check, startup
 validation fails before creating the data directory.
+
+The CLI dashboard uses `KERA_UI_PORT` (default `4040`, range `1..65535`). Override it
+with `kera ui --port <port>` or `kera listen --dashboard --ui-port <port>`. Its bind
+address is always `127.0.0.1`. See [Dashboard](DASHBOARD.md).

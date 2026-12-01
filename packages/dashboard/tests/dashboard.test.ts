@@ -1,0 +1,302 @@
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, get, type RequestListener } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KeraService, openDatabase, RequestRepository } from '@kera-internal/core';
+import { afterEach, expect, it } from 'vitest';
+import { requestRecord } from '../../../tests/fixtures/request-record.js';
+import { startDashboard } from '../src/index.js';
+
+const host = '127.0.0.1';
+const cleanup: (() => void | Promise<void>)[] = [];
+const signedBody =
+  '{ "type": "invoice.created", "token": "fixture-body-secret", "amount": 10, "old": true }\n';
+
+afterEach(async () => {
+  for (const close of cleanup.splice(0).reverse()) await close();
+});
+
+async function localServer(handler?: RequestListener) {
+  const server = createServer(handler).listen(0, host);
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Expected a local TCP port.');
+  return {
+    port: address.port,
+    url: `http://${host}:${String(address.port)}`,
+    async close() {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      });
+    },
+  };
+}
+
+async function setup({
+  target,
+  raw,
+  self = false,
+}: { target?: string; raw?: boolean; self?: boolean } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
+  cleanup.push(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const db = openDatabase(dir);
+  cleanup.push(() => {
+    db.close();
+  });
+  const repository = new RequestRepository(db, 1000);
+  repository.insert(
+    requestRecord({
+      id: 'signed',
+      provider: 'stripe',
+      eventType: 'invoice.created',
+      path: '/webhooks/stripe',
+      responseStatus: 503,
+      rawQuery: 'token=fixture-query-secret&region=eu',
+      requestHeaders: {
+        authorization: 'fixture-header-secret',
+        'stripe-signature': 'fixture-signature',
+        'content-type': 'application/json',
+        'accept-language': 'en',
+      },
+      requestBody: Buffer.from(signedBody),
+      requestBodySize: Buffer.byteLength(signedBody),
+      responseHeaders: { 'set-cookie': ['fixture-cookie-a', 'fixture-cookie-b'] },
+    }),
+  );
+  const socket = await localServer();
+  await socket.close();
+  const service = new KeraService(repository, {
+    redactionPolicy: raw ? 'allow-unredacted-raw' : 'redact',
+    ...(target || self
+      ? {
+          targetUrl: self ? socket.url : target,
+          listenHost: host,
+          listenPort: 4000,
+          maxBodyBytes: 4096,
+        }
+      : {}),
+  });
+  const dashboard = await startDashboard(service, { port: socket.port });
+  cleanup.push(() => dashboard.close());
+  return { ...dashboard, dir, repository };
+}
+
+function mutation(
+  origin: string,
+  method: string,
+  body: unknown = {},
+  headers: Record<string, string> = {},
+) {
+  return {
+    method,
+    headers: { Origin: origin, 'X-Kera-UI': '1', 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  };
+}
+
+async function subscribe(url: string) {
+  const response = await fetch(`${url}/api/events`, { signal: AbortSignal.timeout(8_000) });
+  expect(response.headers.get('content-type')).toContain('text/event-stream');
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  if (!reader) throw new Error('Expected a live event stream.');
+  cleanup.push(() => reader.cancel());
+  let buffer = '';
+  return async () => {
+    while (!buffer.includes('\n\n')) {
+      const next = await reader.read();
+      if (next.done) throw new Error('Event stream closed unexpectedly.');
+      buffer += next.value;
+    }
+    const end = buffer.indexOf('\n\n');
+    const event = buffer.slice(0, end);
+    buffer = buffer.slice(end + 2);
+    return event;
+  };
+}
+
+it('serves local assets and filters by search, status class, provider, path and limit', async () => {
+  const { url, repository } = await setup();
+  repository.insert(requestRecord({ id: 'success', path: '/health', timestamp: Date.now() }));
+  const page = await fetch(url);
+  expect(await page.text()).toContain('Request stream');
+  expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  for (const asset of [
+    'app.js',
+    'inspector.js',
+    'diff.js',
+    'stream.js',
+    'shared.js',
+    'style.css',
+    'kera-icon.svg',
+  ]) {
+    const response = await fetch(`${url}/${asset}`);
+    expect(response.status).toBe(200);
+    await response.arrayBuffer();
+  }
+  const requests = await fetch(
+    `${url}/api/requests?search=INVOICE&status=5xx&provider=stripe&path=webhooks&limit=1`,
+  );
+  expect(await requests.json()).toMatchObject({
+    replayEnabled: false,
+    requests: [{ id: 'signed', responseStatus: 503, provider: 'stripe' }],
+  });
+  const exactStatus = await fetch(`${url}/api/requests?status=200`);
+  expect(await exactStatus.json()).toMatchObject({ requests: [{ id: 'success' }] });
+  for (const query of ['limit=0', 'limit=1&limit=2', 'status=no', 'provider=']) {
+    expect((await fetch(`${url}/api/requests?${query}`)).status).toBe(400);
+  }
+});
+
+it.each([false, true])(
+  'only unmasks explicit raw inspection when policy allows it (%s)',
+  async (raw) => {
+    const { url } = await setup({ raw });
+    const compressed = await fetch(`${url}/api/requests/signed`);
+    expect(compressed.headers.get('cache-control')).toBe('no-store');
+    const preview = await compressed.text();
+    expect(preview).not.toContain('fixture-');
+    expect(JSON.parse(preview)).toMatchObject({
+      request: {
+        mode: 'compressed',
+        redacted: true,
+        responseHeaders: { 'set-cookie': ['[REDACTED]', '[REDACTED]'] },
+        requestBody: { format: 'json', value: { token: '[REDACTED]' } },
+      },
+    });
+    const expanded = await (await fetch(`${url}/api/requests/signed?raw=true`)).text();
+    expect(JSON.parse(expanded)).toMatchObject({
+      request: { mode: 'raw', redacted: !raw, requestHeaders: { 'accept-language': 'en' } },
+    });
+    for (const secret of ['fixture-body-secret', 'fixture-query-secret', 'fixture-header-secret']) {
+      if (raw) expect(expanded).toContain(secret);
+      else expect(expanded).not.toContain(secret);
+    }
+    expect((await fetch(`${url}/api/requests/signed?raw=1`)).status).toBe(400);
+    expect((await fetch(`${url}/api/requests/missing`)).status).toBe(404);
+  },
+);
+
+it('rejects foreign or missing origins, mismatched host, missing UI header, and unconfirmed deletion', async () => {
+  const { url } = await setup();
+  const clear = `${url}/api/requests`;
+  const replay = `${clear}/signed/replay`;
+  const confirmation = { 'X-Kera-Confirm': 'clear' };
+  expect((await fetch(replay, mutation('https://example.test', 'POST'))).status).toBe(403);
+  expect((await fetch(replay, { method: 'POST', headers: { 'X-Kera-UI': '1' } })).status).toBe(403);
+  expect((await fetch(replay, { method: 'POST', headers: { Origin: url } })).status).toBe(403);
+  expect((await fetch(replay, mutation(url.replace(host, 'localhost'), 'POST'))).status).toBe(403);
+  const hostStatus = await new Promise<number | undefined>((resolve, reject) => {
+    get(clear, { headers: { Host: 'example.test' } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).once('error', reject);
+  });
+  expect(hostStatus).toBe(403);
+  expect(
+    (await fetch(clear, mutation('null', 'DELETE', { confirm: true }, confirmation))).status,
+  ).toBe(403);
+  expect((await fetch(clear, mutation(url, 'DELETE', { confirm: true }))).status).toBe(400);
+  expect(
+    (await fetch(clear, mutation(url, 'DELETE', { confirm: false }, confirmation))).status,
+  ).toBe(400);
+  expect(
+    (await fetch(clear, mutation(url, 'DELETE', { confirm: true }, confirmation))).status,
+  ).toBe(200);
+  expect(await (await fetch(clear)).json()).toMatchObject({ requests: [] });
+});
+
+it('streams independent SQLite writes and linked replay outcomes, and diffs edited JSON', async () => {
+  const seen: { body: string; override?: string | string[] }[] = [];
+  const upstream = await localServer((request, response) => {
+    let body = '';
+    request.setEncoding('utf8').on('data', (chunk: string) => {
+      body += chunk;
+    });
+    request.once('end', () => {
+      const override = request.headers['x-dev-test'];
+      seen.push({ body, ...(override === undefined ? {} : { override }) });
+      response.writeHead(201).end('accepted');
+    });
+  });
+  cleanup.push(() => upstream.close());
+  const { url, dir } = await setup({ target: upstream.url });
+  const nextEvent = await subscribe(url);
+  expect(await nextEvent()).toContain('event: ready');
+  const otherConnection = openDatabase(dir);
+  try {
+    new RequestRepository(otherConnection, 1000).insert(requestRecord({ id: 'cross-process' }));
+  } finally {
+    otherConnection.close();
+  }
+  expect(await nextEvent()).toContain('"captures":[{"id":"cross-process"');
+
+  const replay = `${url}/api/requests/signed/replay`;
+  expect((await fetch(replay, mutation(url, 'POST', { targetUrl: upstream.url }))).status).toBe(
+    400,
+  );
+  const original = await fetch(replay, mutation(url, 'POST'));
+  expect(original.status).toBe(200);
+  expect(await original.json()).toMatchObject({
+    ok: true,
+    exchange: { replayedFromId: 'signed', responseStatus: 201, redacted: true },
+  });
+  expect(await nextEvent()).toContain('"replays":[{');
+
+  const updatedBody =
+    '{ "type": "invoice.created", "token": "replacement-secret", "amount": 20, "new": true }';
+  const edited = await fetch(
+    replay,
+    mutation(url, 'POST', {
+      overrideBody: updatedBody,
+      overrideHeaders: { 'X-Dev-Test': 'edited' },
+    }),
+  );
+  const result: unknown = await edited.json();
+  expect(edited.status).toBe(200);
+  expect(result).toMatchObject({
+    warnings: [{ code: 'SIGNATURE_MAY_BE_INVALID' }],
+    exchange: { replayedFromId: 'signed', responseStatus: 201, redacted: true },
+  });
+  expect(result).not.toHaveProperty('exchange.requestBody.value.token', 'replacement-secret');
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    !('id' in result) ||
+    typeof result.id !== 'string'
+  ) {
+    throw new Error('Missing replay ID.');
+  }
+  expect(await nextEvent()).toContain(result.id);
+  expect(seen).toEqual([{ body: signedBody }, { body: updatedBody, override: 'edited' }]);
+  const diff = await fetch(`${url}/api/diff?id_a=signed&id_b=${result.id}`);
+  expect(await diff.json()).toMatchObject({
+    ok: true,
+    added: [{ path: '/new', value: true }],
+    removed: [{ path: '/old', value: true }],
+    changed: [
+      { path: '/amount', before: 10, after: 20 },
+      { path: '/token', before: '[REDACTED]', after: '[REDACTED]' },
+    ],
+  });
+  expect((await fetch(`${url}/api/diff?id_a=signed&id_b=missing`)).status).toBe(404);
+  const cleared = await fetch(
+    `${url}/api/requests`,
+    mutation(url, 'DELETE', { confirm: true }, { 'X-Kera-Confirm': 'clear' }),
+  );
+  expect(await cleared.json()).toEqual({ deletedCount: 4 });
+  expect(await nextEvent()).toContain('"captures":[],"replays":[]');
+});
+
+it('preserves the core guard against replaying into the dashboard itself', async () => {
+  const { url } = await setup({ self: true });
+  const response = await fetch(`${url}/api/requests/signed/replay`, mutation(url, 'POST'));
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ error: { code: 'DESTINATION_BLOCKED' } });
+});

@@ -31,5 +31,10 @@ export default defineConfig(
       'no-console': ['error', { allow: ['error'] }],
     },
   },
+  {
+    ...tseslint.configs.disableTypeChecked,
+    files: ['packages/dashboard/ui/**/*.js'],
+    languageOptions: { globals: globals.browser, parserOptions: { projectService: false } },
+  },
   prettier,
 );

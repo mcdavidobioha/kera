@@ -53,7 +53,7 @@ export class KeraService {
       RequestRepository,
       'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan'
     > &
-      Partial<Pick<RequestRepository, 'insert'>>,
+      Partial<Pick<RequestRepository, 'insert' | 'getTrafficVersion'>>,
     config: Pick<KeraConfig, 'redactionPolicy'> &
       Partial<Pick<KeraConfig, 'targetUrl' | 'listenHost' | 'listenPort' | 'maxBodyBytes'>> = {},
     private readonly tunnel?: Pick<TunnelProvider, 'getStatus'>,
@@ -76,6 +76,14 @@ export class KeraService {
         { targetUrl, listenHost, listenPort, maxBodyBytes },
       );
     }
+  }
+
+  get replayEnabled(): boolean {
+    return this.#replay !== undefined;
+  }
+
+  getTrafficVersion(): string | undefined {
+    return this.repository.getTrafficVersion?.();
   }
 
   getTunnelStatus(): KeraTunnelStatus {
@@ -133,7 +141,11 @@ export class KeraService {
     }
   }
 
-  replayRequest(id: string, options: ReplayOptions = {}): Promise<ReplayResult> {
+  replayRequest(
+    id: string,
+    options: ReplayOptions = {},
+    additionalListener?: Pick<KeraConfig, 'listenHost' | 'listenPort'>,
+  ): Promise<ReplayResult> {
     if (!this.#replay) {
       return Promise.resolve({
         ok: false,
@@ -143,7 +155,7 @@ export class KeraService {
         },
       });
     }
-    return this.#replay.replayRequest(id, options);
+    return this.#replay.replayRequest(id, options, additionalListener);
   }
 
   diffPayloads(idA: string, idB: string): PayloadDiffResult {

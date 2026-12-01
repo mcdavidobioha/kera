@@ -13,6 +13,7 @@ import { CliError, jsonOption, parseCommand, targetFromArgument } from '../input
 import { json, row, tableHeader, terminalText, useColor, write } from '../output.js';
 import { openTraffic, startupConfig } from '../traffic.js';
 import { replayOutcome, replayStatus } from './replay.js';
+import { checkDashboardTarget, dashboardPort, launchDashboard } from './ui.js';
 
 const pollIntervalMs = 200;
 const feedLimit = 1000;
@@ -25,6 +26,8 @@ export async function listen(args: string[]): Promise<void> {
       port: { type: 'string' },
       host: { type: 'string' },
       tunnel: { type: 'boolean' },
+      dashboard: { type: 'boolean' },
+      'ui-port': { type: 'string' },
     },
     1,
   );
@@ -36,7 +39,12 @@ export async function listen(args: string[]): Promise<void> {
     listenHost: values.host,
     tunnel: values.tunnel ?? false,
   });
-  await liveFeed(config, { listen: true, json: values.json ?? false });
+  if (values['ui-port'] !== undefined && !values.dashboard) {
+    throw new CliError('--ui-port requires --dashboard for kera listen.');
+  }
+  const uiPort = values.dashboard ? dashboardPort(values['ui-port']) : undefined;
+  if (uiPort !== undefined) await checkDashboardTarget(config, uiPort);
+  await liveFeed(config, { listen: true, json: values.json ?? false, uiPort });
 }
 
 export async function tui(args: string[]): Promise<void> {
@@ -48,24 +56,31 @@ export async function tui(args: string[]): Promise<void> {
   await liveFeed(config, { listen: false, json: values.json ?? false });
 }
 
-type FeedOptions = { listen: boolean; json: boolean };
+type FeedOptions = { listen: boolean; json: boolean; uiPort?: number | undefined };
 
 async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): Promise<void> {
   const traffic = openTraffic(config);
   const tunnel = options.listen && config?.tunnel ? new CloudflaredTunnel() : undefined;
   const controller = new AbortController();
+  const stopped = () => controller.signal.aborted;
   const stop = () => {
     controller.abort();
   };
   process.on('SIGINT', stop).on('SIGTERM', stop);
   process.stdout.on('error', stop);
   let proxy: Server | undefined;
+  let dashboard: Awaited<ReturnType<typeof launchDashboard>> | undefined;
   try {
     const initial = traffic.service.listRequests({ limit: feedLimit });
     let heading = 'Kera traffic monitor';
     if (options.listen && config) {
       proxy = await startProxyServer(config, traffic.repository);
-      if (controller.signal.aborted) return;
+      if (stopped()) return;
+      if (options.uiPort !== undefined) {
+        dashboard = await launchDashboard(traffic.service, options.uiPort);
+        if (stopped()) return;
+        console.error(`Kera dashboard: ${dashboard.url}`);
+      }
       const address = `${config.listenHost.includes(':') ? `[${config.listenHost}]` : config.listenHost}:${String(config.listenPort)}`;
       heading = `Kera listening on ${address} → ${terminalText(redactUrl(config.targetUrl))}`;
       console.error(heading);
@@ -95,12 +110,16 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
     );
   } finally {
     controller.abort();
-    const results = await Promise.allSettled([tunnel?.close(), proxy && closeProxy(proxy)]);
+    const results = await Promise.allSettled([
+      tunnel?.close(),
+      proxy && closeProxy(proxy),
+      dashboard?.close(),
+    ]);
     process.off('SIGINT', stop).off('SIGTERM', stop);
     process.stdout.off('error', stop);
     traffic.close();
     if (results.some((result) => result.status === 'rejected')) {
-      console.error('Kera could not fully close its tunnel or HTTP listener.');
+      console.error('Kera could not fully close its tunnel, proxy, or dashboard listener.');
       process.exitCode = 1;
     }
   }
