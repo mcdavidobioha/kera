@@ -10,7 +10,10 @@ pnpm run build
 ```
 
 Replace `/absolute/path/to/kera` below with the checkout path. To use the npm release instead,
-launch `npx -y kera-mcp` followed by the Kera flags.
+launch `npx -y kera-mcp` followed by the Kera flags. Run that command from a directory outside
+this repository: inside the checkout, npm resolves the local `package.json` (same package name)
+instead of the registry release and exits with `sh: kera: command not found`. Installing globally
+with `npm install -g kera-mcp` and running `kera` avoids the ambiguity.
 Run one MCP instance per capture port. See [Configuration](CONFIGURATION.md) for flags
 and `KERA_*` environment variables.
 Supply the required upstream URL with `--target` or `KERA_TARGET_URL`. To change the default

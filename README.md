@@ -56,7 +56,8 @@ pnpm run build
 ```
 
 Replace `/absolute/path/to/kera` with your checkout path and point `--target` at your local app.
-To launch the npm release instead, use `npx -y kera-mcp --target http://127.0.0.1:3000`.
+To launch the npm release instead, run `npx -y kera-mcp --target http://127.0.0.1:3000` from outside
+this repository; inside the checkout npm resolves the local package and the command fails.
 
 Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
 
