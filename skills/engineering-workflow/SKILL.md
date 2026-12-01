@@ -33,7 +33,21 @@ For tasks spanning multiple files or changing behavior:
 3. Validate external inputs at boundaries (CLI flags, MCP tool args, HTTP headers/bodies, SQLite rows).
 4. Do not swallow errors silently; preserve diagnostic context safely without leaking secrets.
 
-## 4. Verify Changes
+## 4. Design & Anti-Slop Self-Review
+
+Before every commit, review the complete diff and resolve each applicable failure:
+
+1. Remove dead code, unused exports and helpers, commented-out blocks, placeholder stubs, and redundant wrappers or `try`/`catch` blocks.
+2. Remove speculative options, future-phase hooks, and abstractions not required by the active milestone (YAGNI).
+3. Consolidate genuine duplication of business logic in `packages/core/`; do not introduce an abstraction for two incidental similarities or copy business logic into adapters (DRY).
+4. Simplify clever indirection, class wrappers, and control flow where plain functions and data structures suffice (KISS).
+5. Confirm each module has one clear responsibility and adapters depend on slim core service interfaces rather than storage or HTTP internals (SOLID).
+6. Delete comments narrating obvious code; retain only comments explaining non-obvious invariants, security constraints, or edge cases.
+7. Rename generic files, variables, and exports with domain-specific names.
+
+Do not treat this review as permission to rewrite unrelated code. Limit cleanup to code touched by the change or clearly verified dead or duplicated logic.
+
+## 5. Verify Changes
 
 Before finishing any task:
 
@@ -41,7 +55,7 @@ Before finishing any task:
 2. Run `pnpm run check` (`lint`, `format:check`, `typecheck`, `test`, `build`).
 3. Inspect the diff (`git status` / `git diff`) to confirm no stray files, secrets, `.db` files, or unrelated edits remain.
 
-## 5. Report Clearly
+## 6. Report Clearly
 
 Provide a concise summary covering:
 
