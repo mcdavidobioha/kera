@@ -6,6 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDatabase, RequestRepository, type RequestRecord } from '@kera-internal/core';
+import {
+  CallToolResultSchema,
+  InitializeResultSchema,
+  isJSONRPCResultResponse,
+  JSONRPCMessageSchema,
+  LATEST_PROTOCOL_VERSION,
+  ListToolsResultSchema,
+} from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestRecord } from '../../../tests/fixtures/request-record.js';
 import packageMetadata from '../package.json' with { type: 'json' };
@@ -44,7 +53,7 @@ function launch(args: string[], settings: NodeJS.ProcessEnv = {}) {
   );
   const child = spawn(process.execPath, [executable, ...args], {
     env: { ...env, KERA_DATA_DIR: dataDir, ...settings },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   let stdout = '';
   let stderr = '';
@@ -407,4 +416,100 @@ const timer = setInterval(() => {
       expect(listener.stdout().trim().split('\n')).toHaveLength(1);
     },
   );
+
+  it('serves MCP stdio from kera mcp with protocol-clean stdout', async () => {
+    const upstream = await serve((_request, response) => response.writeHead(204).end());
+    const proxy = await reserveProxyPort();
+    const app = launch([
+      'mcp',
+      '--target',
+      upstream.url,
+      '--host',
+      localhost,
+      '--port',
+      String(proxy.port),
+      '--data-dir',
+      dataDir,
+      '--max-requests',
+      '5',
+      '--max-body-bytes',
+      '4096',
+      '--log-level',
+      'debug',
+    ]);
+    let requestId = 0;
+    async function rpc(method: string, params?: Record<string, unknown>) {
+      const id = ++requestId;
+      app.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+      return await vi.waitFor(
+        () => {
+          const messages = app
+            .stdout()
+            .split('\n')
+            .slice(0, -1)
+            .map((line) => JSONRPCMessageSchema.parse(JSON.parse(line)));
+          const response = messages.find((message) => 'id' in message && message.id === id);
+          if (!response)
+            throw new Error(`No response for ${method}. Server stderr: ${app.stderr()}`);
+          if (!isJSONRPCResultResponse(response)) {
+            throw new Error(`Unexpected JSON-RPC error for ${method}`);
+          }
+          return response.result;
+        },
+        { timeout: 5_000 },
+      );
+    }
+
+    const initialized = InitializeResultSchema.parse(
+      await rpc('initialize', {
+        protocolVersion: LATEST_PROTOCOL_VERSION,
+        capabilities: {},
+        clientInfo: { name: 'kera-cli-test', version: '1.0.0' },
+      }),
+    );
+    expect(initialized.serverInfo.name).toBe('kera');
+    app.child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+    const tools = ListToolsResultSchema.parse(await rpc('tools/list'));
+    expect(tools.tools.map(({ name }) => name)).toContain('inspect_request');
+    const response = await fetch(`${proxy.url}/kera-mcp?token=secret`);
+    expect(response.status).toBe(204);
+    await response.text();
+    const listed = CallToolResultSchema.parse(
+      await rpc('tools/call', {
+        name: 'list_requests',
+        arguments: { path_contains: '/kera-mcp', limit: 1 },
+      }),
+    );
+    const { requests } = z
+      .object({ requests: z.array(z.object({ id: z.string() })) })
+      .parse(listed.structuredContent);
+    const captured = requests[0];
+    if (!captured) throw new Error('Expected kera mcp to capture the fixture request.');
+    const inspected = CallToolResultSchema.parse(
+      await rpc('tools/call', {
+        name: 'inspect_request',
+        arguments: { id: captured.id },
+      }),
+    );
+    expect(inspected.structuredContent).toMatchObject({
+      ok: true,
+      request: { path: '/kera-mcp', rawQuery: 'token=%5BREDACTED%5D' },
+    });
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+    const lines = app.stdout().split('\n');
+    expect(lines.pop()).toBe('');
+    expect(lines).toHaveLength(requestId);
+    for (const line of lines) {
+      expect(line).toBe(line.trim());
+      JSONRPCMessageSchema.parse(JSON.parse(line));
+    }
+    expect(app.stderr()).toContain('Kera MCP server is ready.');
+  });
+
+  it('reports invalid MCP startup flags on stderr even when --json is supplied', async () => {
+    const result = await run('mcp', '--target', 'http://127.0.0.1:3000', '--json');
+    expect(result).toMatchObject({ code: 1, stdout: '' });
+    expect(result.stderr).toContain('Check the startup flags');
+  });
 });

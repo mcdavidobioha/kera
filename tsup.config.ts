@@ -18,6 +18,7 @@ export default defineConfig({
       }
     : false,
   noExternal: ['@kera-internal/core', '@kera-internal/dashboard'],
+  external: mcp ? [] : ['kera-mcp'],
   sourcemap: true,
   clean: true,
   banner: {

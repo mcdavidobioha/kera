@@ -1,6 +1,9 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import packageMetadata from '../package.json' with { type: 'json' };
+import { runMcp } from './server.js';
+
+export { runMcp };
 
 export {
   loadConfig,
@@ -46,12 +49,8 @@ function isEntrypoint(): boolean {
 }
 
 if (isEntrypoint()) {
-  void import('./server.js')
-    .then(({ runMcp }) => runMcp(process.argv.slice(2), KERA_VERSION))
-    .catch(() => {
-      console.error(
-        'Kera could not run the MCP server. Check the Node.js version and installation.',
-      );
-      process.exitCode = 1;
-    });
+  void runMcp(process.argv.slice(2), KERA_VERSION).catch(() => {
+    console.error('Kera could not run the MCP server. Check the Node.js version and installation.');
+    process.exitCode = 1;
+  });
 }

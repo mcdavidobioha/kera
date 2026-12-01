@@ -47,6 +47,44 @@ If you switch Node.js major versions and see a SQLite native module version mism
 | `pnpm test`             | Executes unit and integration test suites                                 |
 | `pnpm run check`        | Runs lint, formatting, typecheck, tests, and build                        |
 
+### Run Kera from a Source Checkout
+
+Build the workspace before connecting an MCP client to local source:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+The dedicated MCP executable is `packages/mcp/dist/index.js`. Replace
+`/absolute/path/to/kera` with your checkout path in the MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "kera": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
+        "--target",
+        "http://127.0.0.1:3000"
+      ]
+    }
+  }
+}
+```
+
+The umbrella CLI provides the same MCP server locally through
+`kera mcp --target http://127.0.0.1:3000` after you build the workspace and alias the CLI:
+
+```bash
+alias kera="node \"$PWD/packages/cli/dist/index.js\""
+kera mcp --target http://127.0.0.1:3000
+```
+
+Use production setup from [MCP client setup](MCP_SETUP.md) instead unless you are actively
+changing Kera itself.
+
 ---
 
 ## 3. Milestone & Engineering Workflow
@@ -84,7 +122,9 @@ pnpm -C packages/cli pack --dry-run
 
 Verify that:
 
-- `dist/index.js` is present and starts with `#!/usr/bin/env node`.
+- Both packages include `dist/index.js` with a `#!/usr/bin/env node` shebang and distinct
+  executable names (`kera` in `kera-terminal` and `kera-mcp` in `kera-mcp`).
+- The packed CLI lists `kera-mcp` as a runtime dependency with a registry version.
 - The MCP package includes `dist/index.d.ts` without dependencies on the private workspace.
 - `skills/webhook-debugging/SKILL.md`, `README.md`, and `LICENSE` are included.
 - `server.json` is included and its server and npm package versions match `package.json`.
@@ -101,7 +141,7 @@ cd "$smoke_dir"
 mkdir "$smoke_dir/home"
 env -i PATH="$PATH" HOME="$smoke_dir/home" npm_config_cache="$smoke_dir/npm-cache" \
   npx -y --package ./kera-mcp.tgz -- \
-  kera --target http://127.0.0.1:3000 --port 4400 --data-dir "$smoke_dir/data"
+  kera-mcp --target http://127.0.0.1:3000 --port 4400 --data-dir "$smoke_dir/data"
 ```
 
 Choose a free listen port. Send the following as a single line over stdin and check for a
@@ -113,7 +153,8 @@ The upstream need not be running for the handshake.
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kera-smoke","version":"1.0.0"}}}
 ```
 
-After owner-approved publication, end users can launch the package with `npx -y kera-mcp`.
+After owner-approved publication, end users can launch the package with `npx -y kera-mcp`
+or install the umbrella `kera-terminal` package and run `kera mcp`.
 
 ---
 

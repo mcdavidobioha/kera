@@ -1,7 +1,8 @@
 # Kera terminal CLI
 
-The `kera-terminal` package provides the `kera` and `kera-cli` commands. Both the CLI and MCP
-server use `~/.kera/traffic.db` by default (`KERA_DATA_DIR` selects another directory).
+The `kera-terminal` package owns the `kera` command for the terminal, dashboard, and MCP
+modes. Both the CLI and MCP server use `~/.kera/traffic.db` by default (`KERA_DATA_DIR` selects
+another directory).
 
 ## Installation
 
@@ -15,16 +16,7 @@ kera --help
 If another package already owns the global `kera` command, use
 `npx --yes --package=kera-terminal -- kera` in place of `kera`.
 
-To try the CLI from source, run this from the repository root in Bash or Zsh:
-
-```bash
-pnpm install --frozen-lockfile
-pnpm run build
-alias kera="node \"$PWD/packages/cli/dist/index.js\""
-kera --help
-```
-
-Set the alias in each terminal where you want to use the local build.
+To try the CLI from source, see [Run Kera from a source checkout](DEVELOPMENT.md#run-kera-from-a-source-checkout).
 
 ### npm install-script warning
 
@@ -79,6 +71,7 @@ to launch the proxy and dashboard together. Open the printed loopback URL. See t
 | `kera listen <target-port-or-url>` | Starts the proxy. A numeric target is shorthand for `http://127.0.0.1:<port>`. Use `--port <port>` (default `4000`), `--host <host>` (default `127.0.0.1`), and `--tunnel` (off by default).                                                                                                                                                                                            |
 | `kera tui`                         | Watches the shared database without starting a proxy. Supply `--target <port-or-url>` or `KERA_TARGET_URL` to enable replay from the feed.                                                                                                                                                                                                                                              |
 | `kera ui`                          | Serves the browser dashboard on `127.0.0.1:4040`. Use `--port`, `--ui-port`, or `KERA_UI_PORT` to change the port; supply `--target <port-or-url>` or `KERA_TARGET_URL` to enable replay.                                                                                                                                                                                               |
+| `kera mcp`                         | Runs the MCP `stdio` server with JSON-RPC on `stdout` and diagnostics on `stderr`. Set `--target <url>` or `KERA_TARGET_URL`. Also accepts `--port`, `--host`, `--tunnel`, `--data-dir`, `--max-requests`, `--max-body-bytes`, and `--log-level`.                                                                                                                                       |
 | `kera requests`                    | Newest first, `--limit <n>` (default `20`, maximum `1000`). Filter with `--status <code\|5xx>`, `--provider <name>`, and `--path <substring>`. Filters apply before the limit.                                                                                                                                                                                                          |
 | `kera inspect <id>`                | Prints formatted capture metadata, redacted headers, timing, and body previews. `--raw` requests a larger bounded preview; it still redacts under the default policy.                                                                                                                                                                                                                   |
 | `kera replay <id>`                 | Sends the capture once. Set `--target <port-or-url>` or `KERA_TARGET_URL` to the app you intend to test. `--body <json-or-file>` accepts inline JSON or an exact file (`@file` also works), within the replay byte limit. Repeat `--header <name:value>` for multiple values. Reports the original and replay status, JSON request-payload diff when available, and signature warnings. |
