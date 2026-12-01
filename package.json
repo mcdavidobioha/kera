@@ -1,6 +1,6 @@
 {
   "name": "@kera/mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Your local webhook and network antenna for AI coding agents. Capture, inspect, redact, and replay local HTTP traffic over MCP.",
   "type": "module",
   "bin": {
