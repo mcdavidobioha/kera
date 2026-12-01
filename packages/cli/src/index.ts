@@ -7,6 +7,7 @@ import { requests } from './commands/requests.js';
 import { status } from './commands/status.js';
 import { stop } from './commands/stop.js';
 import { ui } from './commands/ui.js';
+import { update } from './commands/update.js';
 import { CliError } from './input.js';
 import { json, write } from './output.js';
 
@@ -27,6 +28,7 @@ const commands = new Map<string, (args: string[]) => void | Promise<void>>([
   ['clear', clear],
   ['status', status],
   ['stop', stop],
+  ['update', (args) => update(args, packageMetadata.version)],
 ]);
 
 const help = `Usage: kera <command> [options]
@@ -41,6 +43,7 @@ const help = `Usage: kera <command> [options]
   clear                 [--older-than <minutes>] [--yes] [--json]
   status                [--json]
   stop                  [--port <number>] [--pid <number>] [--all] [--json]
+  update                [--check] [--yes]
 
   -h, --help            Show this help
   -v, --version         Show the CLI version

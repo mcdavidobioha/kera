@@ -283,6 +283,7 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     expect(help.code).toBe(0);
     expect(JSON.parse(help.stdout)).toHaveProperty('help');
     expect(help.stdout).toContain('Usage: kera');
+    expect(help.stdout).toContain('update');
     const version = await run('--version', '--json');
     expect(version.code).toBe(0);
     expect(JSON.parse(version.stdout)).toEqual({ version: packageMetadata.version });
@@ -292,6 +293,16 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
       ok: false,
       error: { message: '--limit must be a whole number from 1 to 1000.' },
     });
+  });
+
+  it.each(['--version', '-v'])('prints the exact CLI package version with %s', async (flag) => {
+    expect(await run(flag)).toEqual({
+      code: 0,
+      signal: null,
+      stdout: `${packageMetadata.version}\n`,
+      stderr: '',
+    });
+    expect(readdirSync(dataDir)).toEqual([]);
   });
 
   it('lists matching traffic before the limit and inspects bounded, redacted captures', async () => {
