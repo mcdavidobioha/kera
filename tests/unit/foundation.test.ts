@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import packageMetadata from '../../package.json' with { type: 'json' };
-import { getFoundationStatus, KERA_VERSION } from '../../src/index.js';
+import packageMetadata from '../../packages/mcp/package.json' with { type: 'json' };
+import { getFoundationStatus, KERA_VERSION } from '../../packages/mcp/src/index.js';
 
 describe('Kera Milestone 0 Foundation', () => {
   it('exports baseline package metadata', () => {

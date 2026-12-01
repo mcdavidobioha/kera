@@ -2,9 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KeraService, loadConfig, openDatabase, RequestRepository } from '../../src/index.js';
-import { clearTrafficTool } from '../../src/mcp/tools/clear-traffic.js';
-import { inspectRequestTool } from '../../src/mcp/tools/inspect-request.js';
+import {
+  KeraService,
+  loadConfig,
+  openDatabase,
+  RequestRepository,
+} from '../../packages/mcp/src/index.js';
+import { clearTrafficTool } from '../../packages/mcp/src/tools/clear-traffic.js';
+import { inspectRequestTool } from '../../packages/mcp/src/tools/inspect-request.js';
 import { requestRecord } from '../fixtures/request-record.js';
 
 let dataDir: string;

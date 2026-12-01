@@ -11,7 +11,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openDatabase, RequestRepository, type RequestRecord } from '../../src/index.js';
+import {
+  openDatabase,
+  RequestRepository,
+  type RequestRecord,
+} from '../../packages/mcp/src/index.js';
 
 let dataDir: string;
 const openConnections = new Set<Database.Database>();

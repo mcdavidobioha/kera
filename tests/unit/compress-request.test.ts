@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compressRequest } from '../../src/core/compression/compress-request.js';
+import { compressRequest } from '../../packages/core/src/compression/compress-request.js';
 import { requestRecord } from '../fixtures/request-record.js';
 
 describe('inspection presentation', () => {

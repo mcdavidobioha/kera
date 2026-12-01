@@ -16,8 +16,8 @@ import {
   openDatabase,
   RequestRepository,
   type KeraConfig,
-} from '../../src/index.js';
-import { ReplayService } from '../../src/core/replay/replay-service.js';
+} from '../../packages/mcp/src/index.js';
+import { ReplayService } from '../../packages/core/src/replay/replay-service.js';
 import { requestRecord } from '../fixtures/request-record.js';
 import { githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
 

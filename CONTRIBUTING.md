@@ -18,7 +18,7 @@ Thank you for your interest in contributing to **Kera**! Please follow these gui
 ## Development Expectations
 
 - **Milestone Alignment:** Check [`docs/DESIGN.md`](docs/DESIGN.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md) before opening a PR. Keep changes scoped to the active phase.
-- **Core vs. Adapter Separation:** Business logic belongs in `src/core/`. Keep `src/mcp/` thin and focused on schema validation and response formatting.
+- **Core vs. Adapter Separation:** Business logic belongs in `packages/core/`. Keep `packages/mcp/` and `packages/cli/` focused on input validation and presentation.
 - **Strict TypeScript & `stdout` Cleanliness:** Never use `any`, and never use `console.log` (all diagnostic logs must go to `stderr` via `console.error` so MCP `stdio` transport stays clean).
 - **Tests & Docs:** Every behavior change or bug fix must include tests and corresponding updates to `README.md` or `docs/`.
 - **Changesets:** Run `pnpm changeset` for a publishable change. Use `pnpm test` to run just the test suite.

@@ -38,7 +38,7 @@ If you switch Node.js major versions and see a SQLite native module version mism
 
 | Command                 | Purpose                                                                   |
 | ----------------------- | ------------------------------------------------------------------------- |
-| `pnpm run build`        | Bundles ESM output and TypeScript declarations into `dist/`               |
+| `pnpm run build`        | Bundles both adapters into their package-local `dist/` directories        |
 | `pnpm run dev`          | Runs Kera directly in TypeScript during development                       |
 | `pnpm run typecheck`    | Runs strict TypeScript type checking                                      |
 | `pnpm run lint`         | Enforces code style, strict typing, and `no-console` (`stdout` isolation) |
@@ -54,7 +54,7 @@ If you switch Node.js major versions and see a SQLite native module version mism
 Kera is developed in vertical slices defined in `docs/DESIGN.md` (Milestones 0–6):
 
 1. Read `AGENTS.md` and `docs/DESIGN.md` before introducing new modules.
-2. Keep core business logic inside `src/core/` completely decoupled from `src/mcp/`.
+2. Keep core business logic in `packages/core/`, decoupled from the CLI and MCP adapters.
 3. Never write logs, banners, or debug output to `stdout`—use `console.error` (`stderr`) exclusively so MCP stdio framing remains intact.
 4. Run `pnpm run check` before opening a pull request.
 
@@ -70,20 +70,22 @@ for first-release approval and Trusted Publishing setup.
 
 ### Step 2: Inspect the Package Tarball
 
-The `files` allowlist in `package.json` includes `dist`, `skills`, `README.md`, `LICENSE`, and
-`server.json`. Tests, local databases, and source-only configuration stay out of the archive.
+The `files` allowlists in the public packages include `dist`, `README.md`, and `LICENSE`.
+The MCP package also ships the skills and `server.json`. Tests, local databases, and source-only
+configuration stay out of the archives.
 
 Run a dry-run tarball inspection:
 
 ```bash
 pnpm run check
-pnpm pack --dry-run
+pnpm -C packages/mcp pack --dry-run
+pnpm -C packages/cli pack --dry-run
 ```
 
 Verify that:
 
 - `dist/index.js` is present and starts with `#!/usr/bin/env node`.
-- `dist/index.d.ts` type declarations are included.
+- The MCP package includes `dist/index.d.ts` without dependencies on the private workspace.
 - `skills/webhook-debugging/SKILL.md`, `README.md`, and `LICENSE` are included.
 - `server.json` is included and its server and npm package versions match `package.json`.
 - No `.env`, `*.db`, `tests/`, or `src/` files appear in the archive list.
@@ -94,7 +96,7 @@ Test the packed tarball in an isolated temporary directory before releasing:
 
 ```bash
 smoke_dir=$(mktemp -d)
-pnpm pack --out "$smoke_dir/kera-mcp.tgz"
+pnpm -C packages/mcp pack --out "$smoke_dir/kera-mcp.tgz"
 cd "$smoke_dir"
 mkdir "$smoke_dir/home"
 env -i PATH="$PATH" HOME="$smoke_dir/home" npm_config_cache="$smoke_dir/npm-cache" \

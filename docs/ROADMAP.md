@@ -22,10 +22,13 @@ Phase 1 is complete and published as `kera-mcp@0.3.0` on npm.
 Phase 1.5 is complete. Tunneling, `get_tunnel_url`, and the Claude Code plugin ship in
 `kera-mcp@0.3.0`; the Glama and Official MCP Registry listings resolve to that release.
 
-## Phase 2 — Standalone `kera` CLI (Planned)
+## Phase 2 — Standalone `kera` CLI
 
-- Terminal commands (`kera listen`, `kera requests`, `kera inspect`, `kera replay`, `kera clear`) backed by Phase 1 core modules.
-- Live terminal request streaming.
+- [x] Private shared core and independent `kera-cli` and `kera-mcp` workspace packages.
+- [x] `listen`, `tui`, `requests`, `inspect`, `replay`, and `clear` terminal commands.
+- [x] Interactive live feed and scriptable JSON output.
+
+See the [CLI guide](CLI.md). CLI npm publication requires owner approval.
 
 ## Phase 3 — Kera Dashboard & Optional Relay (Planned)
 

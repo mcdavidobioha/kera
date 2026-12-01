@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { WebhookProvider } from '../../src/core/providers/provider.js';
-import { detectWebhook } from '../../src/core/providers/registry.js';
+import type { WebhookProvider } from '../../packages/core/src/providers/provider.js';
+import { detectWebhook } from '../../packages/core/src/providers/registry.js';
 import { additionalWebhooks, githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
 
 describe('webhook provider registry', () => {

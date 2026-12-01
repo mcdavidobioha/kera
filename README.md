@@ -57,8 +57,7 @@ pnpm run build
 ```
 
 Replace `/absolute/path/to/kera` with your checkout path and point `--target` at your local app.
-To launch the npm release instead, run `npx -y kera-mcp --target http://127.0.0.1:3000` from outside
-this repository; inside the checkout npm resolves the local package and the command fails.
+To launch the npm release instead, run `npx -y kera-mcp --target http://127.0.0.1:3000`.
 
 Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
 
@@ -77,7 +76,7 @@ the connection and `/kera:webhook-debugging` to load the debugging skill.
 To connect from a local build instead:
 
 ```bash
-claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000
+claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mcp/dist/index.js --target http://127.0.0.1:3000
 ```
 
 ### Cursor (`.cursor/mcp.json`)
@@ -88,7 +87,11 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.
     "kera": {
       "type": "stdio",
       "command": "node",
-      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
+      "args": [
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
+        "--target",
+        "http://127.0.0.1:3000"
+      ]
     }
   }
 }
@@ -101,7 +104,11 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.
   "mcpServers": {
     "kera": {
       "command": "node",
-      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
+      "args": [
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
+        "--target",
+        "http://127.0.0.1:3000"
+      ]
     }
   }
 }
@@ -114,7 +121,11 @@ claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.
   "mcpServers": {
     "kera": {
       "command": "node",
-      "args": ["/absolute/path/to/kera/dist/index.js", "--target", "http://127.0.0.1:3000"]
+      "args": [
+        "/absolute/path/to/kera/packages/mcp/dist/index.js",
+        "--target",
+        "http://127.0.0.1:3000"
+      ]
     }
   }
 }
@@ -129,17 +140,39 @@ on the MCP client's `PATH`. Add `--tunnel` to the server's arguments; for exampl
 tunneled local build in Claude Code:
 
 ```bash
-claude mcp add --transport stdio kera -- node /absolute/path/to/kera/dist/index.js --target http://127.0.0.1:3000 --tunnel
+claude mcp add --transport stdio kera -- node /absolute/path/to/kera/packages/mcp/dist/index.js --target http://127.0.0.1:3000 --tunnel
 ```
 
 With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.
 Tunneling and `get_tunnel_url` ship in `kera-mcp@0.3.0` and later on npm.
-Call `get_tunnel_url` and append your webhook
-path to the returned `https://…trycloudflare.com` URL.
+Call `get_tunnel_url` and append your webhook path to the returned
+`https://…trycloudflare.com` URL.
 A Quick Tunnel needs no Cloudflare account, exposes every route served
 through Kera, and gets a new URL each time it starts. Keep application authentication or
 signature verification enabled and stop the MCP server when done. See
 [Public tunnels](docs/SECURITY.md#public-tunnels).
+
+### Use Kera from the terminal
+
+After building the workspace, run your app on port `3000`, then start Kera in another terminal:
+
+```bash
+node packages/cli/dist/index.js listen 3000
+```
+
+In another terminal, send traffic through the proxy and inspect the capture. Replace `/health`
+with a route your app handles and `<capture-id>` with the ID from `requests`:
+
+```bash
+curl -i http://127.0.0.1:4000/health
+node packages/cli/dist/index.js requests --limit 5
+node packages/cli/dist/index.js inspect '<capture-id>'
+node packages/cli/dist/index.js requests --status 5xx --json
+```
+
+The standalone `kera-cli` package shares `~/.kera/traffic.db` with MCP. The CLI starts a
+public tunnel only when you pass `listen --tunnel`. See the [CLI guide](docs/CLI.md) for
+installation, replay, and terminal shortcuts.
 
 ### MCP directories & registries
 
@@ -221,11 +254,11 @@ Read [docs/SECURITY.md](docs/SECURITY.md) for the full threat model and responsi
 
 ## Ecosystem Roadmap
 
-Kera is built around a single decoupled core engine (`src/core/`) powering three progressive interfaces:
+Kera is built around a single core engine (`packages/core/`) shared by its adapters:
 
 - **Phase 1 — `kera-mcp` on npm (Complete):** Local MCP stdio server for AI coding agents, published as `kera-mcp@0.3.0`.
 - **Phase 1.5 — Tunnels, Claude Code plugin, and MCP listings (Complete):** Opt-in Cloudflare Quick Tunnels, a Claude Code marketplace plugin, and listings on Glama and the Official MCP Registry.
-- **Phase 2 — `kera` CLI (Planned):** Standalone terminal listener (`kera listen 3000`) and live TUI stream.
+- **Phase 2 — `kera-cli`:** Standalone terminal commands and interactive live feed.
 - **Phase 3 — Kera Dashboard (Planned):** Local browser UI (`localhost:4040`) for visual request inspection, JSON diffing, and one-click replay.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for detailed milestone tracking.

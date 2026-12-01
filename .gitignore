@@ -10,3 +10,7 @@ coverage/
 package-lock.json
 yarn.lock
 .wiki-staging/
+packages/*/LICENSE
+packages/mcp/README.md
+packages/mcp/server.json
+packages/mcp/skills/

@@ -6,8 +6,9 @@
 **Primary language:** TypeScript  
 **Initial distribution:** npm / `npx`
 
-**Status:** Implemented through Milestone 7 (Phase 1.5) and published as `kera-mcp@0.3.0`.
-Listed on Glama and the Official MCP Registry as `io.github.mcdavidobioha/kera`.
+**Status:** Implemented through Phase 2. CLI publication requires owner approval.
+Phase 1.5 shipped as `kera-mcp@0.3.0` and is listed on Glama and the Official MCP Registry
+as `io.github.mcdavidobioha/kera`.
 
 ---
 
@@ -127,9 +128,10 @@ External webhook / HTTP client
 
 ### Core boundaries
 
-Phase 1 uses a single package. Startup configuration lives in `src/config/`, shared logic in `src/core/`, and the MCP adapter in `src/mcp/`. See [Architecture](ARCHITECTURE.md) for the workspace layout planned for later phases.
+Phase 2 implements the [workspace layout](ARCHITECTURE.md). Startup configuration and shared logic
+live in `packages/core/`, with interface adapters in `packages/mcp/` and `packages/cli/`.
 
-- `src/config/`: parse and validate startup configuration; resolve data directory; reject self-loop targets.
+- `packages/core/src/config/`: parse and validate startup configuration; resolve data directory; reject self-loop targets.
 - `proxy`: accept incoming HTTP requests, enforce `x-kera-hop` loop detection, and forward to the configured target.
 - `capture`: coordinate capture of request and response metadata, normalized lowercase multi-value headers, and raw bytes.
 - `db`: own SQLite connection, schema migrations, and persistence queries.
@@ -319,7 +321,7 @@ Keep documentation accurate to shipped behavior:
 
 Key repository invariants enforced by `AGENTS.md`:
 
-1. Preserve the strict boundary between `src/core/` and `src/mcp/`.
+1. Preserve the strict boundary between `packages/core/` and its adapters.
 2. Keep TypeScript strict (`no any`, narrow `unknown` at boundaries).
 3. Preserve raw request bytes and normalize headers to lowercase multi-value maps.
 4. Keep redaction centralized and enforce SSRF/loop protections on every replay.
