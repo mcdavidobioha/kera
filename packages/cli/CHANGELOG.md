@@ -1,5 +1,25 @@
 # kera-terminal
 
+## 0.5.0
+
+### Minor Changes
+
+- 5165ddf: Add an explicit `kera update` command for checking npm and upgrading global npm installs.
+  Use `kera update --check` to compare versions without installing anything.
+  Add `--version` and `-v` to the standalone `kera-mcp` executable.
+
+### Patch Changes
+
+- 1732255: Show the active tunnel in the dashboard when launched alongside the CLI proxy. Preserve
+  partially uploaded bytes for debugging while requiring a body override to replay them.
+  Sync security guidance and registry metadata with the shipped packages.
+- ae07bb9: Make privacy and security guidance available from the npm READMEs. Fix the security links for
+  `kera-mcp` and document local storage, deletion, and third-party data handling for `kera-terminal`.
+- Updated dependencies [5165ddf]
+- Updated dependencies [1732255]
+- Updated dependencies [ae07bb9]
+  - kera-mcp@1.1.1
+
 ## 0.4.0
 
 ### Minor Changes
