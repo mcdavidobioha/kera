@@ -1,5 +1,5 @@
 {
-  "name": "kera",
+  "name": "@mcdavidobioha/kera",
   "version": "0.2.0",
   "description": "Your local webhook and network antenna for AI coding agents. Capture, inspect, redact, and replay local HTTP traffic over MCP.",
   "type": "module",

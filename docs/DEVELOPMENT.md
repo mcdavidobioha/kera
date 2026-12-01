@@ -1,6 +1,6 @@
 # Development & Release Guide
 
-This guide covers local development workflows, quality gates, npm package preparation, and automated publishing for **Kera** (`kera` on npm).
+This guide covers local development workflows, quality gates, npm package preparation, and automated publishing for **Kera** (`@mcdavidobioha/kera` on npm).
 
 ---
 
@@ -64,7 +64,7 @@ Kera is developed in vertical slices defined in `docs/DESIGN.md` (Milestones 0â€
 
 ### Step 1: Verify npm Access
 
-Kera publishes as `kera` under the `mcdavidobioha` npm account. Before the first
+Kera publishes as `@mcdavidobioha/kera` under the `mcdavidobioha` npm account. Before the first
 release, confirm `npm whoami` reports that account. See [GitHub publishing](GITHUB_PUBLISHING.md)
 for first-release approval and Trusted Publishing setup.
 
@@ -109,8 +109,7 @@ The upstream need not be running for the handshake.
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kera-smoke","version":"1.0.0"}}}
 ```
 
-After owner-approved publication, end users can launch the package with `npx kera`,
-`pnpx kera`, or `bunx kera`.
+After owner-approved publication, end users can launch the package with `npx @mcdavidobioha/kera`.
 
 ---
 

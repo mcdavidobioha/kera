@@ -1,11 +1,11 @@
 # Publishing Kera from GitHub Actions
 
 Kera is packaged for the public npm registry. Contributors and the release workflow use the pnpm
-version pinned in `package.json`. End users can run `npx kera` after publication.
+version pinned in `package.json`. End users can run `npx @mcdavidobioha/kera` after publication.
 
 ## One-time setup
 
-1. Confirm the `mcdavidobioha` npm account can publish `kera`.
+1. Confirm the `mcdavidobioha` npm account can publish `@mcdavidobioha/kera`.
 2. Enable **Allow GitHub Actions to create and approve pull requests** in the repository's Actions
    settings so Changesets can open version PRs.
 3. npm requires an existing package before you can configure a trusted publisher. For a new
