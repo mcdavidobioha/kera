@@ -30,18 +30,23 @@ const help = `Usage: kera <command> [options]
 
 Replay uses --target or KERA_TARGET_URL. Both the CLI and MCP use ~/.kera/traffic.db by default.`;
 
+function isHelp(value: string | undefined): boolean {
+  return value === '-h' || value === '--help';
+}
+
 async function main([command, ...args]: string[]): Promise<void> {
+  const machine = args.includes('--json');
+  const helpArgs = args.filter((arg) => arg !== '--json');
   if (
     command === undefined ||
-    command === '-h' ||
-    command === '--help' ||
-    (args.length === 1 && (args[0] === '--help' || args[0] === '-h'))
+    isHelp(command) ||
+    (commands.has(command) && helpArgs.length === 1 && isHelp(helpArgs[0]))
   ) {
-    write(help);
+    write(machine ? json({ help }) : help);
     return;
   }
   if (command === '-v' || command === '--version') {
-    write(packageMetadata.version);
+    write(machine ? json({ version: packageMetadata.version }) : packageMetadata.version);
     return;
   }
   const run = commands.get(command);

@@ -12,7 +12,8 @@
 
 ## Public tunnels
 
-`--tunnel` or `KERA_TUNNEL=true` starts a Cloudflare Quick Tunnel. Kera still binds to
+`--tunnel` starts a Cloudflare Quick Tunnel. The MCP server also accepts `KERA_TUNNEL=true`;
+the standalone CLI requires the explicit flag. Kera still binds to
 `127.0.0.1`, but Cloudflare terminates public HTTPS and forwards HTTP traffic to that
 listener through `cloudflared`. Requests and responses transit Cloudflare. The randomly
 assigned URL is public and carries no authentication. Anyone who can reach it can send

@@ -17,11 +17,15 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { openDatabase, RequestRepository } from '../../packages/mcp/src/index.js';
-import { requestRecord } from '../fixtures/request-record.js';
-import { additionalWebhooks, githubWebhook, stripeWebhook } from '../fixtures/webhooks.js';
+import { requestRecord } from '../../../tests/fixtures/request-record.js';
+import {
+  additionalWebhooks,
+  githubWebhook,
+  stripeWebhook,
+} from '../../../tests/fixtures/webhooks.js';
+import { openDatabase, RequestRepository } from '../src/index.js';
 
-const executable = fileURLToPath(new URL('../../packages/mcp/dist/index.js', import.meta.url));
+const executable = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 let dataDir: string;
 const servers = new Set<Server>();
 const children = new Set<ReturnType<typeof launch>>();

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { openDatabase, RequestRepository, type RequestRecord } from '@kera-internal/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestRecord } from '../../../tests/fixtures/request-record.js';
+import packageMetadata from '../package.json' with { type: 'json' };
 
 const executable = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const localhost = '127.0.0.1';
@@ -37,12 +38,12 @@ afterEach(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function launch(args: string[]) {
+function launch(args: string[], settings: NodeJS.ProcessEnv = {}) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.startsWith('KERA_')),
   );
   const child = spawn(process.execPath, [executable, ...args], {
-    env: { ...env, KERA_DATA_DIR: dataDir },
+    env: { ...env, KERA_DATA_DIR: dataDir, ...settings },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stdout = '';
@@ -79,6 +80,15 @@ async function serve(listener?: RequestListener) {
   return { server, port: address.port, url: `http://${localhost}:${String(address.port)}` };
 }
 
+async function reserveProxyPort() {
+  const reserved = await serve();
+  const released = once(reserved.server, 'close');
+  reserved.server.close();
+  await released;
+  servers.delete(reserved.server);
+  return reserved;
+}
+
 function seed(...records: RequestRecord[]) {
   const database = openDatabase(dataDir);
   try {
@@ -90,6 +100,22 @@ function seed(...records: RequestRecord[]) {
 }
 
 describe('built standalone CLI', { timeout: 20_000 }, () => {
+  it('keeps help, version, and argument errors in JSON when requested', async () => {
+    const help = await run('requests', '--json', '--help');
+    expect(help.code).toBe(0);
+    expect(JSON.parse(help.stdout)).toHaveProperty('help');
+    expect(help.stdout).toContain('Usage: kera');
+    const version = await run('--version', '--json');
+    expect(version.code).toBe(0);
+    expect(JSON.parse(version.stdout)).toEqual({ version: packageMetadata.version });
+    const invalid = await run('requests', '--limit', '0', '--json');
+    expect(invalid.code).toBe(1);
+    expect(JSON.parse(invalid.stdout)).toMatchObject({
+      ok: false,
+      error: { message: '--limit must be a whole number from 1 to 1000.' },
+    });
+  });
+
   it('lists matching traffic before the limit and inspects bounded, redacted captures', async () => {
     const body = Buffer.from('{"token":"fake-body-secret","kind":"demo"}');
     seed(
@@ -97,10 +123,12 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
         id: 'failure',
         provider: 'stripe',
         path: '/webhook/stripe',
+        rawQuery: 'access_token=fake-query-secret&mode=test',
         responseStatus: 503,
         requestHeaders: {
           authorization: 'Bearer fake-header-secret',
           'content-type': 'application/json',
+          'x-example': '\u009b',
         },
         requestBody: body,
         requestBodySize: body.byteLength,
@@ -133,11 +161,15 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
           mode: flags.length ? 'raw' : 'compressed',
           provider: 'stripe',
           durationMs: 12,
-          requestHeaders: { authorization: '[REDACTED]' },
+          rawQuery: 'access_token=%5BREDACTED%5D&mode=test',
+          requestHeaders: { authorization: '[REDACTED]', 'x-example': '\u009b' },
         },
       });
       expect(inspected.stdout).not.toContain('fake-header-secret');
       expect(inspected.stdout).not.toContain('fake-body-secret');
+      expect(inspected.stdout).not.toContain('fake-query-secret');
+      expect(inspected.stdout).not.toContain('\u001b');
+      expect(inspected.stdout).not.toContain('\u009b');
     }
     expect((await run('inspect', 'missing', '--json')).code).toBe(1);
   });
@@ -216,22 +248,15 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     const upstream = await serve((_request, response) => {
       response.writeHead(202).end('forwarded');
     });
-    const reserved = await serve();
-    const released = once(reserved.server, 'close');
-    reserved.server.close();
-    await released;
-    servers.delete(reserved.server);
+    const reserved = await reserveProxyPort();
 
-    const listener = launch([
-      'listen',
-      String(upstream.port),
-      '--port',
-      String(reserved.port),
-      '--json',
-    ]);
+    const listener = launch(
+      ['listen', String(upstream.port), '--port', String(reserved.port), '--json'],
+      { PATH: dataDir, KERA_TUNNEL: 'true' },
+    );
     await vi.waitFor(
       () => {
-        expect(listener.stderr()).toContain('Kera listening');
+        expect(listener.stderr()).toContain(`Kera listening on 127.0.0.1:${String(reserved.port)}`);
       },
       {
         timeout: 5_000,
@@ -263,6 +288,62 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     const closed = { code: 0, signal: null };
     expect(await listener.closed).toEqual(closed);
     expect(await viewer.closed).toEqual(closed);
+    expect(listener.stderr()).not.toMatch(/cloudflared|Public webhook URL/);
     await expect(fetch(`${reserved.url}/test`)).rejects.toThrow();
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'starts cloudflared only by explicit opt-in and keeps its output off the JSON feed',
+    async () => {
+      const upstream = await serve((_request, response) => {
+        response.end('forwarded');
+      });
+      const reserved = await reserveProxyPort();
+      const childScript = join(dataDir, 'fake-cloudflared.cjs');
+      writeFileSync(
+        childScript,
+        `process.stdout.write('https://cli-fixture.trycloudflare.com\\n');
+process.stderr.write('Registered tunnel connection\\n');
+const parent = process.ppid;
+const timer = setInterval(() => {
+  if (process.ppid !== parent) clearInterval(timer);
+}, 100);
+`,
+      );
+      writeFileSync(
+        join(dataDir, 'cloudflared'),
+        '#!/bin/sh\nexec "$KERA_FIXTURE_NODE" "$KERA_FIXTURE_SCRIPT"\n',
+        { mode: 0o700 },
+      );
+      const args = ['listen', upstream.url, '--port', String(reserved.port), '--tunnel', '--json'];
+      const listener = launch(args, {
+        PATH: dataDir,
+        KERA_TUNNEL: 'false',
+        KERA_FIXTURE_NODE: process.execPath,
+        KERA_FIXTURE_SCRIPT: childScript,
+      });
+      await vi.waitFor(
+        () => {
+          expect(listener.stderr()).toContain(
+            'Public webhook URL: https://cli-fixture.trycloudflare.com',
+          );
+        },
+        { timeout: 8_000 },
+      );
+      expect(listener.stderr()).toContain('cloudflared: Registered tunnel connection');
+      expect(listener.stdout()).toBe('');
+      const response = await fetch(`${reserved.url}/tunnel-test`);
+      expect(await response.text()).toBe('forwarded');
+      await vi.waitFor(
+        () => {
+          expect(JSON.parse(listener.stdout())).toMatchObject({ path: '/tunnel-test' });
+        },
+        { timeout: 5_000 },
+      );
+      listener.child.kill('SIGTERM');
+      expect(await listener.closed).toEqual({ code: 0, signal: null });
+      expect(listener.stdout()).not.toContain('\u001b');
+      expect(listener.stdout().trim().split('\n')).toHaveLength(1);
+    },
+  );
 });

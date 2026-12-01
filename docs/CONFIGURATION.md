@@ -3,7 +3,9 @@
 The MCP entrypoint passes explicit startup flags to `loadConfig(options)`. Flags take
 precedence over environment variables, then defaults. Use `--flag value` or `--flag=value`
 for value-taking flags. Use `--tunnel` on its own to enable tunneling.
-See [MCP Client Setup](MCP_SETUP.md) for client JSON examples.
+See [MCP Client Setup](MCP_SETUP.md) for client JSON examples. The standalone CLI uses the
+same listener and storage settings, but requires `listen --tunnel` to start a tunnel.
+See the [CLI guide](CLI.md) for its flags.
 
 | Flag               | Option              | Environment variable       | Default     | Accepted values                                                               |
 | ------------------ | ------------------- | -------------------------- | ----------- | ----------------------------------------------------------------------------- |

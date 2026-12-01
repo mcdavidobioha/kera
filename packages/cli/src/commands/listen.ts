@@ -34,7 +34,7 @@ export async function listen(args: string[]): Promise<void> {
     targetUrl: targetFromArgument(target),
     listenPort: values.port,
     listenHost: values.host,
-    tunnel: values.tunnel,
+    tunnel: values.tunnel ?? false,
   });
   await liveFeed(config, { listen: true, json: values.json ?? false });
 }
