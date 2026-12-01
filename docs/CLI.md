@@ -78,11 +78,32 @@ to launch the proxy and dashboard together. Open the printed loopback URL. See t
 | `kera clear`                       | Deletes captured traffic after confirmation. `--older-than <minutes>` selects captures strictly older than that age; `--yes` skips the prompt and is required for noninteractive use.                                                                                                                                                                                                   |
 | `kera status`                      | Lists active Kera instances, their URLs, PIDs, and uptime. Accepts `--json`.                                                                                                                                                                                                                                                                                                            |
 | `kera stop`                        | Gracefully stops a registered instance. Select it with `--port` or `--pid`, or use `--all`. Accepts `--json`.                                                                                                                                                                                                                                                                           |
+| `kera update`                      | Checks npm for a newer CLI release. `--check` reports versions without changing the install; `--yes` skips confirmation for global npm upgrades.                                                                                                                                                                                                                                        |
 
 `--help` (or `-h`) prints usage. `--version` (or `-v`) prints the CLI package version.
 Add `--json` to either to get an object with `help` or `version`.
 See [configuration](CONFIGURATION.md) for shared environment settings. Use a different listen
 port for each simultaneously running proxy.
+
+## Update Kera
+
+```bash
+kera --version
+kera update --check
+kera update
+kera update --yes
+```
+
+`kera update --check` reports the installed and latest published versions without installing
+anything. `kera update` contacts the public npm registry with a five-second timeout, then
+asks before running `npm install -g kera-terminal@latest` for a global npm installation.
+Use `--yes` for an unattended upgrade. Other installations and one-off launchers such as
+`npx`, pnpm, or Yarn get a manual command for their installation method.
+
+An upgrade does not restart running processes. Run `kera stop --all` and relaunch them, or
+restart the active `kera listen` and `kera ui` processes individually. Startup and MCP
+sessions do not check for updates. Use `kera-mcp --version` (or `kera-mcp -v`) to print the
+version of the standalone MCP package.
 
 ## Manage running instances
 
