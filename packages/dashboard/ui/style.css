@@ -99,7 +99,13 @@
   box-sizing: border-box;
 }
 body {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
   margin: 0;
+}
+main {
+  flex: 1 0 auto;
 }
 a {
   color: var(--text);
@@ -296,8 +302,6 @@ main {
   padding: 0;
   border: 0;
   background: transparent;
-  max-height: calc(100dvh - 122px);
-  overflow: auto;
 }
 .detail-heading {
   display: flex;
@@ -772,9 +776,16 @@ textarea {
 }
 
 .stream {
+  position: sticky;
+  top: 12px;
   border: 0;
   background: transparent;
   overflow: visible;
+}
+@media (max-width: 960px) {
+  .stream {
+    position: static;
+  }
 }
 .stream-header {
   display: flex;
@@ -1374,6 +1385,7 @@ mark.cause {
 .advanced-toggle::after {
   content: 'Show';
   position: absolute;
+  top: 20px;
   right: 24px;
   color: var(--muted);
   font-size: 13px;
