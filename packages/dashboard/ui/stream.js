@@ -3,10 +3,8 @@ import {
   badge,
   button,
   byId,
-  copyText,
   elapsed,
   element,
-  mutation,
   notice,
   pressed,
   statusLabel,
@@ -35,7 +33,7 @@ export function visibleRequests() {
   return currentRequests;
 }
 
-export function startStream(openInspector) {
+export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
   let listController;
   let refreshPending = false;
   let refreshTimer;
@@ -44,7 +42,6 @@ export function startStream(openInspector) {
   let paused = false;
   let queued = 0;
   let connected = false;
-  let tunnelUrl;
   const scroll = rows.closest('.table-scroll');
 
   for (const [slug, [label]] of [...providers].sort(([, [a]], [, [b]]) => a.localeCompare(b))) {
@@ -90,6 +87,7 @@ export function startStream(openInspector) {
       if (controller.signal.aborted) return;
       if (fromStream && paused) return;
       const { requests } = result;
+      onTotal(result.total);
       replayEnabled = result.replayEnabled;
       currentRequests = requests;
       const follow = fromStream && byId('auto-scroll').checked;
@@ -163,38 +161,11 @@ export function startStream(openInspector) {
   byId('auto-scroll').addEventListener('change', (event) => {
     if (event.target.checked && !paused) scroll.scrollTop = 0;
   });
-  byId('clear').addEventListener('click', async () => {
-    if (!window.confirm('Delete all captures from the shared Kera database?')) return;
-    const clear = byId('clear');
-    clear.disabled = true;
-    try {
-      const { deletedCount } = await api(
-        '/api/requests',
-        mutation(
-          'DELETE',
-          { confirm: true },
-          {
-            'X-Kera-Confirm': 'clear',
-          },
-        ),
-      );
-      notice(
-        'announcement',
-        `Deleted ${deletedCount} ${deletedCount === 1 ? 'capture' : 'captures'}.`,
-      );
-      void loadRequests();
-    } catch (error) {
-      notice('announcement', error.message, true);
-    } finally {
-      clear.disabled = false;
-    }
-  });
-
   const events = new EventSource('/api/events');
   events.addEventListener('ready', (event) => {
     connected = true;
     connectionStatus(connected, paused);
-    setTunnel(JSON.parse(event.data).tunnelUrl);
+    onReady(JSON.parse(event.data));
     refreshFromStream();
   });
   events.addEventListener('traffic', (event) => {
@@ -206,31 +177,18 @@ export function startStream(openInspector) {
     queued += captures.length + replays.length;
     updateQueue();
   });
-  events.addEventListener('tunnel', (event) => setTunnel(JSON.parse(event.data).url));
+  events.addEventListener('tunnel', (event) => {
+    onTunnel(JSON.parse(event.data).url);
+  });
   events.addEventListener('error', () => {
     connected = false;
     connectionStatus(connected, paused);
-    setTunnel(null);
+    onTunnel(null);
   });
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) events.close();
   });
-  byId('tunnel').addEventListener('click', async () => {
-    try {
-      if (tunnelUrl) await copyText(byId('tunnel'), tunnelUrl, () => tunnelUrl);
-    } catch {
-      notice('announcement', 'Clipboard access failed. The tunnel URL is in the toolbar.', true);
-    }
-  });
   refreshFromStream();
-
-  function setTunnel(url) {
-    tunnelUrl = url;
-    const control = byId('tunnel');
-    control.hidden = !url;
-    control.textContent = url ?? '';
-    control.title = url ? `Copy tunnel URL: ${url}` : '';
-  }
 
   function updateQueue() {
     const badge = byId('queue');
@@ -239,6 +197,9 @@ export function startStream(openInspector) {
   }
 
   return {
+    reload() {
+      void loadRequests();
+    },
     step(direction) {
       if (!currentRequests.length) return;
       const current = currentRequests.findIndex(({ id }) => id === selected);

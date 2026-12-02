@@ -1,6 +1,8 @@
-import { closeInspector, openInspector } from './inspector.js';
+import { renderAddressPill } from './address-pill.js';
 import { icon } from './icons.js';
+import { closeInspector, openInspector } from './inspector.js';
 import { byId } from './shared.js';
+import { initSession, renderSession } from './session.js';
 import { startStream } from './stream.js';
 
 const system = matchMedia('(prefers-color-scheme: dark)');
@@ -42,7 +44,34 @@ themeToggle.addEventListener('click', () => {
 system.addEventListener('change', applyTheme);
 applyTheme();
 
-const { step } = startStream(openInspector);
+let context;
+let tunnelUrl = null;
+let total = 0;
+function renderChrome() {
+  if (!context) return;
+  const current = { ...context, tunnelUrl };
+  renderAddressPill(byId('address-pill'), current);
+  renderSession(current, total);
+  byId('footer-version').textContent = `Kera v${context.version} · MIT License`;
+}
+
+byId('session-button').prepend(icon('server'));
+const { step, reload } = startStream(openInspector, {
+  onReady(data) {
+    context = data;
+    tunnelUrl = data.tunnelUrl;
+    renderChrome();
+  },
+  onTunnel(url) {
+    tunnelUrl = url;
+    renderChrome();
+  },
+  onTotal(value) {
+    total = value;
+    renderChrome();
+  },
+});
+initSession({ onCleared: reload });
 const search = byId('filters').elements.search;
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || document.querySelector('dialog[open]') || event.isComposing) return;

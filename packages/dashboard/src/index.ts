@@ -213,6 +213,10 @@ export async function startDashboard(
         'diff.js',
         'providers.js',
         'icons.js',
+        'address-pill.js',
+        'session.js',
+        'event-names.js',
+        'request-list-model.js',
       ].map((file) => asset(`/${file}`, file, 'text/javascript; charset=utf-8')),
       ...[
         'dm-sans-latin-variable.woff2',
