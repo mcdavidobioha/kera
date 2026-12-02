@@ -53,6 +53,13 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     option.value = slug;
     providerSelect.append(option);
   }
+  // The detail pane starts level with the tabs, below the title and the search row.
+  const workspace = document.querySelector('.workspace');
+  const alignDetail = () => {
+    const tabs = document.querySelector('.request-tabs');
+    workspace.style.setProperty('--detail-offset', `${tabs.offsetTop - workspace.offsetTop}px`);
+  };
+  new ResizeObserver(alignDetail).observe(document.querySelector('.stream'));
   byId('filter-button').prepend(icon('filter', 16));
   filters.querySelector('.search').prepend(icon('search', 18));
   byId('load-older').prepend(icon('chevron-down', 16));
