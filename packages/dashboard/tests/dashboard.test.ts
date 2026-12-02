@@ -387,6 +387,33 @@ it('serves local assets and filters by search, status class, provider, path and 
   }
 });
 
+it('returns total and pages older captures through before_timestamp and before_id', async () => {
+  const { url, repository } = await setup();
+  for (const [id, timestamp] of [
+    ['older', 1000],
+    ['middle', 2000],
+    ['newest', 3000],
+  ] as const) {
+    repository.insert(requestRecord({ id, timestamp }));
+  }
+  const first = (await (await fetch(`${url}/api/requests?limit=2`)).json()) as {
+    requests: { id: string; timestamp: number }[];
+    total: number;
+  };
+  expect(first.total).toBe(4);
+  expect(first.requests.map(({ id }) => id)).toEqual(['signed', 'newest']);
+  const second = (await (
+    await fetch(`${url}/api/requests?limit=2&before_timestamp=3000&before_id=newest`)
+  ).json()) as { requests: { id: string }[]; total: number };
+  expect(second.requests.map(({ id }) => id)).toEqual(['middle', 'older']);
+  expect(second.total).toBe(4);
+  for (const query of ['before_id=x', 'before_timestamp=1000', 'before_timestamp=-1&before_id=x']) {
+    const response = await fetch(`${url}/api/requests?${query}`);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { code: 'INVALID_INPUT' } });
+  }
+});
+
 it('searches redacted request bodies before limiting results and filters linked replays', async () => {
   const { url, repository } = await setup({ raw: true });
   repository.insert(

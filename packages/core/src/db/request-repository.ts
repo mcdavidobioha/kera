@@ -46,6 +46,10 @@ const listOptionsSchema = z
     search: z.string().optional(),
     searchBody: z.boolean().optional(),
     replays: z.boolean().optional(),
+    before: z
+      .object({ timestamp: z.number().int().nonnegative(), id: requestIdSchema })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -176,6 +180,13 @@ export class RequestRepository {
       values.push(filters.pathContains);
     }
     if (filters.replays) conditions.push('replayed_from_id IS NOT NULL');
+    if (filters.before) {
+      // An unknown cursor id sorts before every row at the same timestamp, so the page ends there.
+      conditions.push(
+        '(timestamp < ? OR (timestamp = ? AND rowid < COALESCE((SELECT rowid FROM requests WHERE id = ?), -1)))',
+      );
+      values.push(filters.before.timestamp, filters.before.timestamp, filters.before.id);
+    }
     if (filters.search !== undefined) {
       const bodyMatch = filters.searchBody
         ? `OR CASE WHEN length(request_body) = request_body_size
@@ -200,6 +211,11 @@ export class RequestRepository {
       )
       .all(...values, filters.limit)
       .map((row) => parseStored(storedSummarySchema, row));
+  }
+
+  count(): number {
+    const row = this.database.prepare('SELECT COUNT(*) AS total FROM requests').get();
+    return z.object({ total: z.number().int() }).parse(row).total;
   }
 
   deleteAll(): number {
