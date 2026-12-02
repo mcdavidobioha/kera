@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, get, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +16,15 @@ import {
   startProxyServer,
 } from '@kera-internal/core';
 import { EventSource } from 'eventsource';
-import { Window, type HTMLButtonElement, type HTMLElement } from 'happy-dom';
+import {
+  Window,
+  type Document,
+  type Element,
+  type HTMLButtonElement,
+  type HTMLElement,
+  type HTMLInputElement,
+  type HTMLSelectElement,
+} from 'happy-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { TunnelStatus } from '../../core/src/tunnel/tunnel-provider.js';
@@ -63,12 +71,14 @@ async function setup({
   self = false,
   tunnel,
   context,
+  retention = 1000,
 }: {
   target?: string;
   raw?: boolean;
   self?: boolean;
   tunnel?: { getStatus(): TunnelStatus };
   context?: DashboardContext;
+  retention?: number;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
@@ -78,7 +88,7 @@ async function setup({
   cleanup.push(() => {
     db.close();
   });
-  const repository = new RequestRepository(db, 1000);
+  const repository = new RequestRepository(db, retention);
   repository.insert(
     requestRecord({
       id: 'signed',
@@ -214,8 +224,9 @@ it('shows distinct request and upstream bodies in the inspector and copies only 
   });
 
   const { document, clipboard, button } = await openDashboard(url);
-  await expect.poll(() => button('#requests button')?.textContent).toBe('/webhooks/stripe');
-  button('#requests button')?.click();
+  const firstName = () => document.querySelector('#request-list .request-row .name')?.textContent;
+  await expect.poll(firstName).toBe('Stripe · invoice.created');
+  button('#request-list .request-row')?.click();
   await expect
     .poll(() => document.getElementById('inspect-title')?.textContent)
     .toBe('POST /webhooks/stripe');
@@ -262,8 +273,11 @@ it('renders redacted JSON from a gzipped response in the Response tab', async ()
     }),
   );
   const { document, button } = await openDashboard(url);
-  await expect.poll(() => button('#requests button')?.textContent).toBe('/compressed');
-  button('#requests button')?.click();
+  const working = '#request-list [data-group="working"] .request-row';
+  await expect
+    .poll(() => document.querySelector(`${working} .name`)?.textContent)
+    .toBe('POST /compressed');
+  button(working)?.click();
   await expect
     .poll(() => document.getElementById('inspect-title')?.textContent)
     .toBe('POST /compressed');
@@ -291,22 +305,24 @@ it('refreshes the live list for local captures, replays and external writes, and
   const proxy = await startProxyServer(config, repository);
   cleanup.push(() => closeProxy(proxy));
 
-  const { document, button } = await openDashboard(url);
+  const { document } = await openDashboard(url);
   const paths = () =>
-    [...document.querySelectorAll('#requests .path button')].map((button) => button.textContent);
-  await expect.poll(paths).toEqual(['/webhooks/stripe']);
+    [...document.querySelectorAll('#request-list .request-row .name')].map(
+      (name) => name.textContent,
+    );
+  await expect.poll(paths).toEqual(['Stripe · invoice.created']);
   const capture = await fetch(`${proxyPort.url}/local-capture`);
   expect(capture.status).toBe(201);
   await capture.arrayBuffer();
-  await expect.poll(paths).toEqual(['/local-capture', '/webhooks/stripe']);
+  await expect.poll(paths).toEqual(['Stripe · invoice.created', 'GET /local-capture']);
 
   const replay = await fetch(`${url}/api/requests/signed/replay`, mutation(url, 'POST'));
   expect(replay.status).toBe(200);
   await replay.arrayBuffer();
-  await expect.poll(paths).toEqual(['/webhooks/stripe', '/local-capture', '/webhooks/stripe']);
-  expect(document.querySelector('#requests tr:first-child .replay')?.textContent).toContain(
-    'signed',
-  );
+  await expect
+    .poll(() => document.querySelector('#request-list .replay-note')?.textContent)
+    .toBe('Replayed once · now working');
+  expect(paths()).toEqual(['Stripe · invoice.created', 'GET /local-capture']);
 
   await promisify(execFile)(
     process.execPath,
@@ -335,12 +351,14 @@ it('refreshes the live list for local captures, replays and external writes, and
     ],
     { cwd: fileURLToPath(new URL('..', import.meta.url)), timeout: 10_000 },
   );
-  expect(paths()).toEqual(['/webhooks/stripe', '/local-capture', '/webhooks/stripe']);
+  expect(paths()).toEqual(['Stripe · invoice.created', 'GET /local-capture']);
   vi.advanceTimersByTime(1000);
-  const livePaths = ['/external-capture', '/webhooks/stripe', '/local-capture', '/webhooks/stripe'];
+  const livePaths = ['POST /external-capture', 'Stripe · invoice.created', 'GET /local-capture'];
   await expect.poll(paths).toEqual(livePaths);
 
-  button('#pause')?.click();
+  const toggle = document.querySelector<HTMLElement>('#live-toggle');
+  expect(toggle?.textContent).toBe('Live');
+  toggle?.click();
   repository.insert(
     requestRecord({
       id: 'queued',
@@ -348,13 +366,11 @@ it('refreshes the live list for local captures, replays and external writes, and
       timestamp: Date.now(),
     }),
   );
-  const queue = document.querySelector<HTMLElement>('#queue');
-  await expect.poll(() => queue?.textContent).toBe('1 queued');
-  expect(queue?.hidden).toBe(false);
+  await expect.poll(() => toggle?.textContent).toBe('Paused · 1 new');
   expect(paths()).toEqual(livePaths);
-  button('#pause')?.click();
-  await expect.poll(paths).toEqual(['/paused-capture', ...livePaths]);
-  expect(queue?.hidden).toBe(true);
+  toggle?.click();
+  await expect.poll(paths).toEqual(['POST /paused-capture', ...livePaths]);
+  expect(toggle?.textContent).toBe('Live');
 }, 15_000);
 
 it('serves local assets and filters by search, status class, provider, path and limit', async () => {
@@ -599,7 +615,7 @@ it('opens the Session panel with stored count and clears traffic after confirmat
   const panel = document.querySelector<HTMLElement>('#session-panel');
   expect(panel?.hidden).toBe(true);
   expect(session?.getAttribute('aria-expanded')).toBe('false');
-  await expect.poll(() => button('#requests button')?.textContent).toBe('/webhooks/stripe');
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
   session?.click();
   expect(panel?.hidden).toBe(false);
   expect(session?.getAttribute('aria-expanded')).toBe('true');
@@ -620,8 +636,222 @@ it('opens the Session panel with stored count and clears traffic after confirmat
   );
   clear?.click();
   expect(confirm).toHaveBeenCalledOnce();
-  await expect.poll(() => button('#requests button')).toBeNull();
+  await expect.poll(() => button('#request-list .request-row')).toBeNull();
 }, 15_000);
+
+const listNames = (document: Document, group?: string) =>
+  [
+    ...document.querySelectorAll(
+      `#request-list ${group ? `[data-group="${group}"] ` : ''}.request-row .name`,
+    ),
+  ].map(({ textContent }) => textContent);
+const tabCounts = (document: Document) =>
+  [...document.querySelectorAll('.request-tabs [role=tab]')].map(({ textContent }) =>
+    textContent.replace(/\s+/g, ' ').trim(),
+  );
+
+it('groups captures into Needs attention and Working with counts and tab filtering', async () => {
+  const { url, repository } = await setup();
+  const now = Date.now();
+  repository.insert(requestRecord({ id: 'works', path: '/health', timestamp: now }));
+  repository.insert(
+    requestRecord({ id: 'rejected', path: '/reject', responseStatus: 404, timestamp: now + 1 }),
+  );
+  const { document } = await openDashboard(url);
+  await expect
+    .poll(() => listNames(document, 'attention'))
+    .toEqual(['POST /reject', 'Stripe · invoice.created']);
+  expect(listNames(document, 'working')).toEqual(['POST /health']);
+  expect(tabCounts(document)).toEqual(['All 3', 'Needs attention 2', 'Working 1']);
+  expect(document.querySelector('[data-group="attention"] h2')?.textContent).toBe(
+    'Needs attention',
+  );
+
+  document.querySelector<HTMLElement>('[data-tab="attention"]')?.click();
+  expect(document.querySelector('[data-group="working"]')).toBeNull();
+  expect(listNames(document)).toHaveLength(2);
+  document.querySelector<HTMLElement>('[data-tab="working"]')?.click();
+  expect(document.querySelector('[data-group="attention"]')).toBeNull();
+  expect(listNames(document)).toEqual(['POST /health']);
+  expect(document.querySelector('[data-tab="working"]')?.getAttribute('aria-selected')).toBe(
+    'true',
+  );
+  expect(document.querySelector('.keyboard-hint')?.textContent.replace(/\s+/g, ' ')).toContain(
+    'j / k move · r replay · c copy curl · a advanced',
+  );
+});
+
+it('nests a replay under its original and moves it to Working when the replay succeeds', async () => {
+  const { url, repository } = await setup();
+  const now = Date.now();
+  repository.insert(
+    requestRecord({
+      id: 'fail-replay',
+      replayedFromId: 'signed',
+      responseStatus: 500,
+      timestamp: now,
+    }),
+  );
+  const { document } = await openDashboard(url);
+  await expect
+    .poll(() => document.querySelector('.replay-note')?.textContent)
+    .toBe('Replayed once · still failing');
+  expect(listNames(document)).toEqual(['Stripe · invoice.created']);
+  expect(document.querySelector('[data-group="attention"] .replay-note')).not.toBeNull();
+
+  repository.insert(
+    requestRecord({
+      id: 'ok-replay',
+      replayedFromId: 'fail-replay',
+      responseStatus: 200,
+      timestamp: now + 1,
+    }),
+  );
+  await expect
+    .poll(() => document.querySelector('[data-group="working"] .replay-note')?.textContent)
+    .toBe('Replayed 2× · now working');
+  expect(document.querySelector('[data-group="attention"]')).toBeNull();
+  expect(listNames(document)).toEqual(['Stripe · invoice.created']);
+  expect(tabCounts(document)).toEqual(['All 1', 'Needs attention 0', 'Working 1']);
+
+  repository.insert(
+    requestRecord({
+      id: 'orphan',
+      replayedFromId: 'pruned-original-id',
+      responseStatus: 500,
+      timestamp: now + 2,
+    }),
+  );
+  await expect
+    .poll(() => document.querySelector('.replay-of')?.textContent)
+    .toBe('Replay of pruned-o');
+});
+
+it('filters by provider, status family and replays only from the Filter menu', async () => {
+  const { url, repository } = await setup();
+  const now = Date.now();
+  repository.insert(
+    requestRecord({ id: 'gh', provider: 'github', eventType: 'push', timestamp: now }),
+  );
+  repository.insert(
+    requestRecord({ id: 'plain', path: '/orders', responseStatus: 404, timestamp: now + 1 }),
+  );
+  repository.insert(
+    requestRecord({ id: 'rep', replayedFromId: 'plain', responseStatus: 404, timestamp: now + 2 }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => listNames(document)).toHaveLength(3);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const change = (node: Element | null) =>
+    node?.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const menu = document.querySelector<HTMLElement>('#filter-menu');
+  expect(menu?.hidden).toBe(true);
+  button('#filter-button')?.click();
+  expect(menu?.hidden).toBe(false);
+  expect(button('#filter-button')?.getAttribute('aria-expanded')).toBe('true');
+
+  const provider = document.querySelector<HTMLSelectElement>('#filter-provider');
+  if (!provider) throw new Error('Expected the provider select.');
+  provider.value = 'github';
+  change(provider);
+  expect(listNames(document)).toEqual(['GitHub · push']);
+  provider.value = '';
+  change(provider);
+
+  const family = (value: string) => {
+    const radio = document.querySelector<HTMLInputElement>(
+      `input[name="status-family"][value="${value}"]`,
+    );
+    if (!radio) throw new Error('Expected a status radio.');
+    radio.checked = true;
+    change(radio);
+  };
+  family('4xx');
+  expect(listNames(document)).toEqual(['POST /orders']);
+  family('5xx');
+  expect(listNames(document)).toEqual(['Stripe · invoice.created']);
+  family('none');
+  expect(listNames(document)).toEqual([]);
+  expect(document.querySelector<HTMLElement>('#empty')?.hidden).toBe(false);
+  family('all');
+
+  const replays = document.querySelector<HTMLInputElement>('#replays-only');
+  if (!replays) throw new Error('Expected the replays checkbox.');
+  replays.checked = true;
+  change(replays);
+  expect(listNames(document)).toEqual(['POST /orders']);
+
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(menu?.hidden).toBe(true);
+  expect(document.activeElement).toBe(button('#filter-button'));
+});
+
+it('loads older captures from the end of the list without duplicates', async () => {
+  const { url, repository } = await setup({ retention: 1200 });
+  for (let index = 0; index < 1099; index += 1) {
+    repository.insert(
+      requestRecord({ id: `old-${String(index)}`, timestamp: 1_600_000_000_000 + index }),
+    );
+  }
+  const { document, button } = await openDashboard(url);
+  const ids = () =>
+    [...document.querySelectorAll('#request-list .request-row')].map((row) =>
+      row.getAttribute('data-id'),
+    );
+  await expect.poll(() => ids().length).toBe(1000);
+  expect(tabCounts(document)[0]).toBe('All 1000+');
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(false);
+
+  button('#load-older')?.click();
+  await expect.poll(() => ids().length).toBe(1100);
+  expect(new Set(ids()).size).toBe(1100);
+  expect(tabCounts(document)[0]).toBe('All 1100');
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(true);
+
+  repository.insert(requestRecord({ id: 'fresh', path: '/fresh', timestamp: Date.now() }));
+  await expect.poll(() => ids().length).toBe(1101);
+  expect(new Set(ids()).size).toBe(1101);
+  expect(tabCounts(document)[0]).toBe('All 1101');
+}, 40_000);
+
+it('renders markup in paths and event types as text', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({
+      id: 'markup',
+      path: '/x<img src=x onerror=alert(1)>',
+      provider: 'stripe',
+      eventType: '<img src=x onerror=alert(2)>',
+      timestamp: Date.now(),
+    }),
+  );
+  repository.insert(
+    requestRecord({
+      id: 'markup-path',
+      path: '/y<script>alert(3)</script>',
+      timestamp: Date.now() + 1,
+    }),
+  );
+  const { document } = await openDashboard(url);
+  await expect.poll(() => listNames(document)).toContain('POST /y<script>alert(3)</script>');
+  expect(listNames(document)).toContain('Stripe · <img src=x onerror=alert(2)>');
+  expect(document.querySelector('#request-list img')).toBeNull();
+  expect(document.querySelector('#request-list script')).toBeNull();
+});
+
+it('shows a long path truncated without overflow', async () => {
+  const { url, repository } = await setup();
+  const path = `/${'a'.repeat(1999)}`;
+  repository.insert(requestRecord({ id: 'long', path, timestamp: Date.now() }));
+  const { document } = await openDashboard(url);
+  await expect.poll(() => document.querySelector(`[data-id="long"] .name`)).not.toBeNull();
+  expect(document.querySelector('[data-id="long"] .name')?.getAttribute('title')).toBe(
+    `POST ${path}`,
+  );
+  const css = readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\.request-row \.name \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
+});
 
 it('searches redacted request bodies before limiting results and filters linked replays', async () => {
   const { url, repository } = await setup({ raw: true });

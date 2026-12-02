@@ -63,65 +63,83 @@
       <div id="announcement" class="notice" role="status" hidden></div>
       <div class="workspace">
         <section class="stream" aria-label="Captured requests">
+          <header class="stream-header">
+            <h2>Requests</h2>
+            <span id="request-count" class="count-badge">0</span>
+            <button
+              id="live-toggle"
+              class="live-toggle"
+              type="button"
+              aria-pressed="false"
+            ></button>
+          </header>
           <form id="filters" class="filters">
             <label class="search"
-              ><span>Search <kbd>/</kbd></span
+              ><span class="visually-hidden">Search requests</span
               ><input
                 type="search"
                 name="search"
                 maxlength="512"
-                placeholder="Path, ID, provider, or payload"
+                placeholder="Search path, ID, provider, payload  /"
             /></label>
-            <label
-              >Provider<select name="provider">
-                <option value="">All providers</option>
-              </select></label
-            >
-          </form>
-          <div class="stream-controls">
-            <div class="segmented" id="quick-filters" role="group" aria-label="Filter requests">
-              <button type="button" data-filter="all" aria-pressed="true">All</button>
-              <button type="button" data-filter="2xx" aria-pressed="false">2xx</button>
-              <button type="button" data-filter="4xx" aria-pressed="false">4xx</button>
-              <button type="button" data-filter="5xx" aria-pressed="false">5xx</button>
-              <button type="button" data-filter="replays" aria-pressed="false">Replays</button>
-            </div>
-            <div class="actions">
-              <button id="pause" type="button">
-                <span id="pause-label">Pause</span>
-                <span id="queue" class="badge" aria-live="polite" hidden></span>
-              </button>
-              <label class="checkbox"
-                ><input type="checkbox" id="auto-scroll" checked /> Auto-scroll</label
+            <div class="filter-wrap">
+              <button
+                id="filter-button"
+                type="button"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="filter-menu"
               >
+                Filter
+              </button>
+              <div id="filter-menu" class="filter-menu" hidden>
+                <label
+                  >Provider<select id="filter-provider">
+                    <option value="">All providers</option>
+                  </select></label
+                >
+                <fieldset>
+                  <legend>Status</legend>
+                  <label><input type="radio" name="status-family" value="all" checked /> All</label>
+                  <label><input type="radio" name="status-family" value="2xx" /> 2xx</label>
+                  <label><input type="radio" name="status-family" value="3xx" /> 3xx</label>
+                  <label><input type="radio" name="status-family" value="4xx" /> 4xx</label>
+                  <label><input type="radio" name="status-family" value="5xx" /> 5xx</label>
+                  <label
+                    ><input type="radio" name="status-family" value="none" /> No response</label
+                  >
+                </fieldset>
+                <label class="checkbox"
+                  ><input type="checkbox" id="replays-only" /> Replays only</label
+                >
+                <label class="checkbox"
+                  ><input type="checkbox" id="auto-scroll" checked /> Auto-scroll</label
+                >
+              </div>
             </div>
+          </form>
+          <div class="request-tabs" role="tablist" aria-label="Request groups">
+            <button type="button" role="tab" data-tab="all" aria-selected="true">
+              All <span class="count"></span>
+            </button>
+            <button type="button" role="tab" data-tab="attention" aria-selected="false">
+              Needs attention <span class="count"></span>
+            </button>
+            <button type="button" role="tab" data-tab="working" aria-selected="false">
+              Working <span class="count"></span>
+            </button>
           </div>
           <p id="list-error" class="notice error" role="alert" hidden></p>
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Method</th>
-                  <th scope="col">Path</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Provider</th>
-                  <th scope="col">Duration</th>
-                  <th scope="col">Captured</th>
-                </tr>
-              </thead>
-              <tbody id="requests"></tbody>
-            </table>
-          </div>
+          <div id="request-list" class="request-list"></div>
+          <button id="load-older" class="load-older" type="button" hidden>Load older</button>
           <div class="empty" id="empty">
             <h2>No captured requests</h2>
             <p>Send a request through the Kera proxy.</p>
           </div>
-          <footer class="stream-footer">
-            <span id="request-count">0 exchanges</span
-            ><span
-              ><kbd>↑</kbd> <kbd>↓</kbd> Navigate <kbd>r</kbd> Replay <kbd>c</kbd> Copy curl</span
-            >
-          </footer>
+          <p class="keyboard-hint">
+            <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>r</kbd> replay · <kbd>c</kbd> copy curl ·
+            <kbd>a</kbd> advanced
+          </p>
         </section>
         <aside id="inspector" class="inspector" aria-labelledby="inspect-title" hidden>
           <header class="panel-header">
