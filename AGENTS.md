@@ -47,7 +47,7 @@ Every agent and contributor must apply these principles during implementation an
 
 ## Engineering Workflow
 
-1. Inspect relevant code, skills (`skills/`), and existing tests.
+1. Inspect relevant code, skills (`.github/skills/`), and existing tests.
 2. Summarize the intended change and identify risks (use `templates/FEATURE_PLAN.md` for multi-file features).
 3. Implement the smallest complete solution for the current milestone.
 4. Add unit and integration tests covering normal behavior, edge cases, and failure paths.

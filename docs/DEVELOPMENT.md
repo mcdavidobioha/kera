@@ -126,7 +126,7 @@ Verify that:
   executable names (`kera` in `kera-terminal` and `kera-mcp` in `kera-mcp`).
 - The packed CLI lists `kera-mcp` as a runtime dependency with a registry version.
 - The MCP package includes `dist/index.d.ts` without dependencies on the private workspace.
-- `skills/webhook-debugging/SKILL.md`, `README.md`, and `LICENSE` are included.
+- `skills/kera/SKILL.md`, `README.md`, and `LICENSE` are included.
 - `server.json` is included and its server and npm package versions match `package.json`.
 - No `.env`, `*.db`, `tests/`, or `src/` files appear in the archive list.
 

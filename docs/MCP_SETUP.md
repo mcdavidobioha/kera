@@ -31,7 +31,7 @@ On Claude Code v2.1.275 or later, install the plugin in one command:
 The plugin runs `npx -y kera-mcp` and defaults to `KERA_TARGET_URL=http://localhost:3000`
 and `KERA_TUNNEL=false`.
 Set these variables in the environment that launches Claude Code to override the defaults.
-Use `/mcp` to check the connection and `/kera:webhook-debugging` to load the skill.
+Use `/mcp` to check the connection and `/kera:kera` to load the Kera skill.
 The plugin installs `kera-mcp@0.3.0` or later, which includes `get_tunnel_url` and the `--tunnel` option.
 
 ### Connect the MCP package or global CLI
