@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { compressRequest } from '../../packages/core/src/compression/compress-request.js';
 import { requestRecord } from '../fixtures/request-record.js';
@@ -266,5 +267,90 @@ describe('inspection presentation', () => {
       format: 'text',
       value: text,
     });
+  });
+});
+
+describe('failure hint', () => {
+  const stripeBody = { data: { object: { id: 'in_demo', customer: null } } };
+  const crashed = (overrides: Parameters<typeof requestRecord>[0] = {}) =>
+    requestRecord({
+      responseStatus: 500,
+      requestHeaders: { 'content-type': 'application/json' },
+      requestBody: Buffer.from(JSON.stringify(stripeBody)),
+      requestBodySize: Buffer.byteLength(JSON.stringify(stripeBody)),
+      responseHeaders: { 'content-type': 'application/json' },
+      responseBody: Buffer.from(
+        JSON.stringify({ error: "Cannot read properties of null (reading 'email')" }),
+      ),
+      responseBodySize: 66,
+      ...overrides,
+    });
+
+  it('adds a failure hint with null paths for a crashed JSON webhook', () => {
+    const inspection = compressRequest(crashed(), false, 'redact');
+    expect(inspection.failureHint?.possibleCausePaths).toEqual(['/data/object/customer']);
+    expect(inspection.failureHint?.reason).toBe('null-access');
+  });
+
+  it('uses the HTML title as the error line', () => {
+    const html = Buffer.from(
+      '<!DOCTYPE html><html><head><title>Internal Server Error</title></head><body><pre>TypeError: x</pre></body></html>',
+    );
+    const inspection = compressRequest(
+      crashed({
+        responseHeaders: { 'content-type': 'text/html' },
+        responseBody: html,
+        responseBodySize: html.byteLength,
+      }),
+      false,
+      'redact',
+    );
+    expect(inspection.failureHint?.errorLine).toBe('Internal Server Error');
+  });
+
+  it('keeps the error line redacted under allow-unredacted-raw', () => {
+    const body = Buffer.from(
+      JSON.stringify({
+        message: 'call https://user:pw@api.test/x failed',
+        token: 'fixture-secret',
+      }),
+    );
+    const inspection = compressRequest(
+      crashed({ responseBody: body, responseBodySize: body.byteLength }),
+      true,
+      'allow-unredacted-raw',
+    );
+    expect(inspection.failureHint?.errorLine).toContain('failed');
+    expect(inspection.failureHint?.errorLine).not.toContain('pw@');
+    expect(inspection.failureHint?.errorLine).not.toContain('fixture-secret');
+  });
+
+  it('computes the hint from a gzip request body', () => {
+    const gzipped = gzipSync(JSON.stringify(stripeBody));
+    const inspection = compressRequest(
+      crashed({
+        requestHeaders: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
+        requestBody: gzipped,
+        requestBodySize: gzipped.byteLength,
+      }),
+      false,
+      'redact',
+    );
+    expect(inspection.failureHint?.possibleCausePaths).toEqual(['/data/object/customer']);
+  });
+
+  it('uses the connection error for a capture with no response', () => {
+    const inspection = compressRequest(
+      requestRecord({ responseStatus: null, errorMessage: 'connect ECONNREFUSED 127.0.0.1:3000' }),
+      false,
+      'redact',
+    );
+    expect(inspection.failureHint?.errorLine).toBe('connect ECONNREFUSED 127.0.0.1:3000');
+  });
+
+  it('returns failureHint null for a 200', () => {
+    expect(
+      compressRequest(crashed({ responseStatus: 200 }), false, 'redact').failureHint,
+    ).toBeNull();
   });
 });

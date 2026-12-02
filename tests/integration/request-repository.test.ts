@@ -206,6 +206,37 @@ describe('RequestRepository', () => {
     });
   });
 
+  it('pages with a keyset cursor in timestamp and rowid order', () => {
+    const repository = new RequestRepository(connect(), 10);
+    const timestamps = { a: 1000, b: 2000, c: 2000, d: 3000, e: 3000 };
+    for (const [id, timestamp] of Object.entries(timestamps)) {
+      repository.insert(record(id, { timestamp }));
+    }
+    const walked: string[] = [];
+    let before: { timestamp: number; id: string } | undefined;
+    for (let pages = 0; pages < 5; pages += 1) {
+      const page = repository.listSummaries({ limit: 2, ...(before ? { before } : {}) });
+      if (page.length === 0) break;
+      walked.push(...page.map(({ id }) => id));
+      const last = page[page.length - 1];
+      before = last ? { timestamp: last.timestamp, id: last.id } : undefined;
+    }
+    expect(walked).toEqual(['e', 'd', 'c', 'b', 'a']);
+  });
+
+  it('returns nothing older than an unknown cursor id at the same timestamp', () => {
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('only', { timestamp: 1000 }));
+    expect(repository.listSummaries({ before: { timestamp: 1000, id: 'missing-id' } })).toEqual([]);
+  });
+
+  it('counts stored captures', () => {
+    const repository = new RequestRepository(connect(), 10);
+    expect(repository.count()).toBe(0);
+    for (const id of ['a', 'b', 'c', 'd', 'e']) repository.insert(record(id));
+    expect(repository.count()).toBe(5);
+  });
+
   it('lists compact summaries with composable filters and no header or body fields', () => {
     const database = connect();
     const repository = new RequestRepository(database, 10);

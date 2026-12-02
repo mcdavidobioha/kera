@@ -40,8 +40,19 @@ const listQuery = z
         z.literal('none'),
       ])
       .optional(),
+    before_timestamp: z
+      .string()
+      .regex(/^\d+$/)
+      .transform(Number)
+      .pipe(z.number().int().nonnegative())
+      .optional(),
+    before_id: requestIdSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ before_timestamp, before_id }) =>
+      (before_timestamp === undefined) === (before_id === undefined),
+  );
 const inspectQuery = z.object({ raw: z.enum(['true', 'false']).optional() }).strict();
 const diffQuery = z.object({ id_a: requestIdSchema, id_b: requestIdSchema }).strict();
 const replayBody = z
@@ -270,7 +281,10 @@ export async function startDashboard(
           return;
         }
         if (pathname === '/api/requests') {
-          const { status, path, ...filters } = parse(listQuery, query(url));
+          const { status, path, before_timestamp, before_id, ...filters } = parse(
+            listQuery,
+            query(url),
+          );
           const statusFilter =
             status === 'none'
               ? { status: null }
@@ -283,8 +297,12 @@ export async function startDashboard(
               ...statusFilter,
               pathContains: path,
               searchBody: filters.search !== undefined,
+              ...(before_timestamp !== undefined && before_id !== undefined
+                ? { before: { timestamp: before_timestamp, id: before_id } }
+                : {}),
             }),
             replayEnabled: service.replayEnabled,
+            total: service.countRequests(),
           });
           return;
         }

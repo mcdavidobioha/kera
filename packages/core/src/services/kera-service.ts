@@ -53,7 +53,7 @@ export class KeraService {
   constructor(
     private readonly repository: Pick<
       RequestRepository,
-      'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan'
+      'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan' | 'count'
     > &
       Partial<Pick<RequestRepository, 'insert' | 'getTrafficVersion' | 'subscribeToCaptures'>>,
     config: Pick<KeraConfig, 'redactionPolicy'> &
@@ -122,6 +122,10 @@ export class KeraService {
       replayedFromId: row.replayedFromId,
       hasError: row.errorMessage !== null,
     }));
+  }
+
+  countRequests(): number {
+    return this.repository.count();
   }
 
   inspectRequest(id: string, options: { raw?: boolean } = {}): InspectRequestResult {

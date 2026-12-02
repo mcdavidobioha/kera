@@ -12,6 +12,11 @@ export type {
   InspectionTruncation,
   RequestInspection,
 } from './compression/compress-request.js';
+export {
+  failureHint,
+  type FailureHint,
+  type FailureHintInput,
+} from './compression/failure-hint.js';
 export { openDatabase } from './db/database.js';
 export {
   headerMapSchema,
