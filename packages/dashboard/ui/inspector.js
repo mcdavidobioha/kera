@@ -9,10 +9,10 @@ import {
   element,
   mutation,
   notice,
-  statusLabel,
 } from './shared.js';
 import { openDiff } from './diff.js';
 import { icon } from './icons.js';
+import { renderJson } from './json-view.js';
 import { agentPrompt } from './agent-prompt.js';
 import { outcomeCopy } from './outcome-copy.js';
 import { providers } from './providers.js';
@@ -22,14 +22,19 @@ import { selectRequest } from './stream.js';
 const inspector = byId('inspector');
 const replayEditor = byId('replay-editor');
 const editDrawer = byId('edit-drawer');
-const tabs = [...inspector.querySelectorAll('[role="tab"]')];
-const content = byId('inspect-content');
+const advancedTabs = [...inspector.querySelectorAll('[data-advanced-tab]')];
+const advanced = /** @type {HTMLDetailsElement} */ (byId('advanced'));
+const advancedContent = byId('advanced-content');
+const possibleCause = byId('possible-cause');
+possibleCause.remove();
 
 let replayEnabled = false;
 let selectedId;
 let inspection;
 let replaying = false;
 let detailController;
+let advancedTab = 'headers';
+let rawInspection;
 let targetUrl = null;
 const detailCard = byId('detail-card');
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium', hour12: false });
@@ -119,8 +124,7 @@ export function openInspector(id, canReplay = replayEnabled) {
   inspection = undefined;
   detailCard.hidden = true;
   byId('inspect-view').hidden = true;
-  byId('raw').checked = false;
-  selectTab(tabs[0]);
+  rawInspection = undefined;
   resetEditor();
   byId('replay-result').hidden = true;
   byId('replay-result').replaceChildren();
@@ -142,24 +146,17 @@ async function loadInspection() {
   detailController?.abort();
   const controller = new AbortController();
   detailController = controller;
-  const raw = byId('raw').checked;
   notice('inspect-message', 'Loading exchange…');
-  content.replaceChildren();
-  byId('view-badge').textContent = 'Loading…';
   try {
-    const { request } = await api(`${capturePath(selectedId)}${raw ? '?raw=true' : ''}`, {
-      signal: controller.signal,
-    });
+    const { request } = await api(capturePath(selectedId), { signal: controller.signal });
     if (controller.signal.aborted) return;
     inspection = request;
     renderCard(request);
     byId('inspect-view').hidden = false;
     detailCard.hidden = false;
-    const view = byId('view-badge');
-    view.textContent = [request.mode, request.redacted ? 'redacted' : 'unredacted'].join(' · ');
-    view.className = `badge ${request.redacted ? '' : 'warn'}`;
     updateReplayControls();
-    selectTab(tabs.find((tab) => tab.getAttribute('aria-selected') === 'true'));
+    renderBodies(request);
+    renderAdvanced();
     notice('inspect-message', '');
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -171,35 +168,7 @@ async function loadInspection() {
 }
 
 editDrawer.addEventListener('close', resetEditor);
-byId('raw').addEventListener('change', () => void loadInspection());
 byId('replay-of').addEventListener('click', () => openInspector(inspection.replayedFromId));
-
-function selectTab(tab) {
-  for (const candidate of tabs) {
-    candidate.setAttribute('aria-selected', String(candidate === tab));
-    candidate.tabIndex = candidate === tab ? 0 : -1;
-  }
-  content.setAttribute('aria-labelledby', tab.id);
-  if (inspection) renderInspection(tab.id, inspection);
-}
-
-for (const tab of tabs) {
-  tab.addEventListener('click', () => selectTab(tab));
-  tab.addEventListener('keydown', (event) => {
-    const index = tabs.indexOf(tab);
-    const keys = {
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      ArrowRight: (index + 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
-    };
-    if (!Object.hasOwn(keys, event.key)) return;
-    event.preventDefault();
-    const next = tabs[keys[event.key]];
-    selectTab(next);
-    next.focus();
-  });
-}
 
 function section(title, child, action) {
   const container = element('section', undefined, 'detail');
@@ -210,28 +179,29 @@ function section(title, child, action) {
   return container;
 }
 
-function pairs(entries) {
-  if (!entries.length) return element('p', 'None captured.', 'muted');
-  const list = element('dl', undefined, 'pairs');
-  for (const [key, values] of entries) {
-    const value = element('dd');
-    for (const entry of Array.isArray(values) ? values : [values]) {
-      const row = element('span');
-      row.append(entry === '[REDACTED]' ? badge('Redacted', 'warn') : String(entry));
-      value.append(row);
-    }
-    list.append(element('dt', key), value);
-  }
-  return list;
+function copyControl(label, text) {
+  const control = copyButton(label, text);
+  control.dataset.copy = '';
+  return control;
 }
 
-function bodyText(body) {
+const REDACTED = '[REDACTED]';
+const formatNames = {
+  json: 'JSON',
+  'json-preview': 'JSON',
+  text: 'TEXT',
+  base64: 'BASE64',
+  'html-summary': 'HTML',
+  omitted: 'OMITTED',
+};
+
+function bodyText(body, raw = false) {
   switch (body?.format) {
     case 'json':
       return JSON.stringify(body.value, null, 2);
     case 'text': {
       try {
-        return byId('raw').checked ? body.value : JSON.stringify(JSON.parse(body.value), null, 2);
+        return raw ? body.value : JSON.stringify(JSON.parse(body.value), null, 2);
       } catch {
         return body.value;
       }
@@ -244,77 +214,267 @@ function bodyText(body) {
   }
 }
 
-function bodyDetail(title, body, size, copyLabel) {
-  const value =
+function truncationNotes(fields) {
+  return (inspection?.truncations ?? [])
+    .filter(({ field }) => fields.includes(field))
+    .map(({ field }) => element('p', `Shortened for display: ${field}`, 'notice warning small'));
+}
+
+function fillBodyPanel(panel, { body, size, copyLabel, marks, fallback, field }) {
+  const text =
     bodyText(body) ??
     (body?.format === 'omitted'
       ? body.reason
       : body?.format === 'html-summary'
         ? [body.title, body.text].filter(Boolean).join('\n\n')
-        : 'No body captured.');
-  return section(
-    `${title} · ${size} bytes${body ? ` · ${body.format}` : ''}`,
-    element('pre', value, 'code'),
-    body && body.format !== 'omitted' ? copyButton(copyLabel, value) : undefined,
-  );
+        : fallback);
+  const view = element('pre', undefined, 'code');
+  if (body?.format === 'json') view.append(renderJson(body.value, marks));
+  else view.textContent = text;
+  const slot = panel.querySelector('.body-slot');
+  slot.replaceChildren(view);
+  if (body && body.format !== 'omitted') slot.append(copyControl(copyLabel, text));
+  slot.append(...truncationNotes([field]));
+  panel.querySelector('.size').textContent =
+    `${size} bytes${body ? ` · ${formatNames[body.format] ?? body.format}` : ''}`;
 }
 
-function headerDetail(title, headers) {
-  return section(
-    title,
-    pairs(Object.entries(headers)),
-    copyButton('Copy headers', JSON.stringify(headers, null, 2)),
-  );
+function renderBodies(request) {
+  const hint = request.failureHint;
+  const marks = new Set(hint?.possibleCausePaths ?? []);
+  const [sender] = providers.get(request.provider) ?? [];
+  byId('request-heading').textContent = `What ${sender ?? 'the client'} sent`;
+  fillBodyPanel(byId('request-panel'), {
+    body: request.requestBody,
+    size: request.requestBodySize,
+    copyLabel: 'Copy payload',
+    marks,
+    fallback: 'No body captured.',
+    field: 'requestBody',
+  });
+  const key = hint?.possibleCausePaths.at(0)?.split('/').at(-1);
+  if (marks.size === 0) possibleCause.remove();
+  else {
+    byId('request-panel').append(possibleCause);
+    possibleCause.hidden = false;
+    possibleCause.textContent =
+      hint.reason === 'null-access'
+        ? "Possible cause: your app's error mentions reading a property of null."
+        : `Possible cause: your app's error mentions \`${key?.replaceAll('~1', '/').replaceAll('~0', '~')}\`.`;
+  }
+  const response = byId('response-panel');
+  response.dataset.tone =
+    request.responseStatus === null || request.responseStatus >= 500
+      ? 'fail'
+      : request.responseStatus >= 400
+        ? 'warn'
+        : 'neutral';
+  fillBodyPanel(response, {
+    body: request.responseBody,
+    size: request.responseBodySize,
+    copyLabel: 'Copy response body',
+    marks: new Set(),
+    fallback: request.errorMessage ?? 'No body captured.',
+    field: 'responseBody',
+  });
 }
 
-function renderInspection(tab, request) {
-  let sections;
-  switch (tab) {
-    case 'tab-query':
-      sections = [section('Query parameters', pairs([...new URLSearchParams(request.rawQuery)]))];
-      break;
-    case 'tab-body':
-      sections = [
-        bodyDetail('Request payload', request.requestBody, request.requestBodySize, 'Copy payload'),
-      ];
-      break;
-    case 'tab-response':
-      sections = [
-        headerDetail('Response headers', request.responseHeaders ?? {}),
-        bodyDetail(
-          `Upstream response · ${statusLabel(request.responseStatus)}`,
-          request.responseBody,
-          request.responseBodySize,
-          'Copy response body',
-        ),
-      ];
-      break;
-    case 'tab-timing':
-      sections = [
-        section(
-          'Exchange details',
-          pairs([
-            ['Captured', new Date(request.timestamp).toLocaleString()],
-            ['Duration', elapsed(request.durationMs)],
-            ['Upstream status', statusLabel(request.responseStatus)],
-            ['Error', request.errorMessage ?? '—'],
-            ['Replayed from', request.replayedFromId ?? '—'],
-            [
-              'Capture truncated',
-              request.requestBodyTruncated || request.responseBodyTruncated ? 'Yes' : 'No',
-            ],
-          ]),
-        ),
-      ];
-      break;
-    default:
-      sections = [headerDetail('Request headers', request.requestHeaders)];
+function headerGrid(title, headers) {
+  const entries = Object.entries(headers);
+  const grid = element('div', undefined, 'header-grid');
+  grid.append(element('h4', `${title} · ${entries.length}`));
+  if (entries.length === 0) {
+    grid.append(element('p', 'None captured.', 'muted'));
+    return grid;
   }
-  if (request.truncations.length) {
-    const fields = request.truncations.map(({ field }) => field).join(', ');
-    sections.push(element('p', `Shortened for display: ${fields}`, 'notice warning small'));
+  const list = element('dl', undefined, 'pairs');
+  for (const [key, values] of entries) {
+    const value = element('dd');
+    for (const entry of [values].flat()) {
+      const row = element('span');
+      row.append(entry === REDACTED ? element('span', 'Hidden', 'pill') : String(entry));
+      value.append(row);
+    }
+    list.append(element('dt', key), value);
   }
-  content.replaceChildren(...sections);
+  grid.append(list);
+  return grid;
+}
+
+function advancedPanel(request) {
+  const panel = element('div');
+  switch (advancedTab) {
+    case 'query': {
+      const pairs = [...new URLSearchParams(request.rawQuery)];
+      if (pairs.length === 0) {
+        panel.append(element('p', 'No query parameters', 'muted'));
+        break;
+      }
+      const list = element('dl', undefined, 'pairs');
+      for (const [key, value] of pairs) {
+        const entry = element('dd');
+        entry.append(value === REDACTED ? element('span', 'Hidden', 'pill') : value);
+        list.append(element('dt', key), entry);
+      }
+      panel.append(list, ...truncationNotes(['rawQuery']));
+      break;
+    }
+    case 'timing': {
+      const list = element('dl', undefined, 'pairs');
+      const add = (key, value) => list.append(element('dt', key), element('dd', value));
+      add('Received', new Date(request.timestamp).toLocaleString());
+      add('Duration', elapsed(request.durationMs));
+      if (request.replayedFromId)
+        add(
+          'Original received',
+          request.originalTimestamp
+            ? new Date(request.originalTimestamp).toLocaleString()
+            : request.replayedFromId,
+        );
+      if (request.errorMessage) add('Error', request.errorMessage);
+      add(
+        'Capture truncated',
+        request.requestBodyTruncated || request.responseBodyTruncated ? 'Yes' : 'No',
+      );
+      panel.append(
+        list,
+        ...truncationNotes(
+          request.truncations
+            .map(({ field }) => field)
+            .filter((field) => !/Headers$|^rawQuery$|Body$/.test(field)),
+        ),
+      );
+      break;
+    }
+    case 'raw':
+      return rawPanel();
+    default: {
+      const grids = element('div', undefined, 'header-grids');
+      grids.append(
+        headerGrid('Request', request.requestHeaders),
+        headerGrid('Response', request.responseHeaders ?? {}),
+      );
+      panel.append(
+        element('div', undefined, 'advanced-actions'),
+        grids,
+        ...truncationNotes(['requestHeaders', 'responseHeaders']),
+      );
+      panel
+        .querySelector('.advanced-actions')
+        .append(
+          copyControl(
+            'Copy headers',
+            JSON.stringify(
+              { request: request.requestHeaders, response: request.responseHeaders ?? {} },
+              null,
+              2,
+            ),
+          ),
+        );
+    }
+  }
+  return panel;
+}
+
+function rawPanel() {
+  const panel = element('div', undefined, 'raw-view');
+  if (!rawInspection) {
+    panel.append(element('p', 'Loading raw exchange…', 'muted'));
+    return panel;
+  }
+  panel.append(
+    badge('Unredacted', 'warn'),
+    element('p', 'May show secrets. Do not share this view.', 'muted small'),
+  );
+  for (const [title, value] of [
+    ['Request headers', JSON.stringify(rawInspection.requestHeaders, null, 2)],
+    ['Request body', bodyText(rawInspection.requestBody, true) ?? 'No body captured.'],
+    ['Response headers', JSON.stringify(rawInspection.responseHeaders ?? {}, null, 2)],
+    [
+      'Response body',
+      bodyText(rawInspection.responseBody, true) ??
+        rawInspection.errorMessage ??
+        'No body captured.',
+    ],
+  ]) {
+    panel.append(
+      section(
+        title,
+        element('pre', value, 'code'),
+        copyControl(`Copy ${title.toLowerCase()}`, value),
+      ),
+    );
+  }
+  return panel;
+}
+
+function renderAdvanced() {
+  if (!inspection) return;
+  for (const tab of advancedTabs) {
+    const active = tab.dataset.advancedTab === advancedTab;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    if (active) advancedContent.setAttribute('aria-labelledby', tab.id);
+  }
+  advancedContent.replaceChildren(advancedPanel(inspection));
+}
+
+async function loadRaw() {
+  const id = selectedId;
+  try {
+    const { request } = await api(`${capturePath(id)}?raw=true`);
+    if (id !== selectedId) return;
+    rawInspection = request;
+  } catch (error) {
+    if (id !== selectedId) return;
+    rawInspection = undefined;
+    advancedTab = 'headers';
+    renderAdvanced();
+    notice('inspect-message', error.message, true);
+    return;
+  }
+  if (advancedTab === 'raw') renderAdvanced();
+}
+
+function selectAdvancedTab(tab) {
+  advancedTab = tab.dataset.advancedTab;
+  renderAdvanced();
+  if (advancedTab === 'raw' && !rawInspection) void loadRaw();
+}
+
+for (const tab of advancedTabs) {
+  tab.addEventListener('click', () => selectAdvancedTab(tab));
+  tab.addEventListener('keydown', (event) => {
+    const index = advancedTabs.indexOf(tab);
+    const keys = {
+      ArrowLeft: (index + advancedTabs.length - 1) % advancedTabs.length,
+      ArrowRight: (index + 1) % advancedTabs.length,
+      Home: 0,
+      End: advancedTabs.length - 1,
+    };
+    if (!Object.hasOwn(keys, event.key)) return;
+    event.preventDefault();
+    const next = advancedTabs[keys[event.key]];
+    selectAdvancedTab(next);
+    next.focus();
+  });
+}
+
+try {
+  advanced.open = localStorage.getItem('kera-advanced') === 'true';
+} catch {
+  advanced.open = false;
+}
+advanced.addEventListener('toggle', () => {
+  try {
+    localStorage.setItem('kera-advanced', String(advanced.open));
+  } catch {
+    // Storage can be unavailable in private windows; the card still works for this visit.
+  }
+});
+
+export function toggleAdvanced() {
+  advanced.open = !advanced.open;
 }
 
 function updateReplayControls() {

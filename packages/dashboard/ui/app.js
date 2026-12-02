@@ -1,6 +1,6 @@
 import { renderAddressPill } from './address-pill.js';
 import { icon } from './icons.js';
-import { closeInspector, openInspector, setInspectorTarget } from './inspector.js';
+import { closeInspector, openInspector, setInspectorTarget, toggleAdvanced } from './inspector.js';
 import { byId } from './shared.js';
 import { initSession, renderSession } from './session.js';
 import { startStream } from './stream.js';
@@ -106,6 +106,9 @@ document.addEventListener('keydown', (event) => {
       if (!event.repeat && !byId('detail-card').hidden) {
         byId(event.key === 'r' ? 'replay' : 'copy-curl').click();
       }
+      break;
+    case 'a':
+      toggleAdvanced();
       break;
     case 'Escape':
       closeInspector();

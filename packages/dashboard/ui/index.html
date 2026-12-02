@@ -215,72 +215,77 @@
           </dialog>
           <div id="replay-result" class="notice" role="status" hidden></div>
           <div id="inspect-view" hidden>
-            <div class="view-settings">
-              <span id="view-badge" class="badge"></span>
-              <label
-                class="checkbox"
-                title="May show secrets if unredacted raw inspection is enabled"
-              >
-                <input type="checkbox" id="raw" /> Raw view
-              </label>
+            <div class="body-panels">
+              <section id="request-panel" class="body-panel" aria-labelledby="request-heading">
+                <header class="body-header">
+                  <h3 id="request-heading"></h3>
+                  <span class="size"></span>
+                </header>
+                <div class="body-slot"></div>
+                <p id="possible-cause" class="possible-cause" hidden></p>
+              </section>
+              <section id="response-panel" class="body-panel" aria-labelledby="response-heading">
+                <header class="body-header">
+                  <h3 id="response-heading">What your app answered</h3>
+                  <span class="size"></span>
+                </header>
+                <div class="body-slot"></div>
+              </section>
             </div>
-            <div class="tabs" role="tablist" aria-label="Exchange details">
-              <button
-                id="tab-headers"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="true"
-              >
-                Headers
-              </button>
-              <button
-                id="tab-query"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Query params
-              </button>
-              <button
-                id="tab-body"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Payload
-              </button>
-              <button
-                id="tab-response"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Response
-              </button>
-              <button
-                id="tab-timing"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Timing &amp; error
-              </button>
-            </div>
-            <div
-              id="inspect-content"
-              role="tabpanel"
-              tabindex="0"
-              aria-labelledby="tab-headers"
-            ></div>
+            <details id="advanced" class="advanced">
+              <summary>
+                <span class="advanced-title">Advanced</span>
+                <span class="advanced-sub">Headers, query params, timing and raw bytes</span>
+                <span class="advanced-toggle" aria-hidden="true"></span>
+              </summary>
+              <div class="advanced-tabs" role="tablist" aria-label="Advanced details">
+                <button
+                  id="advanced-tab-headers"
+                  data-advanced-tab="headers"
+                  role="tab"
+                  type="button"
+                  aria-selected="true"
+                >
+                  Headers
+                </button>
+                <button
+                  id="advanced-tab-query"
+                  data-advanced-tab="query"
+                  role="tab"
+                  type="button"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  Query params
+                </button>
+                <button
+                  id="advanced-tab-timing"
+                  data-advanced-tab="timing"
+                  role="tab"
+                  type="button"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  Timing
+                </button>
+                <button
+                  id="advanced-tab-raw"
+                  data-advanced-tab="raw"
+                  role="tab"
+                  type="button"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  Raw
+                </button>
+              </div>
+              <div
+                id="advanced-content"
+                role="tabpanel"
+                tabindex="0"
+                aria-labelledby="advanced-tab-headers"
+              ></div>
+            </details>
           </div>
           <p id="inspect-message" class="notice" role="status" hidden></p>
         </aside>
