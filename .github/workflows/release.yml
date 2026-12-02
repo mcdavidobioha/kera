@@ -24,6 +24,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Commit release changes as the maintainer
+        run: |
+          git config user.name "Mcdavid Obioha"
+          git config user.email "19815672+mcdavidobioha@users.noreply.github.com"
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
@@ -43,9 +48,12 @@ jobs:
         id: changesets
         uses: changesets/action@v1
         with:
+          setupGitUser: false
           commit: 'chore(release): version packages'
           title: 'chore(release): version packages'
           version: pnpm changeset version
           publish: pnpm changeset publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A personal token makes the maintainer the release PR author. It needs
+          # contents and pull-requests write on this repository.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PAT }}
