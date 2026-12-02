@@ -503,6 +503,126 @@ it('falls back to a neutral context in the ready event when none is given', asyn
   });
 });
 
+const headerContext: DashboardContext = {
+  version: '1.2.3',
+  proxyAddress: '127.0.0.1:4100',
+  targetUrl: 'http://127.0.0.1:3000',
+  dataDir: '~/.kera',
+  maxStoredRequests: 500,
+};
+
+it('shows the address pill, footer version and links from the ready event', async () => {
+  const { url } = await setup({ context: headerContext });
+  const { document } = await openDashboard(url);
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => pill?.getAttribute('data-reach')).toBe('local');
+  expect(pill?.hidden).toBe(false);
+  expect(pill?.textContent).toContain('Local only');
+  expect(pill?.textContent).toContain('http://127.0.0.1:4100');
+  expect(pill?.textContent).toContain('→ your app :3000');
+  expect(pill?.querySelector('[title]')?.getAttribute('title')).toBe(
+    'Only this computer can reach this address',
+  );
+  expect(pill?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy local address');
+  const footer = document.querySelector('footer.site-footer');
+  expect(footer?.textContent).toContain('Kera v1.2.3 · MIT License');
+  expect(footer?.textContent).toContain('Runs on your machine. No accounts, no telemetry.');
+  expect(
+    Array.from(footer?.querySelectorAll('a') ?? [], (link) => [link.textContent.trim(), link.href]),
+  ).toEqual([
+    ['Docs', 'https://github.com/mcdavidobioha/kera#readme'],
+    ['Report an issue', 'https://github.com/mcdavidobioha/kera/issues'],
+    ['Star Kera on GitHub', 'https://github.com/mcdavidobioha/kera'],
+  ]);
+});
+
+it('hides the pill without proxy or target, and shows Your app with only a target', async () => {
+  const bare = await setup();
+  const first = await openDashboard(bare.url);
+  const pill = first.document.querySelector<HTMLElement>('#address-pill');
+  await expect
+    .poll(() => first.document.querySelector('footer.site-footer')?.textContent)
+    .toContain('Kera');
+  expect(pill?.hidden).toBe(true);
+
+  const targetOnly = await setup({
+    context: { ...headerContext, proxyAddress: null, version: '1.2.3' },
+  });
+  const second = await openDashboard(targetOnly.url);
+  const appPill = second.document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => appPill?.getAttribute('data-reach')).toBe('app-only');
+  expect(appPill?.hidden).toBe(false);
+  expect(appPill?.textContent).toContain('Your app');
+  expect(appPill?.textContent).toContain('http://127.0.0.1:3000');
+});
+
+it('switches the pill from the local address to the public URL when a tunnel becomes active', async () => {
+  let status: TunnelStatus = { state: 'idle' };
+  const { url } = await setup({
+    target: 'http://127.0.0.1:3000',
+    context: headerContext,
+    tunnel: { getStatus: () => status },
+  });
+  const { document, button } = await openDashboard(url);
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => pill?.getAttribute('data-reach')).toBe('local');
+  status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
+  await expect.poll(() => pill?.getAttribute('data-reach')).toBe('public');
+  expect(pill?.textContent).toContain('Public');
+  expect(pill?.textContent).toContain('https://fixture.trycloudflare.com');
+  expect(pill?.textContent).not.toContain('127.0.0.1');
+  expect(pill?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy public URL');
+  button('#session-button')?.click();
+  const panel = document.querySelector<HTMLElement>('#session-panel');
+  expect(panel?.textContent).toContain('Local address');
+  expect(panel?.textContent).toContain('http://127.0.0.1:4100');
+  expect(panel?.textContent).toContain('For curl and tools on this machine');
+});
+
+it('opens the Session panel with stored count and clears traffic after confirmation', async () => {
+  const { url } = await setup({ context: headerContext });
+  const { document, button } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => true);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  // happy-dom sends no Origin header, which the dashboard's same-origin check requires.
+  Object.defineProperty(window, 'fetch', {
+    value: (input: string, init: RequestInit = {}) =>
+      fetch(new URL(input, url), {
+        ...(init.method === undefined ? {} : { method: init.method }),
+        ...(init.body === undefined ? {} : { body: init.body }),
+        headers: { ...(init.headers as Record<string, string>), Origin: url },
+      }),
+  });
+  const session = button('#session-button');
+  const panel = document.querySelector<HTMLElement>('#session-panel');
+  expect(panel?.hidden).toBe(true);
+  expect(session?.getAttribute('aria-expanded')).toBe('false');
+  await expect.poll(() => button('#requests button')?.textContent).toBe('/webhooks/stripe');
+  session?.click();
+  expect(panel?.hidden).toBe(false);
+  expect(session?.getAttribute('aria-expanded')).toBe('true');
+  expect(panel?.querySelector('h2')?.textContent).toBe('Stored traffic');
+  expect(panel?.textContent).toContain('1 of 500 kept · ~/.kera');
+  expect(panel?.textContent).toContain(
+    'Kera keeps the newest 500 requests. Change it with --max-requests.',
+  );
+  expect(panel?.textContent).not.toContain('Local address');
+
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(panel?.hidden).toBe(true);
+  expect(document.activeElement).toBe(session);
+
+  session?.click();
+  const clear = Array.from(panel?.querySelectorAll('button') ?? []).find(
+    ({ textContent }) => textContent.trim() === 'Clear traffic…',
+  );
+  clear?.click();
+  expect(confirm).toHaveBeenCalledOnce();
+  await expect.poll(() => button('#requests button')).toBeNull();
+}, 15_000);
+
 it('searches redacted request bodies before limiting results and filters linked replays', async () => {
   const { url, repository } = await setup({ raw: true });
   repository.insert(
