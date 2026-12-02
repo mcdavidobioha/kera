@@ -511,6 +511,7 @@ it('shows the first-run guide for an empty store and switches to the inspector o
   const firstRun = document.querySelector<HTMLElement>('#first-run');
   await expect.poll(() => firstRun?.hidden).toBe(false);
   expect(document.querySelector<HTMLElement>('.workspace')?.hidden).toBe(true);
+  expect(document.querySelector<HTMLElement>('#address-pill')?.hidden).toBe(true);
   expect(text(document, '#first-run h1')).toBe('Waiting for your first request');
   expect(text(document, '#first-run .first-run-lede')).toBe(
     'Kera sits in front of your app. Anything sent to it is passed along to 127.0.0.1:3000, and Kera keeps a copy you can inspect and replay.',
@@ -555,6 +556,7 @@ it('shows the first-run guide for an empty store and switches to the inspector o
   repository.insert(requestRecord({ id: 'first', path: '/first', timestamp: Date.now() }));
   await expect.poll(() => firstRun?.hidden).toBe(true);
   expect(document.querySelector<HTMLElement>('.workspace')?.hidden).toBe(false);
+  expect(document.querySelector<HTMLElement>('#address-pill')?.hidden).toBe(false);
   await expect.poll(() => button('[data-id="first"]')).not.toBeNull();
 });
 
