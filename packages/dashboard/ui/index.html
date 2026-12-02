@@ -14,11 +14,10 @@
       <div class="shell topbar-inner">
         <div class="brand">
           <img id="logo" src="/kera-icon-dark.svg" width="24" height="24" alt="" />
-          <strong>Kera</strong><span class="divider"></span><span>Traffic inspector</span>
+          <strong>Kera</strong>
         </div>
         <div id="address-pill" class="address-pill" hidden></div>
-        <div class="actions">
-          <div class="connection" id="connection" role="status"><i></i><span>Connecting</span></div>
+        <div class="actions topbar-actions">
           <div class="session-wrap">
             <button
               id="session-button"
@@ -281,7 +280,7 @@
     <footer class="site-footer">
       <div class="shell footer-inner">
         <div class="footer-copy">
-          <strong id="footer-version">Kera · MIT License</strong>
+          <span id="footer-version">Kera · MIT License</span>
           <span>Runs on your machine. No accounts, no telemetry.</span>
         </div>
         <nav class="footer-links" aria-label="Project links">
@@ -289,12 +288,14 @@
             href="https://github.com/mcdavidobioha/kera#readme"
             target="_blank"
             rel="noopener noreferrer"
+            data-icon="book-open"
             >Docs</a
           >
           <a
             href="https://github.com/mcdavidobioha/kera/issues"
             target="_blank"
             rel="noopener noreferrer"
+            data-icon="circle-alert"
             >Report an issue</a
           >
           <a

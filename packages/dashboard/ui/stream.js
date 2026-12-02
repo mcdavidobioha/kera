@@ -31,12 +31,6 @@ function applySelection() {
   }
 }
 
-function connectionStatus(live, paused) {
-  const connection = byId('connection');
-  connection.classList.toggle('live', live && !paused);
-  connection.querySelector('span').textContent = paused ? 'Paused' : live ? 'Live' : 'Reconnecting';
-}
-
 export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
   let listController;
   let refreshPending = false;
@@ -44,7 +38,6 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
   let replayEnabled = false;
   let paused = false;
   let queued = 0;
-  let connected = false;
   let hasMore = false;
   let loadingOlder = false;
   let total = 0;
@@ -314,7 +307,6 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     paused = !paused;
     queued = 0;
     renderLiveToggle();
-    connectionStatus(connected, paused);
     if (!paused) refreshFromStream();
   });
   renderLiveToggle();
@@ -331,8 +323,6 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
 
   const events = new EventSource('/api/events');
   events.addEventListener('ready', (event) => {
-    connected = true;
-    connectionStatus(connected, paused);
     onReady(JSON.parse(event.data));
     refreshFromStream();
   });
@@ -349,8 +339,6 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     onTunnel(JSON.parse(event.data).url);
   });
   events.addEventListener('error', () => {
-    connected = false;
-    connectionStatus(connected, paused);
     onTunnel(null);
   });
   window.addEventListener('pagehide', (event) => {

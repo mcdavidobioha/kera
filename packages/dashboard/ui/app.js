@@ -56,6 +56,10 @@ function renderChrome() {
 }
 
 byId('session-button').prepend(icon('server'));
+for (const link of document.querySelectorAll('.footer-links [data-icon]')) {
+  link.prepend(icon(link.dataset.icon, 16));
+}
+byId('star-link').append(icon('star', 16));
 const { step, reload } = startStream(openInspector, {
   onReady(data) {
     context = data;
