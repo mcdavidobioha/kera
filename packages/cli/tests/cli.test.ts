@@ -621,7 +621,7 @@ const timer = setInterval(() => {
           message += decoder.decode(chunk.value, { stream: true });
         }
         expect(message).toContain(
-          'event: ready\ndata: {"tunnelUrl":"https://cli-fixture.trycloudflare.com"}',
+          'event: ready\ndata: {"tunnelUrl":"https://cli-fixture.trycloudflare.com"',
         );
       } finally {
         await reader.cancel();

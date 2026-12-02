@@ -21,7 +21,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { TunnelStatus } from '../../core/src/tunnel/tunnel-provider.js';
 import { requestRecord } from '../../../tests/fixtures/request-record.js';
-import { startDashboard } from '../src/index.js';
+import { startDashboard, type DashboardContext } from '../src/index.js';
 
 const host = '127.0.0.1';
 const cleanup: (() => void | Promise<void>)[] = [];
@@ -62,11 +62,13 @@ async function setup({
   raw,
   self = false,
   tunnel,
+  context,
 }: {
   target?: string;
   raw?: boolean;
   self?: boolean;
   tunnel?: { getStatus(): TunnelStatus };
+  context?: DashboardContext;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
@@ -118,7 +120,10 @@ async function setup({
     },
     tunnel,
   );
-  const dashboard = await startDashboard(service, { port: socket.port });
+  const dashboard = await startDashboard(service, {
+    port: socket.port,
+    ...(context ? { context } : {}),
+  });
   cleanup.push(() => dashboard.close());
   return { ...dashboard, dir, repository };
 }
@@ -465,6 +470,39 @@ it('cycles the theme light → dark → system and remembers it', async () => {
   expect(toggle?.querySelector('svg')).not.toBeNull();
 });
 
+function readyData(event: string): unknown {
+  const line = event.split('\n').find((entry) => entry.startsWith('data: '));
+  return JSON.parse(line?.slice('data: '.length) ?? 'null');
+}
+
+it('sends version, addresses, data dir and retention in the ready event', async () => {
+  const context: DashboardContext = {
+    version: '9.9.9',
+    proxyAddress: '127.0.0.1:4100',
+    targetUrl: 'http://127.0.0.1:3000',
+    dataDir: '~/.kera',
+    maxStoredRequests: 500,
+  };
+  const { url } = await setup({ context });
+  const nextEvent = await subscribe(url);
+  const ready = await nextEvent();
+  expect(ready).toContain('event: ready');
+  expect(readyData(ready)).toEqual({ tunnelUrl: null, ...context });
+});
+
+it('falls back to a neutral context in the ready event when none is given', async () => {
+  const { url } = await setup();
+  const ready = await (await subscribe(url))();
+  expect(readyData(ready)).toEqual({
+    tunnelUrl: null,
+    version: '0.0.0-dev',
+    proxyAddress: null,
+    targetUrl: null,
+    dataDir: '',
+    maxStoredRequests: 1000,
+  });
+});
+
 it('searches redacted request bodies before limiting results and filters linked replays', async () => {
   const { url, repository } = await setup({ raw: true });
   repository.insert(
@@ -521,7 +559,7 @@ it('broadcasts tunnel activation and removal without requiring a traffic write',
     tunnel: { getStatus: () => status },
   });
   const next = await subscribe(url);
-  expect(await next()).toContain('{"tunnelUrl":null}');
+  expect(await next()).toContain('"tunnelUrl":null');
   status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
   expect(await next()).toContain(
     'event: tunnel\ndata: {"url":"https://fixture.trycloudflare.com"}',

@@ -174,14 +174,31 @@ function validateBrowserRequest(request: IncomingMessage, port: number) {
   }
 }
 
+export interface DashboardContext {
+  version: string;
+  proxyAddress: string | null;
+  targetUrl: string | null;
+  dataDir: string;
+  maxStoredRequests: number;
+}
+
+const defaultContext: DashboardContext = {
+  version: '0.0.0-dev',
+  proxyAddress: null,
+  targetUrl: null,
+  dataDir: '',
+  maxStoredRequests: 1000,
+};
+
 interface DashboardOptions {
   port?: number;
   assetsDirectory?: URL;
+  context?: DashboardContext;
 }
 
 export async function startDashboard(
   service: KeraService,
-  { port = loadUiPort(), assetsDirectory }: DashboardOptions = {},
+  { port = loadUiPort(), assetsDirectory, context = defaultContext }: DashboardOptions = {},
 ) {
   const listenPort = loadUiPort(String(port));
   const directory = assetsDirectory ?? new URL('../ui/', import.meta.url);
@@ -218,7 +235,7 @@ export async function startDashboard(
       );
     }),
   );
-  const events = trafficEvents(service);
+  const events = trafficEvents(service, context);
   const pending = new Set<Promise<void>>();
   const server = createServer(
     { requestTimeout: 15_000, headersTimeout: 10_000, connectionsCheckingInterval: 1_000 },
