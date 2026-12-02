@@ -1,6 +1,6 @@
 import { renderAddressPill } from './address-pill.js';
 import { icon } from './icons.js';
-import { closeInspector, openInspector } from './inspector.js';
+import { closeInspector, openInspector, setInspectorTarget } from './inspector.js';
 import { byId } from './shared.js';
 import { initSession, renderSession } from './session.js';
 import { startStream } from './stream.js';
@@ -52,6 +52,7 @@ function renderChrome() {
   const current = { ...context, tunnelUrl };
   renderAddressPill(byId('address-pill'), current);
   renderSession(current, total);
+  setInspectorTarget(context.targetUrl);
   byId('footer-version').textContent = `Kera v${context.version} · MIT License`;
 }
 
@@ -102,7 +103,7 @@ document.addEventListener('keydown', (event) => {
       break;
     case 'r':
     case 'c':
-      if (!event.repeat && !byId('inspect-tools').hidden) {
+      if (!event.repeat && !byId('detail-card').hidden) {
         byId(event.key === 'r' ? 'replay' : 'copy-curl').click();
       }
       break;

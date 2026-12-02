@@ -12,7 +12,11 @@ import {
   statusLabel,
 } from './shared.js';
 import { openDiff } from './diff.js';
-import { providerLabel } from './providers.js';
+import { icon } from './icons.js';
+import { agentPrompt } from './agent-prompt.js';
+import { outcomeCopy } from './outcome-copy.js';
+import { providers } from './providers.js';
+import { outcome } from './request-list-model.js';
 import { selectRequest } from './stream.js';
 
 const inspector = byId('inspector');
@@ -26,6 +30,78 @@ let selectedId;
 let inspection;
 let replaying = false;
 let detailController;
+let targetUrl = null;
+const detailCard = byId('detail-card');
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium', hour12: false });
+
+export function setInspectorTarget(url) {
+  targetUrl = url;
+}
+
+function targetHost() {
+  try {
+    return new URL(targetUrl).host;
+  } catch {
+    return null;
+  }
+}
+
+function shortAgent(headers) {
+  const value = [headers['user-agent']].flat()[0];
+  return value ? value.split(/[/\s]/)[0] || 'unknown' : 'unknown';
+}
+
+function journeyStep(name, label, title, detail, tone) {
+  const step = element('li', undefined, 'step');
+  step.dataset.step = name;
+  if (tone) step.dataset.tone = tone;
+  step.append(element('span', label, 'step-label'), element('strong', title));
+  if (detail)
+    step.append(element('span', detail, name === 'result' ? 'error-line' : 'step-detail'));
+  return step;
+}
+
+function renderCard(request) {
+  const kind = outcome(request);
+  const host = targetHost();
+  const copy = outcomeCopy(kind, { status: request.responseStatus, target: host });
+  const identity = byId('detail-identity');
+  identity.querySelector('.method').textContent = request.method;
+  identity.querySelector('.path').textContent = request.path;
+  const captured = new Date(request.timestamp);
+  const meta = identity.querySelector('.meta');
+  meta.textContent = [
+    Number.isNaN(captured.valueOf()) ? '—' : clock.format(captured),
+    elapsed(request.durationMs),
+    `ID ${request.id.slice(0, 8)}`,
+  ].join(' · ');
+  meta.title = request.id;
+  const replayOf = byId('replay-of');
+  replayOf.hidden = request.replayedFromId === null;
+  replayOf.textContent = `Replay of ${request.replayedFromId?.slice(0, 8) ?? ''}`;
+  byId('detail-headline').textContent = copy.headline;
+  byId('detail-guidance').textContent = copy.guidance;
+  const [providerName] = providers.get(request.provider) ?? [];
+  byId('journey').replaceChildren(
+    journeyStep(
+      'sent',
+      '1 · Sent by',
+      providerName ?? 'A client',
+      providerName ? (request.eventType ?? '') : shortAgent(request.requestHeaders),
+    ),
+    journeyStep('caught', '2 · Caught by', 'Kera', 'Saved, secrets hidden'),
+    journeyStep(
+      'handled',
+      '3 · Handled by',
+      'Your app',
+      kind === 'no-response'
+        ? `${host ?? 'your app'} · no answer`
+        : `${host ?? 'your app'} · ${elapsed(request.durationMs)}`,
+    ),
+    journeyStep('result', '4 · Result', copy.result, request.failureHint?.errorLine, copy.tone),
+  );
+  byId('agent-panel').querySelector('pre').textContent = agentPrompt(request);
+}
 
 const capturePath = (id) => `/api/requests/${encodeURIComponent(id)}`;
 
@@ -41,10 +117,7 @@ export function openInspector(id, canReplay = replayEnabled) {
   selectedId = id;
   selectRequest(id);
   inspection = undefined;
-  byId('inspect-title').textContent = 'Exchange';
-  byId('inspect-provider').replaceChildren();
-  byId('inspect-meta').textContent = id;
-  byId('inspect-tools').hidden = true;
+  detailCard.hidden = true;
   byId('inspect-view').hidden = true;
   byId('raw').checked = false;
   selectTab(tabs[0]);
@@ -79,13 +152,9 @@ async function loadInspection() {
     });
     if (controller.signal.aborted) return;
     inspection = request;
-    byId('inspect-title').textContent = `${request.method} ${request.path}`;
-    byId('inspect-provider').replaceChildren(providerLabel(request.provider));
-    byId('inspect-meta').textContent =
-      `${selectedId} · ${statusLabel(request.responseStatus)} · ${elapsed(request.durationMs)}`;
+    renderCard(request);
     byId('inspect-view').hidden = false;
-    byId('inspect-tools').hidden = false;
-    byId('view-original').hidden = request.replayedFromId === null;
+    detailCard.hidden = false;
     const view = byId('view-badge');
     view.textContent = [request.mode, request.redacted ? 'redacted' : 'unredacted'].join(' · ');
     view.className = `badge ${request.redacted ? '' : 'warn'}`;
@@ -95,7 +164,7 @@ async function loadInspection() {
   } catch (error) {
     if (controller.signal.aborted) return;
     inspection = undefined;
-    byId('inspect-tools').hidden = true;
+    detailCard.hidden = true;
     byId('inspect-view').hidden = true;
     notice('inspect-message', error.message, true);
   }
@@ -103,7 +172,7 @@ async function loadInspection() {
 
 editDrawer.addEventListener('close', resetEditor);
 byId('raw').addEventListener('change', () => void loadInspection());
-byId('view-original').addEventListener('click', () => openInspector(inspection.replayedFromId));
+byId('replay-of').addEventListener('click', () => openInspector(inspection.replayedFromId));
 
 function selectTab(tab) {
   for (const candidate of tabs) {
@@ -250,15 +319,38 @@ function renderInspection(tab, request) {
 
 function updateReplayControls() {
   byId('replay').disabled = !replayEnabled || replaying;
-  byId('edit').disabled = !replayEnabled || replaying;
+  byId('edit-replay').disabled = !replayEnabled || replaying;
   byId('submit-replay').disabled = !replayEnabled || replaying;
-  byId('replay-target').hidden = replayEnabled;
+  for (const id of ['replay', 'edit-replay']) {
+    byId(id).title = replayEnabled ? '' : 'Set a target with --target to enable replay.';
+  }
   const body = inspection?.requestBody;
   byId('copy-preview').disabled = !body || !['json', 'json-preview', 'text'].includes(body.format);
 }
 
-byId('edit').addEventListener('click', () => {
+byId('edit-replay').addEventListener('click', () => {
   editDrawer.showModal();
+});
+byId('copy-path').append(icon('copy', 16));
+byId('copy-path').setAttribute('aria-label', 'Copy path');
+byId('copy-path').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(inspection.path);
+  } catch {
+    notice('inspect-message', 'Clipboard access failed. Copy the displayed value manually.', true);
+  }
+});
+byId('ask-agent').addEventListener('click', () => {
+  const panel = byId('agent-panel');
+  panel.hidden = !panel.hidden;
+  byId('ask-agent').setAttribute('aria-expanded', String(!panel.hidden));
+});
+byId('agent-copy').addEventListener('click', async () => {
+  try {
+    await copyText(byId('agent-copy'), agentPrompt(inspection), () => 'Copy');
+  } catch {
+    notice('inspect-message', 'Clipboard access failed. Copy the displayed prompt manually.', true);
+  }
 });
 byId('copy-curl').addEventListener('click', async () => {
   const id = selectedId;
@@ -343,7 +435,7 @@ function showReplay(result, original) {
   }
 }
 
-byId('compare-selected').addEventListener('click', () => {
+byId('compare').addEventListener('click', () => {
   const original = inspection.replayedFromId;
   openDiff(original ?? selectedId, original ? selectedId : '');
 });
