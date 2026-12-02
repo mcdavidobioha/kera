@@ -51,11 +51,21 @@
 
     <main class="shell">
       <div id="announcement" class="notice" role="status" hidden></div>
+      <section id="first-run" class="first-run" hidden></section>
       <div class="workspace">
         <section class="stream" aria-label="Captured requests">
           <header class="stream-header">
             <h2>Requests</h2>
             <span class="count-badge"><span id="request-count">0</span> events</span>
+            <button
+              id="list-toggle"
+              class="list-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="request-list"
+            >
+              Hide list
+            </button>
             <button
               id="live-toggle"
               class="live-toggle"
@@ -299,6 +309,13 @@
           </div>
           <p id="inspect-message" class="notice" role="status" hidden></p>
         </aside>
+        <section class="detail-empty" aria-label="No request selected">
+          <h2>Select a request</h2>
+          <p>
+            Pick one on the left to see what was sent, how your app answered, and to replay it after
+            a fix.
+          </p>
+        </section>
       </div>
     </main>
 

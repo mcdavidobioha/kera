@@ -206,11 +206,13 @@ kera ui
 ```
 
 Open **http://127.0.0.1:4040** to watch captures and replays appear live, including from a
-separate Kera process using the same store. Inspect the incoming body in **Payload** and the
-upstream status and body in **Response**. Replay original or edited payloads and compare
-their JSON keys. The dashboard includes provider icons and Light, Dark, and System themes.
-Press `/` or `⌘K` to search, `j`/`k` or the arrow keys to
-select a capture, `r` to replay, `c` to copy a redacted curl command, and `Esc` to close a panel.
+separate Kera process using the same store. Each request opens with a plain-language outcome,
+a sent → caught → handled → result journey, and two panels side by side: what the sender
+delivered and what your app answered. Replay original or edited payloads, compare their JSON
+keys, or copy a ready-made prompt for your coding agent. Headers, query parameters, timing and
+raw bytes live under **Advanced**. The dashboard includes provider icons and Light, Dark, and
+System themes. Press `/` or `⌘K` to search, `j`/`k` or the arrow keys to select a capture,
+`r` to replay, `c` to copy a redacted curl command, `a` to toggle Advanced, and `Esc` to close a panel.
 `kera ui --target 3000` enables
 replay when running the dashboard separately. Set `--ui-port` or `KERA_UI_PORT` to change
 the dashboard port. See the [dashboard guide][dashboard-guide].
@@ -305,7 +307,7 @@ for the full threat model and responsible-use guidelines.
 
 - **100% local-first execution:** Kera runs on your machine without Kera cloud servers,
   user accounts, analytics, cloud sync, or telemetry. The Kera runtime sends **0 bytes** to
-  Kera infrastructure. The local dashboard serves its own assets and uses system fonts:
+  Kera infrastructure. The local dashboard serves its own assets and fonts:
   no external asset CDN calls.
 - **Storage and deletion:** Kera keeps the newest 1,000 captures by default in
   `~/.kera/traffic.db` (`0600` on POSIX). The database can contain original headers and body

@@ -1,4 +1,5 @@
 import { renderAddressPill } from './address-pill.js';
+import { renderFirstRun } from './first-run.js';
 import { icon } from './icons.js';
 import { closeInspector, openInspector, setInspectorTarget, toggleAdvanced } from './inspector.js';
 import { byId } from './shared.js';
@@ -47,9 +48,14 @@ applyTheme();
 let context;
 let tunnelUrl = null;
 let total = 0;
+let totalKnown = false;
 function renderChrome() {
+  const empty = totalKnown && total === 0;
+  byId('first-run').hidden = !empty;
+  document.querySelector('.workspace').hidden = empty;
   if (!context) return;
   const current = { ...context, tunnelUrl };
+  renderFirstRun(byId('first-run'), current);
   renderAddressPill(byId('address-pill'), current);
   renderSession(current, total);
   setInspectorTarget(context.targetUrl);
@@ -73,6 +79,7 @@ const { step, reload } = startStream(openInspector, {
   },
   onTotal(value) {
     total = value;
+    totalKnown = true;
     renderChrome();
   },
 });
