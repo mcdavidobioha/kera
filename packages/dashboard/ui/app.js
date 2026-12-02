@@ -23,9 +23,8 @@ try {
 function applyTheme() {
   const theme = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
   document.documentElement.dataset.theme = theme;
-  const mark = `/kera-icon-${theme}.svg`;
-  byId('logo').src = mark;
-  byId('favicon').href = mark;
+  byId('logo').src = `/kera-logo-${theme}.svg`;
+  byId('favicon').href = `/kera-icon-${theme}.svg`;
   document.querySelector('meta[name="theme-color"]').content = themeColors[theme];
   const next = themeCycle[(themeCycle.indexOf(preference) + 1) % themeCycle.length];
   themeToggle.setAttribute('aria-label', `Theme: ${label(preference)}. Switch to ${label(next)}`);
@@ -50,7 +49,7 @@ let tunnelUrl = null;
 let total = 0;
 let totalKnown = false;
 function renderChrome() {
-  const empty = totalKnown && total === 0;
+  const empty = totalKnown && total === 0 && context !== undefined;
   byId('first-run').hidden = !empty;
   document.querySelector('.workspace').hidden = empty;
   if (!context) return;
@@ -67,7 +66,12 @@ for (const link of document.querySelectorAll('.footer-links [data-icon]')) {
   link.prepend(icon(link.dataset.icon, 16));
 }
 byId('star-link').append(icon('star', 16));
+const sessionButton = byId('session-button');
 const { step, reload } = startStream(openInspector, {
+  onConnection(live) {
+    sessionButton.dataset.connection = live ? 'live' : 'offline';
+    sessionButton.setAttribute('aria-label', live ? 'Session' : 'Session, disconnected');
+  },
   onReady(data) {
     context = data;
     tunnelUrl = data.tunnelUrl;

@@ -228,15 +228,16 @@ export async function startDashboard(
         'ibm-plex-mono-latin-500.woff2',
       ].map((file) => asset(`/fonts/${file}`, `fonts/${file}`, 'font/woff2')),
       asset('/style.css', 'style.css', 'text/css; charset=utf-8'),
-      ...['dark', 'light'].map((theme) => {
-        const file = `kera-icon-${theme}.svg`;
-        return asset(
-          `/${file}`,
-          file,
-          'image/svg+xml',
-          assetsDirectory ? undefined : new URL(`../../../assets/logos/${file}`, import.meta.url),
-        );
-      }),
+      ...['dark', 'light'].flatMap((theme) =>
+        [`kera-icon-${theme}.svg`, `kera-logo-${theme}.svg`].map((file) =>
+          asset(
+            `/${file}`,
+            file,
+            'image/svg+xml',
+            assetsDirectory ? undefined : new URL(`../../../assets/logos/${file}`, import.meta.url),
+          ),
+        ),
+      ),
     ]).catch(() => {
       throw new Error(
         'Kera dashboard assets could not be loaded. Rebuild or reinstall kera-terminal.',

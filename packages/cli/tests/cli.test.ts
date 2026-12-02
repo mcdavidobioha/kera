@@ -147,6 +147,8 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
       'fonts/dm-sans-latin-variable.woff2',
       'kera-icon-dark.svg',
       'kera-icon-light.svg',
+      'kera-logo-dark.svg',
+      'kera-logo-light.svg',
     ]) {
       expect((await fetch(`${ui.url}/${asset}`)).status).toBe(200);
     }

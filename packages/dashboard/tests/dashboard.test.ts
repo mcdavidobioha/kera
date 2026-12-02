@@ -283,6 +283,7 @@ it('shows the identity line, outcome headline and journey for a crashed Stripe w
   ]);
   expect(steps[0]?.textContent).toContain('Stripe');
   expect(steps[0]?.textContent).toContain('invoice.created');
+  expect(steps[0]?.querySelector('.provider svg')).not.toBeNull();
   expect(steps[1]?.textContent).toContain('Saved, secrets hidden');
   expect(steps[2]?.textContent).toContain('127.0.0.1:3000');
   expect(steps[3]?.textContent).toContain('Crashed · 503');
@@ -534,7 +535,7 @@ it('shows the first-run guide for an empty store and switches to the inspector o
     'https://<public-url>/webhooks/stripe',
   );
   expect(text(document, '#first-run [data-step-card="services"]')).toContain(
-    'kera listen 3000 --tunnel',
+    'kera listen 3000 --dashboard --tunnel',
   );
   expect(text(document, '#first-run [data-step-card="services"]')).toContain(
     'keep signature checks on',
@@ -549,7 +550,7 @@ it('shows the first-run guide for an empty store and switches to the inspector o
   button('#first-run [data-copy="local-address"]')?.click();
   await expect.poll(() => clipboard.readText()).toBe('http://127.0.0.1:4100');
   button('#first-run [data-copy="tunnel-command"]')?.click();
-  await expect.poll(() => clipboard.readText()).toBe('kera listen 3000 --tunnel');
+  await expect.poll(() => clipboard.readText()).toBe('kera listen 3000 --dashboard --tunnel');
 
   repository.insert(requestRecord({ id: 'first', path: '/first', timestamp: Date.now() }));
   await expect.poll(() => firstRun?.hidden).toBe(true);
@@ -565,7 +566,8 @@ it('shows the kera listen command on first run when there is no proxy', async ()
   const { document } = await openDashboard(url);
   await expect.poll(() => document.querySelector<HTMLElement>('#first-run')?.hidden).toBe(false);
   const local = text(document, '#first-run [data-step-card="local"]');
-  expect(local).toContain('kera listen 3000 --dashboard');
+  expect(local).toContain('kera listen 3000');
+  expect(local).not.toContain('--dashboard');
   expect(local).not.toContain('curl -X POST');
   expect(local).not.toContain('http://127.0.0.1');
 });
@@ -582,12 +584,12 @@ it('shows the public URL in the services step when a tunnel is active, and the t
   await expect.poll(() => document.querySelector<HTMLElement>('#first-run')?.hidden).toBe(false);
   const services = () => text(document, '#first-run [data-step-card="services"]');
 
-  expect(services()).toContain('kera listen 3000 --tunnel');
+  expect(services()).toContain('kera listen 3000 --dashboard --tunnel');
   status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
   await expect
     .poll(services, { timeout: 3000 })
     .toContain('https://fixture.trycloudflare.com/webhooks/stripe');
-  expect(services()).not.toContain('kera listen 3000 --tunnel');
+  expect(services()).not.toContain('--tunnel');
   const copy = button('#first-run [data-copy="public-url"]');
   expect(copy?.classList.contains('primary')).toBe(true);
   copy?.click();
@@ -745,6 +747,8 @@ it('serves local assets and filters by search, status class, provider, path and 
     'providers.js',
     'kera-icon-dark.svg',
     'kera-icon-light.svg',
+    'kera-logo-dark.svg',
+    'kera-logo-light.svg',
   ]) {
     const response = await fetch(`${url}/${asset}`);
     expect(response.status).toBe(200);
@@ -826,6 +830,7 @@ it('cycles the theme light → dark → system and remembers it', async () => {
 
   toggle?.click();
   expect(document.documentElement.dataset.theme).toBe('light');
+  expect(document.getElementById('logo')?.getAttribute('src')).toBe('/kera-logo-light.svg');
   expect(toggle?.getAttribute('aria-label')).toBe('Theme: Light. Switch to Dark');
   expect(storage?.getItem('kera-theme')).toBe('light');
   expect(themeColor()).toBe('#f6f5f1');
@@ -993,6 +998,11 @@ it('opens the Session panel with stored count and clears traffic after confirmat
   clear?.click();
   expect(confirm).toHaveBeenCalledOnce();
   await expect.poll(() => button('#request-list .request-row')).toBeNull();
+  const announcement = document.querySelector<HTMLElement>('#announcement');
+  expect(announcement?.hidden).toBe(false);
+  expect(announcement?.textContent).toContain('Deleted 1 capture.');
+  button('#announcement [data-dismiss]')?.click();
+  expect(announcement?.hidden).toBe(true);
 }, 15_000);
 
 const listNames = (document: Document, group?: string) =>
@@ -1169,6 +1179,138 @@ it('loads older captures from the end of the list without duplicates', async () 
   await expect.poll(() => ids().length).toBe(1101);
   expect(new Set(ids()).size).toBe(1101);
   expect(tabCounts(document)[0]).toBe('All 1101');
+}, 40_000);
+
+it('drops rows the store pruned and hides Load older once everything is loaded', async () => {
+  const { url, repository } = await setup({ retention: 1000, seed: false });
+  for (let index = 0; index < 1000; index += 1) {
+    repository.insert(
+      requestRecord({ id: `old-${String(index)}`, timestamp: 1_600_000_000_000 + index }),
+    );
+  }
+  const { document } = await openDashboard(url);
+  const ids = () =>
+    [...document.querySelectorAll('#request-list .request-row')].map((row) =>
+      row.getAttribute('data-id'),
+    );
+  await expect.poll(() => ids().length).toBe(1000);
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(true);
+  expect(tabCounts(document)[0]).toBe('All 1000');
+
+  repository.insert(requestRecord({ id: 'fresh', timestamp: Date.now() }));
+  await expect.poll(() => ids()[0]).toBe('fresh');
+  expect(ids()).toHaveLength(1000);
+  expect(ids()).not.toContain('old-0');
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(true);
+  expect(tabCounts(document)[0]).toBe('All 1000');
+}, 40_000);
+
+it('keeps the Raw tab loading when another request is selected', async () => {
+  const { url, repository } = await setup({ raw: true });
+  repository.insert(
+    requestRecord({
+      id: 'raw-b',
+      path: '/b',
+      requestHeaders: { 'x-marker': 'second-request-header' },
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="signed"]')).not.toBeNull();
+  button('[data-id="signed"]')?.click();
+  await expect.poll(() => document.querySelector('#request-panel pre')).not.toBeNull();
+  const advanced = document.querySelector<HTMLDetailsElement>('details#advanced');
+  if (advanced) advanced.open = true;
+  button('[data-advanced-tab="raw"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#advanced-content')?.textContent)
+    .toContain('fixture-header-secret');
+  button('[data-id="raw-b"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#advanced-content')?.textContent)
+    .toContain('second-request-header');
+});
+
+it('labels the Raw tab Redacted under the default redaction policy', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => document.querySelector('#request-panel pre')).not.toBeNull();
+  button('[data-advanced-tab="raw"]')?.click();
+  await expect.poll(() => document.querySelector('#advanced-content .badge')).not.toBeNull();
+  expect(document.querySelector('#advanced-content .badge')?.textContent).toBe('Redacted');
+  expect(document.querySelector('#advanced-content')?.textContent).not.toContain(
+    'fixture-header-secret',
+  );
+});
+
+it('hides the detail card on close so r and c no longer act on it', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBeTruthy();
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  document.body.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  expect(document.querySelector<HTMLElement>('#detail-card')?.hidden).toBe(true);
+});
+
+it('shows when the live connection is lost', async () => {
+  const dashboard = await setup();
+  const { document } = await openDashboard(dashboard.url);
+  const session = document.querySelector('#session-button');
+  await expect.poll(() => session?.getAttribute('data-connection')).toBe('live');
+  await dashboard.close();
+  await expect
+    .poll(() => session?.getAttribute('data-connection'), { timeout: 5000 })
+    .toBe('offline');
+  expect(session?.getAttribute('aria-label')).toContain('disconnected');
+});
+
+it('ignores an older page that resolves after the search changed', async () => {
+  const { url, repository } = await setup({ retention: 3000, seed: false });
+  for (let index = 0; index < 1100; index += 1) {
+    repository.insert(
+      requestRecord({
+        id: `foo-${String(index)}`,
+        path: '/foo',
+        timestamp: 1_600_000_000_000 + index,
+      }),
+    );
+  }
+  repository.insert(requestRecord({ id: 'bar-1', path: '/bar', timestamp: 1_700_000_000_000 }));
+  const { document, button } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const realFetch = window.fetch.bind(window);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  Object.defineProperty(window, 'fetch', {
+    configurable: true,
+    value: async (input: string, init?: Parameters<typeof realFetch>[1]) => {
+      const response = await realFetch(input, init);
+      if (input.includes('before_timestamp')) await held;
+      return response;
+    },
+  });
+  const search = document.querySelector<HTMLInputElement>('input[name="search"]');
+  if (!search) throw new Error('Expected search.');
+  const names = () =>
+    [...document.querySelectorAll('#request-list .request-row .name')].map((n) => n.textContent);
+  await expect.poll(() => names().length).toBe(1000);
+  button('#load-older')?.click();
+  search.value = 'bar';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await expect.poll(() => names()).toEqual(['POST /bar']);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(names()).toEqual(['POST /bar']);
 }, 40_000);
 
 it('renders markup in paths and event types as text', async () => {

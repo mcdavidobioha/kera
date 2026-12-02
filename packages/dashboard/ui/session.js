@@ -31,12 +31,12 @@ export function renderSession(context, total) {
   }
 }
 
-export function openSessionPanel() {
+function openSessionPanel() {
   byId('session-panel').hidden = false;
   byId('session-button').setAttribute('aria-expanded', 'true');
 }
 
-export function closeSessionPanel({ restoreFocus = false } = {}) {
+function closeSessionPanel({ restoreFocus = false } = {}) {
   byId('session-panel').hidden = true;
   byId('session-button').setAttribute('aria-expanded', 'false');
   if (restoreFocus) byId('session-button').focus();
@@ -76,6 +76,10 @@ export function initSession({ onCleared }) {
         'announcement',
         `Deleted ${deletedCount} ${deletedCount === 1 ? 'capture' : 'captures'}.`,
       );
+      const shown = byId('announcement').textContent;
+      setTimeout(() => {
+        if (byId('announcement').textContent === shown) notice('announcement', '');
+      }, 5000);
       onCleared();
     } catch (error) {
       notice('announcement', error.message, true);
