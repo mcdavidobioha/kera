@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#101413" />
+    <meta name="theme-color" content="#f6f5f1" />
     <title>Kera · Traffic Inspector</title>
     <link id="favicon" rel="icon" href="/kera-icon-dark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
@@ -19,11 +19,7 @@
         <div class="actions">
           <button id="tunnel" class="tunnel" type="button" hidden></button>
           <div class="connection" id="connection" role="status"><i></i><span>Connecting</span></div>
-          <div class="segmented" id="themes" role="group" aria-label="Color theme">
-            <button type="button" data-theme="light" aria-pressed="false">Light</button>
-            <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
-            <button type="button" data-theme="system" aria-pressed="true">System</button>
-          </div>
+          <button id="theme-toggle" class="icon-button" type="button"></button>
         </div>
       </div>
     </header>

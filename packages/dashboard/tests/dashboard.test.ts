@@ -437,6 +437,34 @@ it('serves bundled fonts and the icon module', async () => {
   await page.arrayBuffer();
 });
 
+it('cycles the theme light → dark → system and remembers it', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  const storage = document.defaultView?.localStorage;
+  const toggle = button('#theme-toggle');
+  const themeColor = () =>
+    document.querySelector('meta[name=theme-color]')?.getAttribute('content');
+  expect(toggle?.getAttribute('aria-label')).toBe('Theme: System. Switch to Light');
+  expect(storage?.getItem('kera-theme')).toBeNull();
+
+  toggle?.click();
+  expect(document.documentElement.dataset.theme).toBe('light');
+  expect(toggle?.getAttribute('aria-label')).toBe('Theme: Light. Switch to Dark');
+  expect(storage?.getItem('kera-theme')).toBe('light');
+  expect(themeColor()).toBe('#f6f5f1');
+
+  toggle?.click();
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(toggle?.getAttribute('aria-label')).toBe('Theme: Dark. Switch to System');
+  expect(storage?.getItem('kera-theme')).toBe('dark');
+  expect(themeColor()).toBe('#151412');
+
+  toggle?.click();
+  expect(toggle?.getAttribute('aria-label')).toBe('Theme: System. Switch to Light');
+  expect(storage?.getItem('kera-theme')).toBeNull();
+  expect(toggle?.querySelector('svg')).not.toBeNull();
+});
+
 it('searches redacted request bodies before limiting results and filters linked replays', async () => {
   const { url, repository } = await setup({ raw: true });
   repository.insert(
