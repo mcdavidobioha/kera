@@ -1,10 +1,11 @@
 import type { ServerResponse } from 'node:http';
 import type { KeraService } from '@kera-internal/core';
+import type { DashboardContext } from './index.js';
 
 const pollIntervalMs = 250;
 const maxClients = 32;
 
-export function trafficEvents(service: KeraService) {
+export function trafficEvents(service: KeraService, context: DashboardContext) {
   const clients = new Set<ServerResponse>();
   let timer: NodeJS.Timeout | undefined;
   let pendingRefresh: NodeJS.Immediate | undefined;
@@ -91,7 +92,9 @@ export function trafficEvents(service: KeraService) {
         timer = setInterval(poll, pollIntervalMs);
       }
       response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
-      response.write(`retry: 1000\nevent: ready\ndata: ${JSON.stringify({ tunnelUrl })}\n\n`);
+      response.write(
+        `retry: 1000\nevent: ready\ndata: ${JSON.stringify({ tunnelUrl, ...context })}\n\n`,
+      );
       lastWrite = Date.now();
       clients.add(response);
       response.once('close', () => {

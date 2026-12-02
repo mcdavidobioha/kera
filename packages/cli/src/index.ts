@@ -12,9 +12,9 @@ import { CliError } from './input.js';
 import { json, write } from './output.js';
 
 const commands = new Map<string, (args: string[]) => void | Promise<void>>([
-  ['listen', listen],
+  ['listen', (args) => listen(args, packageMetadata.version)],
   ['tui', tui],
-  ['ui', ui],
+  ['ui', (args) => ui(args, packageMetadata.version)],
   [
     'mcp',
     async (args) => {

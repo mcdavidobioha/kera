@@ -14,12 +14,12 @@ import { CliError, jsonOption, parseCommand, targetFromArgument } from '../input
 import { json, row, tableHeader, terminalText, useColor, write } from '../output.js';
 import { openTraffic, startupConfig } from '../traffic.js';
 import { replayOutcome, replayStatus } from './replay.js';
-import { checkDashboardTarget, dashboardPort, launchDashboard } from './ui.js';
+import { checkDashboardTarget, dashboardContext, dashboardPort, launchDashboard } from './ui.js';
 
 const pollIntervalMs = 200;
 const feedLimit = 1000;
 
-export async function listen(args: string[]): Promise<void> {
+export async function listen(args: string[], version: string): Promise<void> {
   const { values, positionals } = parseCommand(
     args,
     {
@@ -45,7 +45,7 @@ export async function listen(args: string[]): Promise<void> {
   }
   const uiPort = values.dashboard ? dashboardPort(values['ui-port']) : undefined;
   if (uiPort !== undefined) await checkDashboardTarget(config, uiPort);
-  await liveFeed(config, { listen: true, json: values.json ?? false, uiPort });
+  await liveFeed(config, { listen: true, json: values.json ?? false, uiPort, version });
 }
 
 export async function tui(args: string[]): Promise<void> {
@@ -57,7 +57,12 @@ export async function tui(args: string[]): Promise<void> {
   await liveFeed(config, { listen: false, json: values.json ?? false });
 }
 
-type FeedOptions = { listen: boolean; json: boolean; uiPort?: number | undefined };
+type FeedOptions = {
+  listen: boolean;
+  json: boolean;
+  uiPort?: number | undefined;
+  version?: string;
+};
 
 async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): Promise<void> {
   let runtime: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
@@ -81,8 +86,19 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
     if (options.listen && config) {
       proxy = await startProxyServer(config, traffic.repository);
       if (stopped()) return;
+      const address = `${config.listenHost.includes(':') ? `[${config.listenHost}]` : config.listenHost}:${String(config.listenPort)}`;
       if (options.uiPort !== undefined) {
-        dashboard = await launchDashboard(traffic.service, options.uiPort);
+        dashboard = await launchDashboard(
+          traffic.service,
+          options.uiPort,
+          dashboardContext({
+            version: options.version ?? '0.0.0-dev',
+            proxyAddress: address,
+            targetUrl: config.targetUrl,
+            dataDir: traffic.dataDir,
+            maxStoredRequests: traffic.maxStoredRequests,
+          }),
+        );
         if (stopped()) return;
       }
       runtime = await registerRuntimeInstance(
@@ -98,7 +114,6 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
       );
       if (stopped()) return;
       if (dashboard) console.error(`Kera dashboard: ${dashboard.url}`);
-      const address = `${config.listenHost.includes(':') ? `[${config.listenHost}]` : config.listenHost}:${String(config.listenPort)}`;
       heading = `Kera listening on ${address} → ${terminalText(redactUrl(config.targetUrl))}`;
       console.error(heading);
       if (tunnel) {

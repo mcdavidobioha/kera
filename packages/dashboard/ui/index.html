@@ -13,112 +13,183 @@
     <header class="topbar">
       <div class="shell topbar-inner">
         <div class="brand">
-          <img id="logo" src="/kera-icon-dark.svg" width="24" height="24" alt="" />
-          <strong>Kera</strong><span class="divider"></span><span>Traffic inspector</span>
+          <img id="logo" src="/kera-logo-dark.svg" height="40" alt="Kera" />
         </div>
-        <div class="actions">
-          <button id="tunnel" class="tunnel" type="button" hidden></button>
-          <div class="connection" id="connection" role="status"><i></i><span>Connecting</span></div>
+        <div id="address-pill" class="address-pill" hidden></div>
+        <div class="actions topbar-actions">
+          <div class="session-wrap">
+            <button
+              id="session-button"
+              class="icon-button session-button"
+              type="button"
+              aria-label="Session"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              aria-controls="session-panel"
+            >
+              <i class="live-dot"></i>
+            </button>
+            <div
+              id="session-panel"
+              class="session-panel"
+              role="dialog"
+              aria-labelledby="session-title"
+              hidden
+            >
+              <h2 id="session-title">Stored traffic</h2>
+              <p id="session-count"></p>
+              <p id="session-limit" class="muted small"></p>
+              <div id="session-local" class="session-local"></div>
+              <button id="session-clear" class="danger" type="button">Clear traffic…</button>
+            </div>
+          </div>
           <button id="theme-toggle" class="icon-button" type="button"></button>
         </div>
       </div>
     </header>
 
     <main class="shell">
-      <section class="heading">
-        <div>
-          <h1>Request stream</h1>
-        </div>
-        <div class="actions">
-          <button id="compare" type="button">Compare payloads</button>
-          <button id="clear" class="danger" type="button">Clear traffic</button>
-        </div>
-      </section>
-
       <div id="announcement" class="notice" role="status" hidden></div>
+      <section id="first-run" class="first-run" hidden></section>
       <div class="workspace">
         <section class="stream" aria-label="Captured requests">
+          <header class="stream-header">
+            <h2>Requests</h2>
+            <span class="count-badge"><span id="request-count">0</span> events</span>
+            <button
+              id="list-toggle"
+              class="list-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="request-list"
+            >
+              Hide list
+            </button>
+            <button
+              id="live-toggle"
+              class="live-toggle"
+              type="button"
+              aria-pressed="false"
+            ></button>
+          </header>
           <form id="filters" class="filters">
             <label class="search"
-              ><span>Search <kbd>/</kbd></span
-              ><input
-                type="search"
-                name="search"
-                maxlength="512"
-                placeholder="Path, ID, provider, or payload"
-            /></label>
-            <label
-              >Provider<select name="provider">
-                <option value="">All providers</option>
-              </select></label
+              ><span class="visually-hidden">Search path, ID, provider or payload</span
+              ><input type="search" name="search" maxlength="512" placeholder="Search" /><kbd
+                class="slash"
+                aria-hidden="true"
+                >/</kbd
+              ></label
             >
-          </form>
-          <div class="stream-controls">
-            <div class="segmented" id="quick-filters" role="group" aria-label="Filter requests">
-              <button type="button" data-filter="all" aria-pressed="true">All</button>
-              <button type="button" data-filter="2xx" aria-pressed="false">2xx</button>
-              <button type="button" data-filter="4xx" aria-pressed="false">4xx</button>
-              <button type="button" data-filter="5xx" aria-pressed="false">5xx</button>
-              <button type="button" data-filter="replays" aria-pressed="false">Replays</button>
-            </div>
-            <div class="actions">
-              <button id="pause" type="button">
-                <span id="pause-label">Pause</span>
-                <span id="queue" class="badge" aria-live="polite" hidden></span>
-              </button>
-              <label class="checkbox"
-                ><input type="checkbox" id="auto-scroll" checked /> Auto-scroll</label
+            <div class="filter-wrap">
+              <button
+                id="filter-button"
+                type="button"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="filter-menu"
               >
+                Filter
+              </button>
+              <div id="filter-menu" class="filter-menu" hidden>
+                <label
+                  >Provider<select id="filter-provider">
+                    <option value="">All providers</option>
+                  </select></label
+                >
+                <fieldset>
+                  <legend>Status</legend>
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="all" checked />All</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="2xx" />2xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="3xx" />3xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="4xx" />4xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="5xx" />5xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="none" />No response</label
+                  >
+                </fieldset>
+                <label class="checkbox"
+                  ><input type="checkbox" id="replays-only" /> Replays only</label
+                >
+                <label class="checkbox"
+                  ><input type="checkbox" id="auto-scroll" checked /> Auto-scroll</label
+                >
+              </div>
             </div>
+          </form>
+          <div class="request-tabs" role="tablist" aria-label="Request groups">
+            <button type="button" role="tab" data-tab="all" aria-selected="true">
+              All <span class="count"></span>
+            </button>
+            <button type="button" role="tab" data-tab="attention" aria-selected="false">
+              Needs attention <span class="count"></span>
+            </button>
+            <button type="button" role="tab" data-tab="working" aria-selected="false">
+              Working <span class="count"></span>
+            </button>
           </div>
           <p id="list-error" class="notice error" role="alert" hidden></p>
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Method</th>
-                  <th scope="col">Path</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Provider</th>
-                  <th scope="col">Duration</th>
-                  <th scope="col">Captured</th>
-                </tr>
-              </thead>
-              <tbody id="requests"></tbody>
-            </table>
-          </div>
+          <div id="request-list" class="request-list"></div>
+          <button id="load-older" class="load-older" type="button" hidden>Load older</button>
           <div class="empty" id="empty">
             <h2>No captured requests</h2>
             <p>Send a request through the Kera proxy.</p>
           </div>
-          <footer class="stream-footer">
-            <span id="request-count">0 exchanges</span
-            ><span
-              ><kbd>↑</kbd> <kbd>↓</kbd> Navigate <kbd>r</kbd> Replay <kbd>c</kbd> Copy curl</span
-            >
-          </footer>
+          <p class="keyboard-hint">
+            <kbd>j</kbd> / <kbd>k</kbd> move · <kbd>r</kbd> replay · <kbd>c</kbd> copy curl ·
+            <kbd>a</kbd> advanced
+          </p>
         </section>
-        <aside id="inspector" class="inspector" aria-labelledby="inspect-title" hidden>
-          <header class="panel-header">
-            <h2 id="inspect-title">Exchange</h2>
-            <button id="close-inspector" type="button" class="close" aria-label="Close inspector">
-              ×
-            </button>
-          </header>
-          <div id="inspect-provider"></div>
-          <p id="inspect-meta" class="meta"></p>
-          <div id="inspect-tools" hidden>
-            <div class="actions inspect-actions">
-              <button class="primary" id="replay" type="button">Replay original</button>
-              <button id="edit" type="button" aria-haspopup="dialog">Edit &amp; replay</button>
-              <button id="compare-selected" type="button">Compare…</button>
-              <button id="copy-curl" type="button">Copy as curl</button>
-              <button id="view-original" type="button" hidden>Open original</button>
+        <aside id="inspector" class="inspector" aria-labelledby="detail-headline" hidden>
+          <section id="detail-card" class="detail-card" hidden>
+            <div class="identity-row">
+              <div id="detail-identity" class="identity">
+                <span class="method"></span>
+                <code class="path"></code>
+                <button id="copy-path" class="icon-button small-icon" type="button"></button>
+                <span class="meta"></span>
+                <button id="replay-of" class="link-button" type="button" hidden></button>
+              </div>
+              <button id="close-inspector" type="button" class="close" aria-label="Close inspector">
+                ×
+              </button>
             </div>
-            <p class="muted small" id="replay-target" hidden>
-              Set <code>--target</code> or <code>KERA_TARGET_URL</code> to enable replay.
-            </p>
-          </div>
+            <h2 id="detail-headline"></h2>
+            <p id="detail-guidance"></p>
+            <ol id="journey" class="journey" aria-label="Request journey"></ol>
+            <div class="detail-actions">
+              <button class="primary" id="replay" type="button">Replay request</button>
+              <button
+                class="soft"
+                id="ask-agent"
+                type="button"
+                aria-expanded="false"
+                aria-controls="agent-panel"
+              >
+                Ask your agent
+              </button>
+              <button id="edit-replay" type="button" aria-haspopup="dialog">Edit and replay</button>
+              <button id="copy-curl" type="button">Copy as curl</button>
+              <button id="compare" class="link-button" type="button">Compare…</button>
+            </div>
+            <div id="agent-panel" class="agent-panel" hidden>
+              <p class="muted small">
+                Paste this into your coding agent. Kera's MCP tools do the rest.
+              </p>
+              <pre></pre>
+              <button id="agent-copy" type="button">Copy</button>
+            </div>
+          </section>
           <dialog id="edit-drawer" class="drawer" aria-labelledby="editor-title">
             <header class="panel-header">
               <h2 id="editor-title">Edit &amp; replay</h2>
@@ -163,77 +234,122 @@
           </dialog>
           <div id="replay-result" class="notice" role="status" hidden></div>
           <div id="inspect-view" hidden>
-            <div class="view-settings">
-              <span id="view-badge" class="badge"></span>
-              <label
-                class="checkbox"
-                title="May show secrets if unredacted raw inspection is enabled"
-              >
-                <input type="checkbox" id="raw" /> Raw view
-              </label>
+            <div class="body-panels">
+              <section id="request-panel" class="body-panel" aria-labelledby="request-heading">
+                <header class="body-header">
+                  <h3 id="request-heading"></h3>
+                  <span class="size"></span>
+                </header>
+                <div class="body-slot"></div>
+                <p id="possible-cause" class="possible-cause" hidden></p>
+              </section>
+              <section id="response-panel" class="body-panel" aria-labelledby="response-heading">
+                <header class="body-header">
+                  <h3 id="response-heading">What your app answered</h3>
+                  <span class="size"></span>
+                </header>
+                <div class="body-slot"></div>
+              </section>
             </div>
-            <div class="tabs" role="tablist" aria-label="Exchange details">
-              <button
-                id="tab-headers"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="true"
-              >
-                Headers
-              </button>
-              <button
-                id="tab-query"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Query params
-              </button>
-              <button
-                id="tab-body"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Payload
-              </button>
-              <button
-                id="tab-response"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Response
-              </button>
-              <button
-                id="tab-timing"
-                role="tab"
-                type="button"
-                aria-controls="inspect-content"
-                aria-selected="false"
-                tabindex="-1"
-              >
-                Timing &amp; error
-              </button>
-            </div>
-            <div
-              id="inspect-content"
-              role="tabpanel"
-              tabindex="0"
-              aria-labelledby="tab-headers"
-            ></div>
+            <details id="advanced" class="advanced">
+              <summary>
+                <span class="advanced-title">Advanced</span>
+                <span class="advanced-sub">Headers, query params, timing and raw bytes</span>
+                <span class="advanced-toggle" aria-hidden="true"></span>
+              </summary>
+              <div class="advanced-tabs" role="tablist" aria-label="Advanced details">
+                <button
+                  id="advanced-tab-headers"
+                  data-advanced-tab="headers"
+                  role="tab"
+                  type="button"
+                  aria-selected="true"
+                >
+                  Headers
+                </button>
+                <button
+                  id="advanced-tab-query"
+                  data-advanced-tab="query"
+                  role="tab"
+                  type="button"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  Query params
+                </button>
+                <button
+                  id="advanced-tab-timing"
+                  data-advanced-tab="timing"
+                  role="tab"
+                  type="button"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  Timing
+                </button>
+                <button
+                  id="advanced-tab-raw"
+                  data-advanced-tab="raw"
+                  role="tab"
+                  type="button"
+                  aria-selected="false"
+                  tabindex="-1"
+                >
+                  Raw
+                </button>
+              </div>
+              <div
+                id="advanced-content"
+                role="tabpanel"
+                tabindex="0"
+                aria-labelledby="advanced-tab-headers"
+              ></div>
+            </details>
           </div>
           <p id="inspect-message" class="notice" role="status" hidden></p>
         </aside>
+        <section class="detail-empty" aria-label="No request selected">
+          <h2>Select a request</h2>
+          <p>
+            Pick one on the left to see what was sent, how your app answered, and to replay it after
+            a fix.
+          </p>
+        </section>
       </div>
     </main>
+
+    <footer class="site-footer">
+      <div class="shell footer-inner">
+        <div class="footer-copy">
+          <span id="footer-version">Kera · MIT License</span>
+          <span>Runs on your machine. No accounts, no telemetry.</span>
+        </div>
+        <nav class="footer-links" aria-label="Project links">
+          <a
+            href="https://github.com/mcdavidobioha/kera#readme"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-icon="book-open"
+            >Docs</a
+          >
+          <a
+            href="https://github.com/mcdavidobioha/kera/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-icon="circle-alert"
+            >Report an issue</a
+          >
+          <a
+            class="star-link"
+            id="star-link"
+            href="https://github.com/mcdavidobioha/kera"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Star Kera on GitHub</a
+          >
+        </nav>
+      </div>
+    </footer>
 
     <dialog id="diff-dialog" class="diff-dialog" aria-labelledby="diff-title">
       <header class="panel-header">
