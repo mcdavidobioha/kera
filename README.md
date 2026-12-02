@@ -9,6 +9,8 @@
 
   <p>
     <a href="https://www.npmjs.com/package/kera-mcp"><img src="https://img.shields.io/npm/v/kera-mcp?color=10B981&label=npm" alt="npm version" /></a>
+    <a href="https://www.npmjs.com/package/kera-mcp"><img src="https://img.shields.io/npm/dt/kera-mcp?color=10B981&label=kera-mcp%20downloads" alt="kera-mcp npm downloads" /></a>
+    <a href="https://www.npmjs.com/package/kera-terminal"><img src="https://img.shields.io/npm/dw/kera-terminal?color=10B981&label=kera-terminal%2Fweek" alt="kera-terminal npm downloads" /></a>
     <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
@@ -220,8 +222,9 @@ the dashboard port. See the [dashboard guide][dashboard-guide].
 Kera is listed in the public MCP directories:
 
 - [Glama](https://glama.ai/mcp/servers/mcdavidobioha/kera) — hosted listing with tool schemas and an online inspector.
+- [mcprush](https://mcprush.com/mcdavidobioha/kera-mcp) — directory listing for `kera-mcp`.
 - **Official MCP Registry:** `io.github.mcdavidobioha/kera` — installs the npm version pinned in the published registry entry.
-- [npm: `kera-mcp`](https://www.npmjs.com/package/kera-mcp) — current npm releases, which can be newer than the registry entry.
+- npm: [`kera-mcp`](https://www.npmjs.com/package/kera-mcp) and [`kera-terminal`](https://www.npmjs.com/package/kera-terminal) — current npm releases, which can be newer than the registry entry.
 
 ---
 
