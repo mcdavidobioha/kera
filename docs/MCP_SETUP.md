@@ -82,6 +82,27 @@ check the MCP client's stderr logs and restart the server after addressing the i
 proxy continues to work. Quick Tunnel URLs change between sessions. See the
 [exposure implications](SECURITY.md#public-tunnels) before enabling one.
 
+## Codex
+
+Register the server with the Codex CLI. It writes the entry to `~/.codex/config.toml`, which the
+CLI and the IDE extension both read.
+
+```bash
+codex mcp add kera -- npx -y kera-mcp --target http://127.0.0.1:3000
+```
+
+To edit the file yourself, add this table to `~/.codex/config.toml`, or to `.codex/config.toml`
+in a trusted project:
+
+```toml
+[mcp_servers.kera]
+command = "npx"
+args = ["-y", "kera-mcp", "--target", "http://127.0.0.1:3000"]
+```
+
+With the global umbrella CLI installed, use `command = "kera"` and
+`args = ["mcp", "--target", "http://127.0.0.1:3000"]`.
+
 ## Cursor
 
 Add the entry to `.cursor/mcp.json` for the project, or `~/.cursor/mcp.json` for your user.

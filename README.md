@@ -21,7 +21,7 @@
 
 ## Why Kera?
 
-When you build webhook handlers (Stripe, GitHub, Clerk, Shopify) with AI coding assistants like **Claude Code**, **Cursor**, or **Windsurf**, the debugging loop breaks down:
+When you build webhook handlers (Stripe, GitHub, Clerk, Shopify) with AI coding assistants like **Claude Code**, **Codex**, **Cursor**, or **Windsurf**, the debugging loop breaks down:
 
 1. An external webhook or test request hits your local server and fails with a `500`.
 2. Your AI agent cannot see the incoming HTTP headers, raw payload, or exact response.
@@ -66,10 +66,9 @@ kera mcp --target http://127.0.0.1:3000
 ```
 
 `kera-mcp` is the dedicated, lightweight MCP package; `kera-terminal` owns the shared `kera`
-command for MCP, proxy, CLI, and dashboard modes. `kera mcp` requires a version of
-`kera-terminal` that lists `mcp` in `kera --help`.
+command for MCP, proxy, CLI, and dashboard modes.
 
-Choose your MCP client: [Claude Code](#claude-code) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
+Choose your MCP client: [Claude Code](#claude-code) · [Codex](#codex) · [Cursor](#cursor-cursormcpjson) · [Windsurf](#windsurf-cascades-open-mcp-config-file) · [Claude Desktop](#claude-desktop-claude_desktop_configjson).
 
 Run `npx -y kera-mcp --help` to view standalone startup options.
 
@@ -95,6 +94,28 @@ claude mcp add --transport stdio kera -- kera mcp --target http://127.0.0.1:3000
 
 To run the MCP server from a repository checkout, see
 [local development](https://github.com/mcdavidobioha/kera/blob/main/docs/DEVELOPMENT.md#run-kera-from-a-source-checkout).
+
+### Codex
+
+Register the server with the [Codex CLI](https://developers.openai.com/codex/mcp). Codex stores it in
+`~/.codex/config.toml`, which the CLI and the IDE extension both read:
+
+```bash
+codex mcp add kera -- npx -y kera-mcp --target http://127.0.0.1:3000
+# Or, with kera-terminal installed globally:
+codex mcp add kera -- kera mcp --target http://127.0.0.1:3000
+```
+
+To edit the file by hand, add this table (use a project-level `.codex/config.toml` for a trusted
+project):
+
+```toml
+[mcp_servers.kera]
+command = "npx"
+args = ["-y", "kera-mcp", "--target", "http://127.0.0.1:3000"]
+```
+
+Then ask Codex: _"Use Kera to find the last failed webhook, fix my handler, and replay it."_
 
 ### Cursor (`.cursor/mcp.json`)
 
@@ -138,7 +159,7 @@ This example uses the globally installed `kera-terminal`:
 }
 ```
 
-The same `command` and `args` pairs work across these clients. Make sure the client can find
+The same command and arguments work across these clients. Make sure the client can find
 `npx` or `kera` on its `PATH`.
 
 Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`** instead of port `3000`. Kera forwards requests to your app and records the exchange. For Cline and more client details, see [MCP setup][mcp-setup].
@@ -148,14 +169,14 @@ Once connected, send webhooks or test HTTP requests to **`http://127.0.0.1:4000`
 Add `--tunnel` to the server's arguments. Kera includes the `cloudflared` npm wrapper and
 downloads and caches the native executable on first use if one is not already available.
 An explicit `KERA_CLOUDFLARED_PATH` takes precedence over a system executable on `PATH`.
-For example, to register a tunneled MCP server in Claude Code:
+For example, to register a tunneled MCP server in Claude Code (Codex works the same way with
+`codex mcp add`):
 
 ```bash
 claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0.1:3000 --tunnel
 ```
 
 With the plugin, set `KERA_TUNNEL=true` in the environment that starts Claude Code instead.
-Tunneling and `get_tunnel_url` ship in `kera-mcp@0.3.0` and later on npm.
 Call `get_tunnel_url` and append your webhook path to the returned
 `https://…trycloudflare.com` URL.
 A Quick Tunnel needs no Cloudflare account, exposes every route served
@@ -173,7 +194,8 @@ With your app running on port `3000`, start Kera in a separate terminal:
 kera listen 3000
 ```
 
-Send a test request to your app through `http://127.0.0.1:4000`. Then list recent captures,
+Run `kera tui` for an interactive live feed. Send a test request to your app through
+`http://127.0.0.1:4000`, then list recent captures,
 copy an ID, and replace `<capture-id>` with it:
 
 ```bash
