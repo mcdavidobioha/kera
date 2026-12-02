@@ -228,8 +228,8 @@ it('shows distinct request and upstream bodies in the inspector and copies only 
   await expect.poll(firstName).toBe('Stripe · invoice.created');
   button('#request-list .request-row')?.click();
   await expect
-    .poll(() => document.getElementById('inspect-title')?.textContent)
-    .toBe('POST /webhooks/stripe');
+    .poll(() => document.querySelector('#detail-identity .path')?.textContent)
+    .toBe('/webhooks/stripe');
 
   const payloadTab = button('#tab-body');
   expect(payloadTab?.textContent.trim()).toBe('Payload');
@@ -259,6 +259,134 @@ it('shows distinct request and upstream bodies in the inspector and copies only 
   expect(await clipboard.readText()).not.toContain('upstream-only');
 });
 
+const text = (document: Document, selector: string) =>
+  document.querySelector(selector)?.textContent.replace(/\s+/g, ' ').trim();
+
+it('shows the identity line, outcome headline and journey for a crashed Stripe webhook', async () => {
+  const { url } = await setup({ target: 'http://127.0.0.1:3000', context: headerContext });
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect
+    .poll(() => text(document, '#detail-headline'))
+    .toBe('Your app crashed on this request');
+
+  expect(text(document, '#detail-identity .method')).toBe('POST');
+  expect(text(document, '#detail-identity .path')).toBe('/webhooks/stripe');
+  expect(text(document, '#detail-identity .meta')).toMatch(/^\d\d:\d\d:\d\d · .+ · ID signed$/);
+  expect(text(document, '#detail-guidance')).toBe(
+    'Read the error your app sent back, fix the handler, then replay this exact request to check the fix.',
+  );
+  const steps = [...document.querySelectorAll('#journey li.step')];
+  expect(steps.map((step) => step.getAttribute('data-step'))).toEqual([
+    'sent',
+    'caught',
+    'handled',
+    'result',
+  ]);
+  expect(steps[0]?.textContent).toContain('Stripe');
+  expect(steps[0]?.textContent).toContain('invoice.created');
+  expect(steps[1]?.textContent).toContain('Saved, secrets hidden');
+  expect(steps[2]?.textContent).toContain('127.0.0.1:3000');
+  expect(steps[3]?.textContent).toContain('Crashed · 503');
+  expect(steps[3]?.getAttribute('data-tone')).toBe('fail');
+  expect(
+    ['#replay', '#ask-agent', '#edit-replay', '#copy-curl', '#compare'].map((id) =>
+      text(document, id),
+    ),
+  ).toEqual(['Replay request', 'Ask your agent', 'Edit and replay', 'Copy as curl', 'Compare…']);
+});
+
+it('shows the no-response headline and journey for a connection error', async () => {
+  const { url, repository } = await setup({
+    target: 'http://127.0.0.1:3000',
+    context: headerContext,
+  });
+  repository.insert(
+    requestRecord({
+      id: 'refused',
+      path: '/ping',
+      responseStatus: null,
+      errorMessage: 'connect ECONNREFUSED 127.0.0.1:3000',
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="refused"]')).not.toBeNull();
+  button('[data-id="refused"]')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBe("Kera couldn't reach your app");
+  expect(text(document, '#detail-guidance')).toBe(
+    'Is your app running on 127.0.0.1:3000? Start it, then replay.',
+  );
+  const steps = [...document.querySelectorAll('#journey li.step')];
+  expect(steps[0]?.textContent).toContain('A client');
+  expect(steps[2]?.textContent).toContain('no answer');
+  expect(steps[3]?.textContent).toContain('No response');
+  expect(steps[3]?.getAttribute('data-tone')).toBe('fail');
+});
+
+it('copies the path and the agent prompt', async () => {
+  const { url } = await setup({ target: 'http://127.0.0.1:3000' });
+  const { document, clipboard, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBeTruthy();
+
+  button('#copy-path')?.click();
+  await expect.poll(() => clipboard.readText()).toBe('/webhooks/stripe');
+
+  const ask = button('#ask-agent');
+  expect(ask?.getAttribute('aria-expanded')).toBe('false');
+  expect(document.querySelector<HTMLElement>('#agent-panel')?.hidden).toBe(true);
+  ask?.click();
+  expect(ask?.getAttribute('aria-expanded')).toBe('true');
+  expect(ask?.getAttribute('aria-controls')).toBe('agent-panel');
+  const prompt =
+    'Use Kera to inspect request signed (POST /webhooks/stripe, failed with 503).\n' +
+    'Find why my handler crashed, fix it, then replay the request to confirm.';
+  expect(document.querySelector('#agent-panel pre')?.textContent).toBe(prompt);
+  const copy = button('#agent-copy');
+  copy?.click();
+  await expect.poll(() => clipboard.readText()).toBe(prompt);
+  expect(copy?.textContent).toBe('Copied');
+});
+
+it('disables replay buttons with an explanation when no target is set', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBeTruthy();
+  for (const id of ['#replay', '#edit-replay']) {
+    expect(button(id)?.disabled).toBe(true);
+    expect(button(id)?.title).toBe('Set a target with --target to enable replay.');
+  }
+  expect(button('#copy-curl')?.disabled).toBe(false);
+});
+
+it('renders a script-like path in the agent panel as text', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({
+      id: 'markup',
+      path: '/x<script>alert(1)</script>',
+      responseStatus: 500,
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="markup"]')).not.toBeNull();
+  button('[data-id="markup"]')?.click();
+  await expect
+    .poll(() => text(document, '#detail-identity .path'))
+    .toBe('/x<script>alert(1)</script>');
+  button('#ask-agent')?.click();
+  expect(document.querySelector('#agent-panel pre')?.textContent).toContain(
+    'POST /x<script>alert(1)</script>, failed with 500',
+  );
+  expect(document.querySelector('#detail-card script, #agent-panel script')).toBeNull();
+});
+
 it('renders redacted JSON from a gzipped response in the Response tab', async () => {
   const { url, repository } = await setup();
   const gzip = gzipSync('{ "ok": true, "token": "secret_123" }');
@@ -279,8 +407,8 @@ it('renders redacted JSON from a gzipped response in the Response tab', async ()
     .toBe('POST /compressed');
   button(working)?.click();
   await expect
-    .poll(() => document.getElementById('inspect-title')?.textContent)
-    .toBe('POST /compressed');
+    .poll(() => document.querySelector('#detail-identity .path')?.textContent)
+    .toBe('/compressed');
   button('#tab-response')?.click();
   expect(document.querySelector('#inspect-content pre')?.textContent).toBe(
     JSON.stringify({ ok: true, token: '[REDACTED]' }, null, 2),
@@ -377,7 +505,7 @@ it('serves local assets and filters by search, status class, provider, path and 
   const { url, repository } = await setup();
   repository.insert(requestRecord({ id: 'success', path: '/health', timestamp: Date.now() }));
   const page = await fetch(url);
-  expect(await page.text()).toContain('Request stream');
+  expect(await page.text()).toContain('id="request-list"');
   expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   for (const asset of [
     'app.js',

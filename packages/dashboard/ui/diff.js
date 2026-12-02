@@ -24,7 +24,6 @@ export function openDiff(a = '', b = '') {
   if (a && b) void loadDiff();
 }
 
-byId('compare').addEventListener('click', () => openDiff());
 dialog.addEventListener('close', () => pending?.abort());
 const layoutControl = byId('diff-layout');
 layoutControl.addEventListener('click', (event) => {

@@ -50,15 +50,6 @@
     </header>
 
     <main class="shell">
-      <section class="heading">
-        <div>
-          <h1>Request stream</h1>
-        </div>
-        <div class="actions">
-          <button id="compare" type="button">Compare payloads</button>
-        </div>
-      </section>
-
       <div id="announcement" class="notice" role="status" hidden></div>
       <div class="workspace">
         <section class="stream" aria-label="Captured requests">
@@ -140,27 +131,46 @@
             <kbd>a</kbd> advanced
           </p>
         </section>
-        <aside id="inspector" class="inspector" aria-labelledby="inspect-title" hidden>
-          <header class="panel-header">
-            <h2 id="inspect-title">Exchange</h2>
-            <button id="close-inspector" type="button" class="close" aria-label="Close inspector">
-              ×
-            </button>
-          </header>
-          <div id="inspect-provider"></div>
-          <p id="inspect-meta" class="meta"></p>
-          <div id="inspect-tools" hidden>
-            <div class="actions inspect-actions">
-              <button class="primary" id="replay" type="button">Replay original</button>
-              <button id="edit" type="button" aria-haspopup="dialog">Edit &amp; replay</button>
-              <button id="compare-selected" type="button">Compare…</button>
-              <button id="copy-curl" type="button">Copy as curl</button>
-              <button id="view-original" type="button" hidden>Open original</button>
+        <aside id="inspector" class="inspector" aria-labelledby="detail-headline" hidden>
+          <section id="detail-card" class="detail-card" hidden>
+            <div class="identity-row">
+              <div id="detail-identity" class="identity">
+                <span class="method"></span>
+                <code class="path"></code>
+                <button id="copy-path" class="icon-button small-icon" type="button"></button>
+                <span class="meta"></span>
+                <button id="replay-of" class="link-button" type="button" hidden></button>
+              </div>
+              <button id="close-inspector" type="button" class="close" aria-label="Close inspector">
+                ×
+              </button>
             </div>
-            <p class="muted small" id="replay-target" hidden>
-              Set <code>--target</code> or <code>KERA_TARGET_URL</code> to enable replay.
-            </p>
-          </div>
+            <h2 id="detail-headline"></h2>
+            <p id="detail-guidance"></p>
+            <ol id="journey" class="journey" aria-label="Request journey"></ol>
+            <div class="detail-actions">
+              <button class="primary" id="replay" type="button">Replay request</button>
+              <button
+                class="soft"
+                id="ask-agent"
+                type="button"
+                aria-expanded="false"
+                aria-controls="agent-panel"
+              >
+                Ask your agent
+              </button>
+              <button id="edit-replay" type="button" aria-haspopup="dialog">Edit and replay</button>
+              <button id="copy-curl" type="button">Copy as curl</button>
+              <button id="compare" class="link-button" type="button">Compare…</button>
+            </div>
+            <div id="agent-panel" class="agent-panel" hidden>
+              <p class="muted small">
+                Paste this into your coding agent. Kera's MCP tools do the rest.
+              </p>
+              <pre></pre>
+              <button id="agent-copy" type="button">Copy</button>
+            </div>
+          </section>
           <dialog id="edit-drawer" class="drawer" aria-labelledby="editor-title">
             <header class="panel-header">
               <h2 id="editor-title">Edit &amp; replay</h2>
