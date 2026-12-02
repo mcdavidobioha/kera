@@ -1,45 +1,107 @@
-:root {
-  color-scheme: dark;
-  --background: #111413;
-  --panel: #171a19;
-  --raised: #202423;
-  --line: #303635;
-  --text: #edf0ef;
-  --muted: #adb6b3;
-  --mint: #10b981;
-  --on-mint: #081c15;
-  --success: #10b981;
-  --red: #f5a6ac;
-  --amber: #e6bf83;
-  --diff-add: #a8ccae;
-  --diff-add-line: #496b52;
-  --diff-remove-line: #734951;
-  --backdrop: #070a09b3;
-  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font:
-    14px/1.5 system-ui,
-    sans-serif;
-  color: var(--text);
-  background: var(--background);
+@font-face {
+  font-family: 'DM Sans';
+  src: url('/fonts/dm-sans-latin-variable.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
 }
 
-:root[data-theme='light'] {
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-latin-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-latin-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
   color-scheme: light;
-  --background: #f5f6f5;
-  --panel: #fff;
-  --raised: #eef0ef;
-  --line: #d2d9d5;
-  --text: #151e1b;
-  --muted: #505d57;
-  --mint: #059669;
-  --on-mint: #071711;
-  --success: #067452;
-  --red: #a32d38;
-  --amber: #79501a;
+  --bg: #f6f5f1;
+  --card: #ffffff;
+  --sunk: #f2f0ea;
+  --seg: #ebe9e2;
+  --line: #e4e2db;
+  --line-strong: #9c947f;
+  --text: #1c1b18;
+  --muted: #5f5c54;
+  --mast: #0b111e;
+  --selected: #05875f;
+  --mint-soft: #e3f6ee;
+  --mint-line: #9fd9bf;
+  --mint-text: #05603f;
+  --btn-bg: #047857;
+  --btn-text: #ffffff;
+  --ok-bg: #e3f6ee;
+  --ok-text: #05603f;
+  --fail-bg: #fdece7;
+  --fail-text: #a3331a;
+  --fail-line: #efb8a8;
+  --fail-code: #6e2412;
+  --warn-bg: #fbf0d9;
+  --warn-text: #7a4a00;
+  --switch-off: #b9b5ab;
+  --live: #10b981;
   --diff-add: #345c3c;
   --diff-add-line: #94b49a;
   --diff-remove-line: #cb9a9e;
   --backdrop: #1b29245c;
+  /* Aliases for the current layout; Task 13 removes them once nothing uses them. */
+  --background: var(--bg);
+  --panel: var(--card);
+  --raised: var(--sunk);
+  --mint: var(--btn-bg);
+  --on-mint: var(--btn-text);
+  --success: var(--ok-text);
+  --red: var(--fail-text);
+  --amber: var(--warn-text);
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  font:
+    14px/1.5 'DM Sans',
+    system-ui,
+    sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #151412;
+  --card: #1e1d1a;
+  --sunk: #262420;
+  --seg: #2b2925;
+  --line: #2e2c28;
+  --line-strong: #6c675e;
+  --text: #efede8;
+  --muted: #a8a39a;
+  --mast: #edf0ef;
+  --selected: #34d399;
+  --mint-soft: #12302a;
+  --mint-line: #1f5a45;
+  --mint-text: #6ee7b7;
+  --btn-bg: #10b981;
+  --btn-text: #04130d;
+  --ok-bg: #12302a;
+  --ok-text: #6ee7b7;
+  --fail-bg: #3a221b;
+  --fail-text: #ffab91;
+  --fail-line: #7a3f30;
+  --fail-code: #ffd5c8;
+  --warn-bg: #352a14;
+  --warn-text: #f0c674;
+  --switch-off: #4a4640;
+  --live: #10b981;
+  --diff-add: #a8ccae;
+  --diff-add-line: #496b52;
+  --diff-remove-line: #734951;
+  --backdrop: #070a09b3;
 }
 
 * {
@@ -300,6 +362,17 @@ main {
   background: var(--raised);
   color: var(--text);
   border-color: var(--mint);
+}
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--muted);
+}
+.icon-button:hover {
+  color: var(--text);
 }
 .tunnel {
   max-width: min(320px, 70vw);

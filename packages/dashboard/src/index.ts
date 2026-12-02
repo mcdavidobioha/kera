@@ -188,9 +188,20 @@ export async function startDashboard(
   const assets = new Map(
     await Promise.all([
       asset('/', 'index.html', 'text/html; charset=utf-8'),
-      ...['app.js', 'shared.js', 'stream.js', 'inspector.js', 'diff.js', 'providers.js'].map(
-        (file) => asset(`/${file}`, file, 'text/javascript; charset=utf-8'),
-      ),
+      ...[
+        'app.js',
+        'shared.js',
+        'stream.js',
+        'inspector.js',
+        'diff.js',
+        'providers.js',
+        'icons.js',
+      ].map((file) => asset(`/${file}`, file, 'text/javascript; charset=utf-8')),
+      ...[
+        'dm-sans-latin-variable.woff2',
+        'ibm-plex-mono-latin-400.woff2',
+        'ibm-plex-mono-latin-500.woff2',
+      ].map((file) => asset(`/fonts/${file}`, `fonts/${file}`, 'font/woff2')),
       asset('/style.css', 'style.css', 'text/css; charset=utf-8'),
       ...['dark', 'light'].map((theme) => {
         const file = `kera-icon-${theme}.svg`;
@@ -259,7 +270,7 @@ export async function startDashboard(
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     response.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
     try {
       validateBrowserRequest(request, listenPort);
