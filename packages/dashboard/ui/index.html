@@ -55,7 +55,7 @@
         <section class="stream" aria-label="Captured requests">
           <header class="stream-header">
             <h2>Requests</h2>
-            <span id="request-count" class="count-badge">0</span>
+            <span class="count-badge"><span id="request-count">0</span> events</span>
             <button
               id="live-toggle"
               class="live-toggle"
@@ -65,13 +65,13 @@
           </header>
           <form id="filters" class="filters">
             <label class="search"
-              ><span class="visually-hidden">Search requests</span
-              ><input
-                type="search"
-                name="search"
-                maxlength="512"
-                placeholder="Search path, ID, provider, payload  /"
-            /></label>
+              ><span class="visually-hidden">Search path, ID, provider or payload</span
+              ><input type="search" name="search" maxlength="512" placeholder="Search" /><kbd
+                class="slash"
+                aria-hidden="true"
+                >/</kbd
+              ></label
+            >
             <div class="filter-wrap">
               <button
                 id="filter-button"
@@ -90,13 +90,23 @@
                 >
                 <fieldset>
                   <legend>Status</legend>
-                  <label><input type="radio" name="status-family" value="all" checked /> All</label>
-                  <label><input type="radio" name="status-family" value="2xx" /> 2xx</label>
-                  <label><input type="radio" name="status-family" value="3xx" /> 3xx</label>
-                  <label><input type="radio" name="status-family" value="4xx" /> 4xx</label>
-                  <label><input type="radio" name="status-family" value="5xx" /> 5xx</label>
-                  <label
-                    ><input type="radio" name="status-family" value="none" /> No response</label
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="all" checked />All</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="2xx" />2xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="3xx" />3xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="4xx" />4xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="5xx" />5xx</label
+                  >
+                  <label class="chip"
+                    ><input type="radio" name="status-family" value="none" />No response</label
                   >
                 </fieldset>
                 <label class="checkbox"
