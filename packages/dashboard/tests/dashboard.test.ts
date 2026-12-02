@@ -414,6 +414,29 @@ it('returns total and pages older captures through before_timestamp and before_i
   }
 });
 
+it('serves bundled fonts and the icon module', async () => {
+  const { url } = await setup();
+  const font = await fetch(`${url}/fonts/dm-sans-latin-variable.woff2`);
+  expect(font.status).toBe(200);
+  expect(font.headers.get('content-type')).toBe('font/woff2');
+  expect((await font.arrayBuffer()).byteLength).toBeGreaterThan(0);
+  for (const file of ['ibm-plex-mono-latin-400.woff2', 'ibm-plex-mono-latin-500.woff2']) {
+    const response = await fetch(`${url}/fonts/${file}`);
+    expect(response.status).toBe(200);
+    await response.arrayBuffer();
+  }
+  const icons = await fetch(`${url}/icons.js`);
+  expect(icons.status).toBe(200);
+  expect(icons.headers.get('content-type')).toContain('text/javascript');
+  expect(await icons.text()).toContain('export function icon');
+  const license = await fetch(`${url}/fonts/OFL-DM-Sans.txt`);
+  expect(license.status).toBe(404);
+  await license.arrayBuffer();
+  const page = await fetch(url);
+  expect(page.headers.get('content-security-policy')).toContain("font-src 'self'");
+  await page.arrayBuffer();
+});
+
 it('searches redacted request bodies before limiting results and filters linked replays', async () => {
   const { url, repository } = await setup({ raw: true });
   repository.insert(
