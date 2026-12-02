@@ -6,7 +6,11 @@ import { api, byId, element, notice, statusLabel } from './shared.js';
 const PAGE_SIZE = 1000;
 const filters = byId('filters');
 const list = byId('request-list');
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
 const groupTitles = { attention: 'Needs attention', working: 'Working' };
 let loaded = [];
 let selected;
@@ -50,6 +54,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     providerSelect.append(option);
   }
   byId('filter-button').prepend(icon('filter', 16));
+  filters.querySelector('.search').prepend(icon('search', 18));
   byId('load-older').prepend(icon('chevron-down', 16));
 
   function open(id) {
@@ -212,6 +217,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     const name = element('span', entry.name.text, entry.name.mono ? 'name mono' : 'name');
     name.title = entry.name.text;
     const code = element('span', String(statusLabel(entry.latest.responseStatus)), 'code');
+    code.dataset.mark = entry.mark;
     const captured = new Date(entry.item.timestamp);
     const time = element(
       'span',
@@ -298,7 +304,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
   function renderLiveToggle() {
     liveToggle.replaceChildren(
       icon(paused ? 'play' : 'pause', 16),
-      paused ? `Paused · ${queued} new` : 'Live',
+      element('span', paused ? `Paused · ${queued} new` : 'Live', 'live-label'),
     );
     liveToggle.setAttribute('aria-pressed', String(paused));
     liveToggle.title = paused ? 'Resume live updates' : 'Pause live updates';
