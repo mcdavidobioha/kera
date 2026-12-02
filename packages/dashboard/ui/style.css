@@ -1595,3 +1595,14 @@ mark.cause {
     font-size: 30px;
   }
 }
+
+.inspector,
+.detail-empty {
+  margin-top: var(--detail-offset, 0);
+}
+@media (max-width: 819px) {
+  .inspector,
+  .detail-empty {
+    margin-top: 0;
+  }
+}
