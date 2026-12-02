@@ -1,13 +1,15 @@
 import { once } from 'node:events';
+import { homedir } from 'node:os';
 import {
   DASHBOARD_HOST,
   loadUiPort,
   registerRuntimeInstance,
+  redactUrl,
   rejectSelfTarget,
   type KeraConfig,
   type KeraService,
 } from '@kera-internal/core';
-import { startDashboard } from '@kera-internal/dashboard';
+import { startDashboard, type DashboardContext } from '@kera-internal/dashboard';
 import { CliError, parseCommand, targetFromArgument } from '../input.js';
 import { openTraffic, startupConfig } from '../traffic.js';
 
@@ -29,10 +31,35 @@ export async function checkDashboardTarget(config: KeraConfig, listenPort: numbe
   }
 }
 
-export async function launchDashboard(service: KeraService, port: number) {
+export function dashboardContext({
+  version,
+  proxyAddress,
+  targetUrl,
+  dataDir,
+  maxStoredRequests,
+}: Omit<DashboardContext, 'targetUrl'> & { targetUrl?: string | undefined }): DashboardContext {
+  const home = homedir();
+  return {
+    version,
+    proxyAddress,
+    targetUrl: targetUrl === undefined ? null : redactUrl(targetUrl),
+    dataDir:
+      dataDir === home || dataDir.startsWith(`${home}/`)
+        ? `~${dataDir.slice(home.length)}`
+        : dataDir,
+    maxStoredRequests,
+  };
+}
+
+export async function launchDashboard(
+  service: KeraService,
+  port: number,
+  context: DashboardContext,
+) {
   try {
     return await startDashboard(service, {
       port,
+      context,
       assetsDirectory: new URL('./ui/', import.meta.url),
     });
   } catch (error) {
@@ -42,7 +69,7 @@ export async function launchDashboard(service: KeraService, port: number) {
   }
 }
 
-export async function ui(args: string[]): Promise<void> {
+export async function ui(args: string[], version: string): Promise<void> {
   const { values } = parseCommand(args, {
     port: { type: 'string' },
     'ui-port': { type: 'string' },
@@ -63,7 +90,17 @@ export async function ui(args: string[]): Promise<void> {
   process.on('SIGINT', stop).on('SIGTERM', stop);
   let runtime: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
   try {
-    const dashboard = await launchDashboard(traffic.service, port);
+    const dashboard = await launchDashboard(
+      traffic.service,
+      port,
+      dashboardContext({
+        version,
+        proxyAddress: null,
+        targetUrl: config?.targetUrl,
+        dataDir: traffic.dataDir,
+        maxStoredRequests: traffic.maxStoredRequests,
+      }),
+    );
     try {
       if (!controller.signal.aborted) {
         runtime = await registerRuntimeInstance(

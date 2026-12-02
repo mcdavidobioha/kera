@@ -174,14 +174,31 @@ function validateBrowserRequest(request: IncomingMessage, port: number) {
   }
 }
 
+export interface DashboardContext {
+  version: string;
+  proxyAddress: string | null;
+  targetUrl: string | null;
+  dataDir: string;
+  maxStoredRequests: number;
+}
+
+const defaultContext: DashboardContext = {
+  version: '0.0.0-dev',
+  proxyAddress: null,
+  targetUrl: null,
+  dataDir: '',
+  maxStoredRequests: 1000,
+};
+
 interface DashboardOptions {
   port?: number;
   assetsDirectory?: URL;
+  context?: DashboardContext;
 }
 
 export async function startDashboard(
   service: KeraService,
-  { port = loadUiPort(), assetsDirectory }: DashboardOptions = {},
+  { port = loadUiPort(), assetsDirectory, context = defaultContext }: DashboardOptions = {},
 ) {
   const listenPort = loadUiPort(String(port));
   const directory = assetsDirectory ?? new URL('../ui/', import.meta.url);
@@ -196,6 +213,14 @@ export async function startDashboard(
         'diff.js',
         'providers.js',
         'icons.js',
+        'address-pill.js',
+        'session.js',
+        'event-names.js',
+        'request-list-model.js',
+        'agent-prompt.js',
+        'outcome-copy.js',
+        'json-view.js',
+        'first-run.js',
       ].map((file) => asset(`/${file}`, file, 'text/javascript; charset=utf-8')),
       ...[
         'dm-sans-latin-variable.woff2',
@@ -203,22 +228,23 @@ export async function startDashboard(
         'ibm-plex-mono-latin-500.woff2',
       ].map((file) => asset(`/fonts/${file}`, `fonts/${file}`, 'font/woff2')),
       asset('/style.css', 'style.css', 'text/css; charset=utf-8'),
-      ...['dark', 'light'].map((theme) => {
-        const file = `kera-icon-${theme}.svg`;
-        return asset(
-          `/${file}`,
-          file,
-          'image/svg+xml',
-          assetsDirectory ? undefined : new URL(`../../../assets/logos/${file}`, import.meta.url),
-        );
-      }),
+      ...['dark', 'light'].flatMap((theme) =>
+        [`kera-icon-${theme}.svg`, `kera-logo-${theme}.svg`].map((file) =>
+          asset(
+            `/${file}`,
+            file,
+            'image/svg+xml',
+            assetsDirectory ? undefined : new URL(`../../../assets/logos/${file}`, import.meta.url),
+          ),
+        ),
+      ),
     ]).catch(() => {
       throw new Error(
         'Kera dashboard assets could not be loaded. Rebuild or reinstall kera-terminal.',
       );
     }),
   );
-  const events = trafficEvents(service);
+  const events = trafficEvents(service, context);
   const pending = new Set<Promise<void>>();
   const server = createServer(
     { requestTimeout: 15_000, headersTimeout: 10_000, connectionsCheckingInterval: 1_000 },

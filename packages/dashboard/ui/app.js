@@ -1,6 +1,9 @@
-import { closeInspector, openInspector } from './inspector.js';
+import { renderAddressPill } from './address-pill.js';
+import { renderFirstRun } from './first-run.js';
 import { icon } from './icons.js';
+import { closeInspector, openInspector, setInspectorTarget, toggleAdvanced } from './inspector.js';
 import { byId } from './shared.js';
+import { initSession, renderSession } from './session.js';
 import { startStream } from './stream.js';
 
 const system = matchMedia('(prefers-color-scheme: dark)');
@@ -20,9 +23,8 @@ try {
 function applyTheme() {
   const theme = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
   document.documentElement.dataset.theme = theme;
-  const mark = `/kera-icon-${theme}.svg`;
-  byId('logo').src = mark;
-  byId('favicon').href = mark;
+  byId('logo').src = `/kera-logo-${theme}.svg`;
+  byId('favicon').href = `/kera-icon-${theme}.svg`;
   document.querySelector('meta[name="theme-color"]').content = themeColors[theme];
   const next = themeCycle[(themeCycle.indexOf(preference) + 1) % themeCycle.length];
   themeToggle.setAttribute('aria-label', `Theme: ${label(preference)}. Switch to ${label(next)}`);
@@ -42,7 +44,53 @@ themeToggle.addEventListener('click', () => {
 system.addEventListener('change', applyTheme);
 applyTheme();
 
-const { step } = startStream(openInspector);
+let context;
+let tunnelUrl = null;
+let total = 0;
+let totalKnown = false;
+function renderChrome() {
+  const empty = totalKnown && total === 0 && context !== undefined;
+  byId('first-run').hidden = !empty;
+  document.querySelector('.workspace').hidden = empty;
+  if (!context) return;
+  const current = { ...context, tunnelUrl };
+  renderFirstRun(byId('first-run'), current);
+  const pill = byId('address-pill');
+  renderAddressPill(pill, current);
+  // The first-run guide already shows these addresses with copy buttons.
+  pill.hidden = empty || !pill.dataset.reach;
+  renderSession(current, total);
+  setInspectorTarget(context.targetUrl);
+  byId('footer-version').textContent = `Kera v${context.version} · MIT License`;
+}
+
+byId('session-button').prepend(icon('server'));
+for (const link of document.querySelectorAll('.footer-links [data-icon]')) {
+  link.prepend(icon(link.dataset.icon, 16));
+}
+byId('star-link').append(icon('star', 16));
+const sessionButton = byId('session-button');
+const { step, reload } = startStream(openInspector, {
+  onConnection(live) {
+    sessionButton.dataset.connection = live ? 'live' : 'offline';
+    sessionButton.setAttribute('aria-label', live ? 'Session' : 'Session, disconnected');
+  },
+  onReady(data) {
+    context = data;
+    tunnelUrl = data.tunnelUrl;
+    renderChrome();
+  },
+  onTunnel(url) {
+    tunnelUrl = url;
+    renderChrome();
+  },
+  onTotal(value) {
+    total = value;
+    totalKnown = true;
+    renderChrome();
+  },
+});
+initSession({ onCleared: reload });
 const search = byId('filters').elements.search;
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || document.querySelector('dialog[open]') || event.isComposing) return;
@@ -69,9 +117,12 @@ document.addEventListener('keydown', (event) => {
       break;
     case 'r':
     case 'c':
-      if (!event.repeat && !byId('inspect-tools').hidden) {
+      if (!event.repeat && !byId('detail-card').hidden) {
         byId(event.key === 'r' ? 'replay' : 'copy-curl').click();
       }
+      break;
+    case 'a':
+      toggleAdvanced();
       break;
     case 'Escape':
       closeInspector();

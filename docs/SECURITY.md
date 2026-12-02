@@ -60,7 +60,7 @@ local processes able to connect to the port can access it.
   `"confirm": true`. The browser prompts before sending the request.
 - Captured data is rendered as text. Responses are marked `no-store` and same-origin, and
   the dashboard's Content Security Policy blocks framing, inline code, and external resources.
-  The dashboard serves its bundled assets locally and uses system fonts.
+  The dashboard serves its bundled assets and fonts locally.
 - The inspector reuses the core redaction policy. Raw previews can expose secrets only when
   `KERA_REDACTION_POLICY=allow-unredacted-raw` is set. Stream events contain the same metadata
   as list results; they omit bodies, headers, and query strings.
