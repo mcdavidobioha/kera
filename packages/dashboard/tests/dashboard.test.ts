@@ -73,6 +73,7 @@ async function setup({
   tunnel,
   context,
   retention = 1000,
+  seed = true,
 }: {
   target?: string;
   raw?: boolean;
@@ -80,6 +81,7 @@ async function setup({
   tunnel?: { getStatus(): TunnelStatus };
   context?: DashboardContext;
   retention?: number;
+  seed?: boolean;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
@@ -90,30 +92,31 @@ async function setup({
     db.close();
   });
   const repository = new RequestRepository(db, retention);
-  repository.insert(
-    requestRecord({
-      id: 'signed',
-      provider: 'stripe',
-      eventType: 'invoice.created',
-      path: '/webhooks/stripe',
-      responseStatus: 503,
-      rawQuery: 'token=fixture-query-secret&region=eu',
-      requestHeaders: {
-        authorization: 'fixture-header-secret',
-        'stripe-signature': 'fixture-signature',
-        'content-type': 'application/json',
-        'accept-language': 'en',
-      },
-      requestBody: Buffer.from(signedBody),
-      requestBodySize: Buffer.byteLength(signedBody),
-      responseHeaders: {
-        'content-type': 'application/json',
-        'set-cookie': ['fixture-cookie-a', 'fixture-cookie-b'],
-      },
-      responseBody: Buffer.from(upstreamBody),
-      responseBodySize: Buffer.byteLength(upstreamBody),
-    }),
-  );
+  if (seed)
+    repository.insert(
+      requestRecord({
+        id: 'signed',
+        provider: 'stripe',
+        eventType: 'invoice.created',
+        path: '/webhooks/stripe',
+        responseStatus: 503,
+        rawQuery: 'token=fixture-query-secret&region=eu',
+        requestHeaders: {
+          authorization: 'fixture-header-secret',
+          'stripe-signature': 'fixture-signature',
+          'content-type': 'application/json',
+          'accept-language': 'en',
+        },
+        requestBody: Buffer.from(signedBody),
+        requestBodySize: Buffer.byteLength(signedBody),
+        responseHeaders: {
+          'content-type': 'application/json',
+          'set-cookie': ['fixture-cookie-a', 'fixture-cookie-b'],
+        },
+        responseBody: Buffer.from(upstreamBody),
+        responseBodySize: Buffer.byteLength(upstreamBody),
+      }),
+    );
   const socket = await localServer();
   await socket.close();
   const service = new KeraService(
@@ -499,6 +502,118 @@ it('opens Advanced with a, shows Hidden for redacted headers, and switches to Ra
   document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
   expect(advanced?.open).toBe(false);
   expect(window.localStorage.getItem('kera-advanced')).toBe('false');
+});
+
+it('shows the first-run guide for an empty store and switches to the inspector on the first capture', async () => {
+  const { url, repository } = await setup({ seed: false, context: headerContext });
+  const { document, clipboard, button } = await openDashboard(url);
+  const firstRun = document.querySelector<HTMLElement>('#first-run');
+  await expect.poll(() => firstRun?.hidden).toBe(false);
+  expect(document.querySelector<HTMLElement>('.workspace')?.hidden).toBe(true);
+  expect(text(document, '#first-run h1')).toBe('Waiting for your first request');
+  expect(text(document, '#first-run .first-run-lede')).toBe(
+    'Kera sits in front of your app. Anything sent to it is passed along to 127.0.0.1:3000, and Kera keeps a copy you can inspect and replay.',
+  );
+  const steps = [...document.querySelectorAll('#first-run .journey li.step')];
+  expect(steps.map((step) => step.getAttribute('data-step'))).toEqual([
+    'sent',
+    'caught',
+    'handled',
+    'result',
+  ]);
+  expect(steps[0]?.textContent).toContain('A service or you');
+  expect(steps[1]?.getAttribute('data-lit')).toBe('true');
+  expect(steps[1]?.textContent).toContain(':4100 · ready');
+  expect(steps[3]?.textContent).toContain('Shown here');
+  expect([...document.querySelectorAll('#first-run h2')].map((h) => h.textContent)).toEqual([
+    'From Stripe, GitHub and other services',
+    'From this computer',
+    'Watch it appear here',
+  ]);
+  expect(text(document, '#first-run [data-step-card="services"]')).toContain(
+    'https://<public-url>/webhooks/stripe',
+  );
+  expect(text(document, '#first-run [data-step-card="services"]')).toContain(
+    'kera listen 3000 --tunnel',
+  );
+  expect(text(document, '#first-run [data-step-card="services"]')).toContain(
+    'keep signature checks on',
+  );
+  const local = document.querySelector('#first-run [data-step-card="local"]');
+  expect(local?.textContent).toContain('http://127.0.0.1:4100');
+  const curl =
+    'curl -X POST http://127.0.0.1:4100/webhooks/test -H \'content-type: application/json\' -d \'{"hello":"kera"}\'';
+  expect(local?.textContent.replace(/\s+/g, ' ')).toContain(curl);
+  button('#first-run [data-copy="curl"]')?.click();
+  await expect.poll(() => clipboard.readText()).toBe(curl);
+  button('#first-run [data-copy="local-address"]')?.click();
+  await expect.poll(() => clipboard.readText()).toBe('http://127.0.0.1:4100');
+  button('#first-run [data-copy="tunnel-command"]')?.click();
+  await expect.poll(() => clipboard.readText()).toBe('kera listen 3000 --tunnel');
+
+  repository.insert(requestRecord({ id: 'first', path: '/first', timestamp: Date.now() }));
+  await expect.poll(() => firstRun?.hidden).toBe(true);
+  expect(document.querySelector<HTMLElement>('.workspace')?.hidden).toBe(false);
+  await expect.poll(() => button('[data-id="first"]')).not.toBeNull();
+});
+
+it('shows the kera listen command on first run when there is no proxy', async () => {
+  const { url } = await setup({
+    seed: false,
+    context: { ...headerContext, proxyAddress: null },
+  });
+  const { document } = await openDashboard(url);
+  await expect.poll(() => document.querySelector<HTMLElement>('#first-run')?.hidden).toBe(false);
+  const local = text(document, '#first-run [data-step-card="local"]');
+  expect(local).toContain('kera listen 3000 --dashboard');
+  expect(local).not.toContain('curl -X POST');
+  expect(local).not.toContain('http://127.0.0.1');
+});
+
+it('shows the public URL in the services step when a tunnel is active, and the tunnel command when it is not', async () => {
+  let status: TunnelStatus = { state: 'idle' };
+  const { url } = await setup({
+    seed: false,
+    target: 'http://127.0.0.1:3000',
+    context: headerContext,
+    tunnel: { getStatus: () => status },
+  });
+  const { document, clipboard, button } = await openDashboard(url);
+  await expect.poll(() => document.querySelector<HTMLElement>('#first-run')?.hidden).toBe(false);
+  const services = () => text(document, '#first-run [data-step-card="services"]');
+
+  expect(services()).toContain('kera listen 3000 --tunnel');
+  status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
+  await expect
+    .poll(services, { timeout: 3000 })
+    .toContain('https://fixture.trycloudflare.com/webhooks/stripe');
+  expect(services()).not.toContain('kera listen 3000 --tunnel');
+  const copy = button('#first-run [data-copy="public-url"]');
+  expect(copy?.classList.contains('primary')).toBe(true);
+  copy?.click();
+  await expect.poll(() => clipboard.readText()).toBe('https://fixture.trycloudflare.com');
+});
+
+it('collapses and expands the request list with the narrow-screen toggle', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  const toggle = button('#list-toggle');
+  const stream = document.querySelector('.stream');
+  expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+  toggle?.click();
+  expect(stream?.hasAttribute('data-collapsed')).toBe(true);
+  expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle?.textContent).toBe('Show list');
+  toggle?.click();
+  expect(stream?.hasAttribute('data-collapsed')).toBe(false);
+  expect(toggle?.textContent).toBe('Hide list');
+});
+
+it('shows a hint instead of a blank pane before a request is selected', async () => {
+  const { url } = await setup();
+  const { document } = await openDashboard(url);
+  expect(document.querySelector('.detail-empty h2')?.textContent).toBe('Select a request');
+  expect(document.querySelector<HTMLElement>('#inspector')?.hidden).toBe(true);
 });
 
 it('renders redacted JSON from a gzipped response in the Response tab', async () => {

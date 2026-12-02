@@ -320,6 +320,13 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
   byId('auto-scroll').addEventListener('change', (event) => {
     if (event.target.checked && !paused) list.scrollTop = 0;
   });
+  const listToggle = byId('list-toggle');
+  listToggle.addEventListener('click', () => {
+    const stream = listToggle.closest('.stream');
+    const collapsed = stream.toggleAttribute('data-collapsed');
+    listToggle.setAttribute('aria-expanded', String(!collapsed));
+    listToggle.textContent = collapsed ? 'Show list' : 'Hide list';
+  });
   byId('load-older').addEventListener('click', () => {
     void loadOlder();
   });
