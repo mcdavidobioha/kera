@@ -1,9 +1,14 @@
 import { closeInspector, openInspector } from './inspector.js';
-import { byId, pressed } from './shared.js';
+import { icon } from './icons.js';
+import { byId } from './shared.js';
 import { startStream } from './stream.js';
 
 const system = matchMedia('(prefers-color-scheme: dark)');
-const themes = byId('themes');
+const themeToggle = byId('theme-toggle');
+const themeCycle = ['light', 'dark', 'system'];
+const themeIcons = { light: 'sun', dark: 'moon', system: 'monitor' };
+const themeColors = { light: '#f6f5f1', dark: '#151412' };
+const label = (value) => value[0].toUpperCase() + value.slice(1);
 let preference = 'system';
 try {
   const stored = localStorage.getItem('kera-theme');
@@ -18,17 +23,17 @@ function applyTheme() {
   const mark = `/kera-icon-${theme}.svg`;
   byId('logo').src = mark;
   byId('favicon').href = mark;
-  document.querySelector('meta[name="theme-color"]').content =
-    theme === 'dark' ? '#111413' : '#f5f6f5';
-  pressed(themes, themes.querySelector(`[data-theme="${preference}"]`));
+  document.querySelector('meta[name="theme-color"]').content = themeColors[theme];
+  const next = themeCycle[(themeCycle.indexOf(preference) + 1) % themeCycle.length];
+  themeToggle.setAttribute('aria-label', `Theme: ${label(preference)}. Switch to ${label(next)}`);
+  themeToggle.replaceChildren(icon(themeIcons[preference]));
 }
 
-themes.addEventListener('click', (event) => {
-  const option = event.target.closest('button[data-theme]');
-  if (!option) return;
-  preference = option.dataset.theme;
+themeToggle.addEventListener('click', () => {
+  preference = themeCycle[(themeCycle.indexOf(preference) + 1) % themeCycle.length];
   try {
-    localStorage.setItem('kera-theme', preference);
+    if (preference === 'system') localStorage.removeItem('kera-theme');
+    else localStorage.setItem('kera-theme', preference);
   } catch {
     // Keeping the preference in memory is enough to switch themes.
   }
