@@ -1,5 +1,15 @@
 # kera-mcp
 
+## 1.2.0
+
+### Minor Changes
+
+- 853d456: Add a `failureHint` (error line and possible-cause JSON Pointers) to `inspect_request` and the dashboard inspection for failed captures, and add keyset paging (`before_timestamp`, `before_id`) and a stored `total` to the dashboard request list API.
+
+### Patch Changes
+
+- 8e319d5: Replace the `webhook-debugging` skill with a single `kera` skill that covers installation, tunnel setup, inspection, diffing, replay, and cleanup. In the Claude Code plugin it loads as `/kera:kera`.
+
 ## 1.1.3
 
 ### Patch Changes
