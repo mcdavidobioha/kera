@@ -35,7 +35,7 @@ function applySelection() {
   }
 }
 
-export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
+export function startStream(openInspector, { onReady, onTunnel, onTotal, onConnection }) {
   let listController;
   let refreshPending = false;
   let refreshTimer;
@@ -44,6 +44,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
   let queued = 0;
   let hasMore = false;
   let loadingOlder = false;
+  let generation = 0;
   let total = 0;
   const view = { tab: 'all', provider: '', statusFamily: 'all', replaysOnly: false };
 
@@ -99,6 +100,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     const controller = new AbortController();
     listController = controller;
     refreshPending = false;
+    if (reset) generation += 1;
     try {
       const result = await api(`/api/requests?${pageParams()}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -114,6 +116,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
           : loaded.filter(({ timestamp }) => timestamp < fresh.at(-1).timestamp);
       hasMore = older.length > 0 ? hasMore : fresh.length === PAGE_SIZE;
       loaded = mergeRequests(older, fresh);
+      settlePaging();
       render({ follow: fromStream && byId('auto-scroll').checked });
       notice('list-error', '');
       if (!initialLinkHandled) {
@@ -130,14 +133,26 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     }
   }
 
+  // Without a search the stored total is exact: rows past it were pruned, and nothing older
+  // remains once everything is loaded. A search only knows whether its last page was full.
+  function settlePaging() {
+    if (filters.elements.search.value.trim() !== '') return;
+    loaded = loaded.slice(0, total);
+    hasMore = loaded.length < total;
+  }
+
   async function loadOlder() {
     const last = loaded.at(-1);
     if (loadingOlder || !hasMore || !last) return;
     loadingOlder = true;
+    const started = generation;
     try {
       const result = await api(`/api/requests?${pageParams(last)}`);
+      if (started !== generation) return;
       hasMore = result.requests.length === PAGE_SIZE;
       loaded = mergeRequests(loaded, result.requests);
+      total = result.total;
+      settlePaging();
       render({ follow: false });
     } catch (error) {
       notice('list-error', error.message, true);
@@ -343,6 +358,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
 
   const events = new EventSource('/api/events');
   events.addEventListener('ready', (event) => {
+    onConnection(true);
     onReady(JSON.parse(event.data));
     refreshFromStream();
   });
@@ -359,6 +375,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal }) {
     onTunnel(JSON.parse(event.data).url);
   });
   events.addEventListener('error', () => {
+    onConnection(false);
     onTunnel(null);
   });
   window.addEventListener('pagehide', (event) => {

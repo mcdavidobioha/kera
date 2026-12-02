@@ -60,7 +60,8 @@ function servicesCard(tunnelUrl, port) {
   }
   const example = element('code', 'https://<public-url>');
   example.append(element('strong', '/webhooks/stripe'));
-  const command = `kera listen ${port} --tunnel`;
+  // Keep --dashboard: restarting without it would close the page being read.
+  const command = `kera listen ${port} --dashboard --tunnel`;
   const note = element('p', undefined, 'small');
   note.append(
     'Turn it on by restarting with ',
@@ -79,12 +80,16 @@ function servicesCard(tunnelUrl, port) {
 
 function localCard(proxyAddress, port) {
   if (!proxyAddress) {
-    const command = `kera listen ${port} --dashboard`;
+    // A standalone `kera ui` already owns the dashboard port; `kera listen` shares its store.
+    const command = `kera listen ${port}`;
     return stepCard(
       'local',
       2,
       'From this computer',
-      element('p', 'Start Kera with a proxy to get a local address for curl and your tests.'),
+      element(
+        'p',
+        'Start a Kera proxy to get a local address for curl and your tests. It shares this store, so requests appear here live.',
+      ),
       codeRow(element('code', command), copyControl('Copy', command, 'listen-command')),
     );
   }

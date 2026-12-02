@@ -15,9 +15,9 @@ import { icon } from './icons.js';
 import { renderJson } from './json-view.js';
 import { agentPrompt } from './agent-prompt.js';
 import { outcomeCopy } from './outcome-copy.js';
-import { providers } from './providers.js';
+import { providerLabel, providers } from './providers.js';
 import { outcome } from './request-list-model.js';
-import { selectRequest } from './stream.js';
+import { selectRequest, visibleRequests } from './stream.js';
 
 const inspector = byId('inspector');
 const replayEditor = byId('replay-editor');
@@ -60,7 +60,9 @@ function journeyStep(name, label, title, detail, tone) {
   const step = element('li', undefined, 'step');
   step.dataset.step = name;
   if (tone) step.dataset.tone = tone;
-  step.append(element('span', label, 'step-label'), element('strong', title));
+  const heading = element('strong');
+  heading.append(title);
+  step.append(element('span', label, 'step-label'), heading);
   if (detail)
     step.append(element('span', detail, name === 'result' ? 'error-line' : 'step-detail'));
   return step;
@@ -91,7 +93,7 @@ function renderCard(request) {
     journeyStep(
       'sent',
       '1 · Sent by',
-      providerName ?? 'A client',
+      providerName ? providerLabel(request.provider) : 'A client',
       providerName ? (request.eventType ?? '') : shortAgent(request.requestHeaders),
     ),
     journeyStep('caught', '2 · Caught by', 'Kera', 'Saved, secrets hidden'),
@@ -137,6 +139,8 @@ export function closeInspector() {
   detailController?.abort();
   inspection = undefined;
   inspector.hidden = true;
+  detailCard.hidden = true;
+  selectedId = undefined;
   selectRequest(undefined);
 }
 
@@ -157,6 +161,7 @@ async function loadInspection() {
     updateReplayControls();
     renderBodies(request);
     renderAdvanced();
+    if (advancedTab === 'raw' && !rawInspection) void loadRaw();
     notice('inspect-message', '');
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -324,13 +329,13 @@ function advancedPanel(request) {
       const add = (key, value) => list.append(element('dt', key), element('dd', value));
       add('Received', new Date(request.timestamp).toLocaleString());
       add('Duration', elapsed(request.durationMs));
-      if (request.replayedFromId)
+      if (request.replayedFromId) {
+        const original = visibleRequests().find(({ id }) => id === request.replayedFromId);
         add(
           'Original received',
-          request.originalTimestamp
-            ? new Date(request.originalTimestamp).toLocaleString()
-            : request.replayedFromId,
+          original ? new Date(original.timestamp).toLocaleString() : request.replayedFromId,
         );
+      }
       if (request.errorMessage) add('Error', request.errorMessage);
       add(
         'Capture truncated',
@@ -383,8 +388,10 @@ function rawPanel() {
     return panel;
   }
   panel.append(
-    badge('Unredacted', 'warn'),
-    element('p', 'May show secrets. Do not share this view.', 'muted small'),
+    rawInspection.redacted ? badge('Redacted') : badge('Unredacted', 'warn'),
+    rawInspection.redacted
+      ? element('p', 'Larger bounded preview. Secrets stay hidden.', 'muted small')
+      : element('p', 'May show secrets. Do not share this view.', 'muted small'),
   );
   for (const [title, value] of [
     ['Request headers', JSON.stringify(rawInspection.requestHeaders, null, 2)],

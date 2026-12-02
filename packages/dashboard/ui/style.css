@@ -206,7 +206,6 @@ kbd {
 }
 .topbar-inner,
 .brand,
-.connection,
 .actions {
   display: flex;
   align-items: center;
@@ -228,34 +227,6 @@ kbd {
 }
 .brand {
   margin-inline-end: 8px;
-}
-.brand strong {
-  color: var(--text);
-  font-size: 20px;
-  font-weight: 700;
-}
-.divider {
-  width: 1px;
-  height: 18px;
-  background: var(--line);
-}
-.connection {
-  gap: 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 4px 8px;
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.connection i {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  background: var(--warn-text);
-}
-.connection.live i {
-  background: var(--btn-bg);
 }
 main {
   padding-block: 18px;
@@ -1605,4 +1576,22 @@ mark.cause {
   .detail-empty {
     margin-top: 0;
   }
+}
+
+.session-button[data-connection='offline'] .live-dot {
+  background: var(--warn-text);
+}
+
+.brand img {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+.notice .dismiss {
+  float: right;
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px 0 12px;
+  border: 0;
+  background: transparent;
 }

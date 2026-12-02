@@ -27,6 +27,17 @@ export function notice(id, message, error = false) {
   node.textContent = message;
   node.hidden = !message;
   node.classList.toggle('error', error);
+  if (id === 'announcement' && message) {
+    const dismiss = element('button', undefined, 'icon-button dismiss');
+    dismiss.type = 'button';
+    dismiss.dataset.dismiss = '';
+    dismiss.setAttribute('aria-label', 'Dismiss');
+    dismiss.append(icon('x', 16));
+    dismiss.addEventListener('click', () => {
+      notice('announcement', '');
+    });
+    node.append(dismiss);
+  }
 }
 
 export function pressed(group, selected) {
