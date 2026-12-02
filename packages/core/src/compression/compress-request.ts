@@ -5,10 +5,12 @@ import type { HeaderMap } from '../capture/types.js';
 import type { RequestRecord, RequestSummary } from '../db/request-record.js';
 import {
   parseRedactedJson,
+  redactDiagnostic,
   redactHeaders,
   redactQuery,
   type JsonValue,
 } from '../redaction/redact.js';
+import { failureHint, type FailureHint } from './failure-hint.js';
 import { summarizeHtml } from './summarize-html.js';
 
 const KiB = 1024;
@@ -74,6 +76,7 @@ export interface RequestInspection extends RequestSummary {
   responseHeaders: HeaderMap | null;
   responseBody: BodyPreview | null;
   truncations: InspectionTruncation[];
+  failureHint: FailureHint | null;
 }
 
 type AddTruncation = (details: Omit<InspectionTruncation, 'truncated' | 'hint'>) => void;
@@ -134,6 +137,18 @@ export function compressRequest(
     boundHeaders(redactHeaders(original, redact), raw, limits.headers, field, addTruncation);
 
   const { requestBody, responseBody, requestHeaders, responseHeaders, ...summary } = record;
+  const requestSource: BodySource = {
+    bytes: requestBody,
+    size: record.requestBodySize,
+    captureTruncated: isIncompleteRequestBody(record),
+    headers: requestHeaders,
+  };
+  const responseSource: BodySource = {
+    bytes: responseBody,
+    size: record.responseBodySize,
+    captureTruncated: record.responseBodyTruncated,
+    headers: responseHeaders,
+  };
   return {
     ...summary,
     mode: raw ? 'raw' : 'compressed',
@@ -152,29 +167,46 @@ export function compressRequest(
     replayedFromId: nullableScalar('replayedFromId', record.replayedFromId),
     requestHeaders: headers('requestHeaders', requestHeaders),
     responseHeaders: responseHeaders && headers('responseHeaders', responseHeaders),
-    requestBody: presentBody(
-      'requestBody',
-      {
-        bytes: requestBody,
-        size: record.requestBodySize,
-        captureTruncated: isIncompleteRequestBody(record),
-        headers: requestHeaders,
-      },
-      bodyOptions,
-      addTruncation,
-    ),
-    responseBody: presentBody(
-      'responseBody',
-      {
-        bytes: responseBody,
-        size: record.responseBodySize,
-        captureTruncated: record.responseBodyTruncated,
-        headers: responseHeaders,
-      },
-      bodyOptions,
-      addTruncation,
-    ),
+    requestBody: presentBody('requestBody', requestSource, bodyOptions, addTruncation),
+    responseBody: presentBody('responseBody', responseSource, bodyOptions, addTruncation),
     truncations,
+    failureHint: failureHint({
+      responseStatus: record.responseStatus,
+      errorMessage: record.errorMessage,
+      ...responseHintText(responseSource, bodyOptions.maxOutputLength),
+      requestJson: completeJson(decodedBody(requestSource, bodyOptions.maxOutputLength)),
+    }),
+  };
+}
+
+// The hint always reads redacted data, whatever the raw mode and redaction policy say.
+function completeJson(decoded: DecodedBody | null): unknown {
+  if (!decoded?.complete || decoded.text === null) return undefined;
+  try {
+    return parseRedactedJson(decoded.text);
+  } catch {
+    return undefined;
+  }
+}
+
+function responseHintText(
+  source: BodySource,
+  maxOutputLength: number,
+): { responseText: string | null; responseJson: unknown } {
+  const decoded = decodedBody(source, maxOutputLength);
+  if (decoded?.text === undefined || decoded.text === null) {
+    return { responseText: null, responseJson: undefined };
+  }
+  if (decoded.types.includes('text/html')) {
+    const summary = summarizeHtml(decoded.text);
+    return {
+      responseText: redactDiagnostic(summary.title ?? summary.text),
+      responseJson: undefined,
+    };
+  }
+  return {
+    responseText: redactDiagnostic(decoded.text),
+    responseJson: completeJson(decoded),
   };
 }
 
@@ -250,9 +282,64 @@ function decodeText(bytes: Uint8Array, complete: boolean): string | null {
   }
 }
 
+function isIncompleteBody({ bytes, size, captureTruncated }: BodySource): boolean {
+  const capturedBytes = bytes?.byteLength ?? 0;
+  return captureTruncated || capturedBytes < size || capturedBytes > MAX_BODY_INPUT_BYTES;
+}
+
+interface DecodedBody {
+  text: string | null;
+  complete: boolean;
+  types: string[];
+  omitted: string | null;
+}
+
+// Decompression and UTF-8 decoding live here so previews and the failure hint share them.
+function decodedBody(source: BodySource, maxOutputLength?: number): DecodedBody | null {
+  const { bytes, headers } = source;
+  if (bytes === null || bytes.byteLength === 0) return null;
+  const incomplete = isIncompleteBody(source);
+  const types = mediaTypes(headers);
+  const encodings = [headers?.['content-encoding'] ?? []]
+    .flat()
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value !== 'identity');
+  const [encoding] = encodings;
+  let textBytes: Uint8Array | null =
+    encoding === undefined ? bytes.subarray(0, MAX_BODY_INPUT_BYTES) : null;
+  const omitted = (reason: string): DecodedBody => ({
+    text: null,
+    complete: !incomplete,
+    types,
+    omitted: reason,
+  });
+  if (maxOutputLength !== undefined && encoding !== undefined && encodings.length === 1) {
+    const decompress = decompressors.get(encoding);
+    if (decompress) {
+      if (incomplete) {
+        return omitted('Compressed body is incomplete or exceeds the inspection input limit.');
+      }
+      try {
+        textBytes = decompress(bytes, { maxOutputLength });
+      } catch {
+        return omitted(
+          `Compressed (${encoding}) body could not be safely decompressed within inspection limit.`,
+        );
+      }
+    }
+  }
+  return {
+    text: textBytes === null ? null : decodeText(textBytes, !incomplete),
+    complete: !incomplete,
+    types,
+    omitted: null,
+  };
+}
+
 function presentBody(
   field: 'requestBody' | 'responseBody',
-  { bytes, size, captureTruncated, headers }: BodySource,
+  source: BodySource,
   {
     raw,
     redact,
@@ -266,9 +353,9 @@ function presentBody(
   },
   addTruncation: AddTruncation,
 ): BodyPreview | null {
+  const { bytes, size } = source;
   const capturedBytes = bytes?.byteLength ?? 0;
-  const incomplete =
-    captureTruncated || capturedBytes < size || capturedBytes > MAX_BODY_INPUT_BYTES;
+  const incomplete = isIncompleteBody(source);
   let shortened = incomplete;
   let originalChars: number | undefined;
   let originalItems: number | undefined;
@@ -292,41 +379,15 @@ function presentBody(
     }
     return fitted;
   };
-  if (bytes === null || capturedBytes === 0) {
+  const decoded = decodedBody(source, maxOutputLength);
+  if (bytes === null || decoded === null) {
     return incomplete
       ? finish({ format: 'omitted', reason: 'No body bytes were retained.' })
       : null;
   }
+  if (decoded.omitted !== null) return finish({ format: 'omitted', reason: decoded.omitted });
 
-  const types = mediaTypes(headers);
-  const encodings = [headers?.['content-encoding'] ?? []]
-    .flat()
-    .flatMap((value) => value.split(','))
-    .map((value) => value.trim().toLowerCase())
-    .filter((value) => value !== 'identity');
-  const [encoding] = encodings;
-  let textBytes: Uint8Array | null =
-    encoding === undefined ? bytes.subarray(0, MAX_BODY_INPUT_BYTES) : null;
-  if (maxOutputLength !== undefined && encoding !== undefined && encodings.length === 1) {
-    const decompress = decompressors.get(encoding);
-    if (decompress) {
-      if (incomplete) {
-        return finish({
-          format: 'omitted',
-          reason: 'Compressed body is incomplete or exceeds the inspection input limit.',
-        });
-      }
-      try {
-        textBytes = decompress(bytes, { maxOutputLength });
-      } catch {
-        return finish({
-          format: 'omitted',
-          reason: `Compressed (${encoding}) body could not be safely decompressed within inspection limit.`,
-        });
-      }
-    }
-  }
-  const text = textBytes === null ? null : decodeText(textBytes, !incomplete);
+  const { text, types } = decoded;
   const declaredJson = types.some((type) => type === 'application/json' || type.endsWith('+json'));
   const resemblesJson = text !== null && /^\s*[[{]/.test(text);
 
