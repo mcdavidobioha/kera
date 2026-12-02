@@ -201,7 +201,7 @@ async function openDashboard(url: string) {
   await window.happyDOM.waitUntilComplete();
   expect(errors).toEqual([]);
   expect(document.getElementById('list-error')?.textContent).toBe('');
-  await expect.poll(() => document.querySelector('#connection span')?.textContent).toBe('Live');
+  await expect.poll(() => document.querySelector('#live-toggle')?.textContent).toBe('Live');
   return {
     document,
     clipboard: window.navigator.clipboard,
@@ -535,7 +535,7 @@ it('shows the address pill, footer version and links from the ready event', asyn
   expect(pill?.hidden).toBe(false);
   expect(pill?.textContent).toContain('Local only');
   expect(pill?.textContent).toContain('http://127.0.0.1:4100');
-  expect(pill?.textContent).toContain('→ your app :3000');
+  expect(pill?.textContent).toContain('your app :3000');
   expect(pill?.querySelector('[title]')?.getAttribute('title')).toBe(
     'Only this computer can reach this address',
   );

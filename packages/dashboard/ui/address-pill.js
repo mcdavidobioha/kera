@@ -26,7 +26,12 @@ export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }) 
   if (key === renderedKey) return;
   renderedKey = key;
   const port = targetUrl ? targetPort(targetUrl) : null;
-  const toApp = port ? [element('span', `→ your app :${port}`, 'pill-target')] : [];
+  const toApp = [];
+  if (port) {
+    const target = element('span', undefined, 'pill-target');
+    target.append(icon('arrow-right', 14), `your app :${port}`);
+    toApp.push(target);
+  }
   const address = (text) => element('code', text);
   if (tunnelUrl) {
     pill.dataset.reach = 'public';
