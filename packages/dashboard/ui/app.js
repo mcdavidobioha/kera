@@ -55,7 +55,10 @@ function renderChrome() {
   if (!context) return;
   const current = { ...context, tunnelUrl };
   renderFirstRun(byId('first-run'), current);
-  renderAddressPill(byId('address-pill'), current);
+  const pill = byId('address-pill');
+  renderAddressPill(pill, current);
+  // The first-run guide already shows these addresses with copy buttons.
+  pill.hidden = empty || !pill.dataset.reach;
   renderSession(current, total);
   setInspectorTarget(context.targetUrl);
   byId('footer-version').textContent = `Kera v${context.version} · MIT License`;
