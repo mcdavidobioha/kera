@@ -1,5 +1,11 @@
 # kera-mcp
 
+## 1.2.0
+
+### Minor Changes
+
+- 853d456: Add a `failureHint` (error line and possible-cause JSON Pointers) to `inspect_request` and the dashboard inspection for failed captures, and add keyset paging (`before_timestamp`, `before_id`) and a stored `total` to the dashboard request list API.
+
 ## 1.1.3
 
 ### Patch Changes
