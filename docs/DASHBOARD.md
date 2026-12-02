@@ -29,23 +29,49 @@ that port so core replay excludes it.
 Use `kera stop --port 4040` to stop a registered dashboard on the default port. If the
 dashboard shares a `kera listen --dashboard` process, this also stops that process's proxy.
 
+## The layout
+
+- **Header:** the Kera mark, the address pill, the Session button and the theme button. The pill
+  shows the one address that can work. With no tunnel it reads **Local only**, the local proxy
+  address with a copy button, and `→ your app :<port>`. While `kera listen --tunnel` runs it turns
+  mint, shows **Public** and the public URL with a copy button, and moves the local address into
+  the Session panel. A standalone `kera ui` without a proxy shows only your app's address. The theme
+  button cycles **Light**, **Dark** and **System**; the browser remembers the choice.
+- **Session panel** (the server icon): how many captures are stored and how many Kera keeps,
+  the local address when the pill shows a public URL, the data directory, and **Clear traffic…**,
+  which asks for confirmation before deleting every capture from the shared database.
+- **Footer:** the running Kera version, MIT License, a link to the README, the issue tracker and
+  the GitHub repository. The dashboard serves its own fonts and icons and makes no external requests.
+- **First run:** while the store is empty the page shows **Waiting for your first request** with
+  three ways to send one: from Stripe, GitHub and other services (a public URL via
+  `kera listen <port> --tunnel`, with a warning that anyone can then call every route), from this
+  computer (the local address and a curl command), and a note that the list updates live. The page
+  switches to the inspector when the first capture arrives.
+- **Narrow windows:** below 1100 px the two body panels stack. Below 820 px the request list sits
+  above the detail and can be collapsed with **Hide list**.
+
 ## Control the live feed
 
 Captures and replays in the dashboard's own process appear as soon as they are saved.
 The dashboard checks the shared SQLite store every 250 ms for writes from separate
 `kera listen` or `kera-mcp` processes.
 
-- Use **All**, **2xx**, **4xx**, **5xx**, or **Replays** and the provider dropdown.
-  Webhook providers have inline brand marks in the list and inspector; generic HTTP uses a globe.
-- Search by path, ID, method, provider, event type, or a substring in the redacted request body
-  preview. Body search covers complete textual captures up to 64 KiB and searches the first
-  16 KiB of the redacted preview.
-- **Pause** holds the visible list and counts incoming captures and replays until **Resume**.
-  **Auto-scroll** follows the newest capture; turn it off to keep your place while the feed updates.
-- Switch among **Light**, **Dark**, and **System** in the header. The browser remembers your choice
-  and swaps the Kera mark to match.
-- When you run `kera listen --dashboard --tunnel`, the header displays the active public tunnel
-  URL. Click it to copy. A standalone dashboard cannot see tunnels owned by other processes.
+- The sidebar groups requests by their latest attempt: **Needs attention** (4xx, 5xx or no
+  response) and **Working** (1xx–3xx). The **All**, **Needs attention** and **Working** tabs show
+  counts. A replay nests under its original as a quiet line such as "Replayed once · still
+  failing"; an original whose latest replay succeeded moves to **Working**. A replay whose
+  original is not loaded shows as its own row labelled "Replay of `<short id>`".
+- Each row shows a status mark (dot for 5xx or no response, square for 4xx, ring for success),
+  the name, the status code and the time. Recognized webhooks read "Stripe · payment failed";
+  other traffic reads `METHOD /path`.
+- **Filter** holds the provider, an exact status family (2xx to 5xx or no response), **Replays
+  only** and **Auto-scroll**. Search by path, ID, method, provider, event type, or a substring in
+  the redacted request body preview. Body search covers complete textual captures up to 64 KiB
+  and searches the first 16 KiB of the redacted preview.
+- The list loads the newest 1,000 captures. When more are stored, **Load older** (or scrolling to
+  the end of the list) fetches the next page, and counts show a `+` until everything is loaded.
+- The pause button next to the event count holds the visible list and counts incoming captures
+  and replays ("Paused · 3 new") until you resume. **Auto-scroll** follows the newest capture.
 
 | Shortcut               | Action                                            |
 | ---------------------- | ------------------------------------------------- |
@@ -53,31 +79,42 @@ The dashboard checks the shared SQLite store every 250 ms for writes from separa
 | `j` / `↓`, `k` / `↑`   | Select the next or previous request               |
 | `r`                    | Replay the selected request                       |
 | `c`                    | Copy the selected request as curl                 |
+| `a`                    | Show or hide Advanced                             |
 | `Esc`                  | Close the active editor, comparison, or inspector |
 
 ## Debug an exchange
 
-1. Select a row. **Payload** shows the incoming request body, and **Copy payload** copies
-   that preview. **Response** shows the upstream status, headers, and body, with a
-   separate **Copy response body** action.
-2. Toggle **Raw view** for a larger bounded preview. It stays redacted unless
-   `KERA_REDACTION_POLICY=allow-unredacted-raw` was configured at startup.
-3. Use **Replay original** to send the stored bytes once, or **Edit & replay** to
-   replace or remove the body and override selected headers. A body pasted from a
-   preview may be redacted, abbreviated, or reformatted. Replaying invokes the
-   upstream handler again. A truncated or interrupted upload requires an explicit body
-   override. Changing a signed payload may invalidate its signature.
-4. Open the new linked exchange or choose **Compare original & replay**. **Compare
-   payloads** also accepts two arbitrary capture IDs. The diff compares complete
-   UTF-8 JSON request bodies and keeps sensitive fields masked. Switch between
-   **Side by side** and **Inline** using the comparison toolbar.
+1. Select a row. The top card shows the method, full path (with a copy button), time, duration
+   and short ID, then what happened in plain words: **Your app crashed on this request**, **Your
+   app rejected this request**, **Kera couldn't reach your app**, or **Your app handled this
+   request**. Four steps follow: who sent it, that Kera saved it with secrets hidden, how your app
+   handled it, and the result. For failures, the result step repeats your app's error line.
+2. **What <sender> sent** shows the incoming request body and **What your app answered** shows
+   the upstream body, each with its size and format and its own copy button. When your app's error
+   mentions reading a property of null, or names a key that appears in the request, the matching
+   value is outlined and a "Possible cause" line explains it. This is a heuristic over untrusted
+   captured data, never a verdict. For no response, the answer panel shows the connection error.
+3. **Advanced** (closed by default; `a` toggles it and Kera remembers the state) holds
+   **Headers** (request and response, with redacted values shown as **Hidden**), **Query
+   params**, **Timing** and **Raw**. **Raw** loads a larger bounded preview. It stays redacted
+   unless `KERA_REDACTION_POLICY=allow-unredacted-raw` was configured at startup.
+4. Use **Replay request** to send the stored bytes once, or **Edit and replay** to replace or
+   remove the body and override selected headers. A body pasted from a preview may be redacted,
+   abbreviated, or reformatted. Replaying invokes the upstream handler again. A truncated or
+   interrupted upload requires an explicit body override. Changing a signed payload may
+   invalidate its signature. Without a target both buttons are disabled; set `--target` or
+   `KERA_TARGET_URL`.
+5. **Ask your agent** reveals a short prompt that names the request ID and what to do. Copy it
+   into your coding agent; Kera's MCP tools do the rest. Nothing is sent from the dashboard.
+6. Open the new linked exchange or choose **Compare original & replay**. **Compare…** opens the
+   comparison with the current request preselected and also accepts any other capture ID. The
+   diff compares complete UTF-8 JSON request bodies and keeps sensitive fields masked. Switch
+   between **Side by side** and **Inline** using the comparison toolbar.
 
-**Copy as curl** uses the redacted incoming request, even in unredacted Raw view. The command
+**Copy as curl** uses the redacted incoming request, even in the unredacted Raw tab. The command
 targets the configured origin (or `http://127.0.0.1:4000` without a configured target). It
 omits redacted headers and incomplete or unsupported bodies. It is a debugging example;
-use **Replay original** for the stored bytes.
-
-**Clear traffic** prompts before deleting all captures from the shared database.
+use **Replay request** for the stored bytes.
 
 ## Local API
 
@@ -89,7 +126,7 @@ use **Replay original** for the stored bytes.
 | `POST /api/requests/:id/replay` | Optional JSON: `{ "overrideBody": "<text>", "overrideHeaders": { "name": "value" } }`. Use `null` to remove the body and a string array for repeated header values. Returns the core replay result, including any signature warnings and the redacted `exchange` when available.                                                                                                                                                                      |
 | `GET /api/diff?id_a=…&id_b=…`   | Returns `added`, `removed`, and `changed` entries with JSON Pointer paths, plus a `truncated` flag.                                                                                                                                                                                                                                                                                                                                                   |
 | `DELETE /api/requests`          | Requires `X-Kera-Confirm: clear` and `{ "confirm": true }` in the JSON body. Returns `{ deletedCount }`.                                                                                                                                                                                                                                                                                                                                              |
-| `GET /api/events`               | `text/event-stream`. `ready` includes `{ tunnelUrl }`; `tunnel` publishes `{ url }` on a status change (`null` when unavailable). `traffic` sends `{ captures, replays }` summaries. Empty arrays invalidate the list after a store change such as deletion.                                                                                                                                                                                          |
+| `GET /api/events`               | `text/event-stream`. `ready` includes `{ tunnelUrl, version, proxyAddress, targetUrl, dataDir, maxStoredRequests }`; `tunnel` publishes `{ url }` on a status change (`null` when unavailable). `traffic` sends `{ captures, replays }` summaries. Empty arrays invalidate the list after a store change such as deletion.                                                                                                                            |
 
 Use a `Host` of `127.0.0.1` or `localhost` on the dashboard port. For mutations,
 send the matching HTTP `Origin`, `X-Kera-UI: 1`, and `Content-Type: application/json`

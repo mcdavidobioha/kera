@@ -1,57 +1,69 @@
-import {
-  api,
-  badge,
-  button,
-  byId,
-  copyText,
-  elapsed,
-  element,
-  mutation,
-  notice,
-  pressed,
-  statusLabel,
-} from './shared.js';
-import { providerLabel, providers } from './providers.js';
+import { icon } from './icons.js';
+import { providers } from './providers.js';
+import { buildList, mergeRequests } from './request-list-model.js';
+import { api, byId, element, notice, statusLabel } from './shared.js';
 
+const PAGE_SIZE = 1000;
 const filters = byId('filters');
-const rows = byId('requests');
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
-let currentRequests = [];
+const list = byId('request-list');
+const clock = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+const groupTitles = { attention: 'Needs attention', working: 'Working' };
+let loaded = [];
 let selected;
-
-function rowButton(id) {
-  return [...rows.querySelectorAll('button')].find((button) => button.dataset.id === id);
-}
 
 export function selectRequest(id) {
   selected = id;
-  for (const button of rows.querySelectorAll('button')) {
-    if (button.dataset.id === id) button.setAttribute('aria-current', 'true');
-    else button.removeAttribute('aria-current');
-  }
+  applySelection();
 }
 
 export function visibleRequests() {
-  return currentRequests;
+  return loaded;
 }
 
-export function startStream(openInspector) {
+function applySelection() {
+  for (const item of list.querySelectorAll('.request-item')) {
+    const row = item.querySelector('.request-row');
+    if (selected !== undefined && item.dataset.ids.split(' ').includes(selected)) {
+      row.setAttribute('aria-current', 'true');
+    } else {
+      row.removeAttribute('aria-current');
+    }
+  }
+}
+
+export function startStream(openInspector, { onReady, onTunnel, onTotal, onConnection }) {
   let listController;
   let refreshPending = false;
   let refreshTimer;
-  let status = 'all';
   let replayEnabled = false;
   let paused = false;
   let queued = 0;
-  let connected = false;
-  let tunnelUrl;
-  const scroll = rows.closest('.table-scroll');
+  let hasMore = false;
+  let loadingOlder = false;
+  let generation = 0;
+  let total = 0;
+  const view = { tab: 'all', provider: '', statusFamily: 'all', replaysOnly: false };
 
+  const providerSelect = byId('filter-provider');
   for (const [slug, [label]] of [...providers].sort(([, [a]], [, [b]]) => a.localeCompare(b))) {
     const option = element('option', label);
     option.value = slug;
-    filters.elements.provider.append(option);
+    providerSelect.append(option);
   }
+  // The detail pane starts level with the tabs, below the title and the search row.
+  const workspace = document.querySelector('.workspace');
+  const alignDetail = () => {
+    const tabs = document.querySelector('.request-tabs');
+    workspace.style.setProperty('--detail-offset', `${tabs.offsetTop - workspace.offsetTop}px`);
+  };
+  new ResizeObserver(alignDetail).observe(document.querySelector('.stream'));
+  byId('filter-button').prepend(icon('filter', 16));
+  filters.querySelector('.search').prepend(icon('search', 18));
+  byId('load-older').prepend(icon('chevron-down', 16));
 
   function open(id) {
     openInspector(id, replayEnabled);
@@ -72,50 +84,40 @@ export function startStream(openInspector) {
     else void loadRequests({ fromStream: true });
   }
 
-  async function loadRequests({ fromStream = false } = {}) {
+  function pageParams(before) {
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+    const search = new FormData(filters).get('search')?.trim();
+    if (search) params.set('search', search);
+    if (before) {
+      params.set('before_timestamp', String(before.timestamp));
+      params.set('before_id', before.id);
+    }
+    return params;
+  }
+
+  async function loadRequests({ fromStream = false, reset = false } = {}) {
     listController?.abort();
     const controller = new AbortController();
     listController = controller;
     refreshPending = false;
-    const params = new URLSearchParams();
-    for (const [key, value] of new FormData(filters)) {
-      if (value.trim()) params.set(key, value.trim());
-    }
-    if (status === 'replays') params.set('replays', 'true');
-    else if (status !== 'all') params.set('status', status);
+    if (reset) generation += 1;
     try {
-      const result = await api(`/api/requests?${params}`, {
-        signal: controller.signal,
-      });
+      const result = await api(`/api/requests?${pageParams()}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (fromStream && paused) return;
-      const { requests } = result;
       replayEnabled = result.replayEnabled;
-      currentRequests = requests;
-      const follow = fromStream && byId('auto-scroll').checked;
-      const top = scroll.getBoundingClientRect().top;
-      const anchor =
-        !follow && scroll.scrollTop > 0
-          ? [...rows.rows].find((row) => row.getBoundingClientRect().bottom > top)
-          : undefined;
-      const anchorTop = anchor?.getBoundingClientRect().top;
-      renderRows(requests, open);
-      const sameRow = anchor && rowButton(anchor.dataset.id)?.closest('tr');
-      if (follow) scroll.scrollTop = 0;
-      else if (sameRow && anchorTop !== undefined) {
-        scroll.scrollTop += sameRow.getBoundingClientRect().top - anchorTop;
-      }
-      const filtered = [...params.keys()].some((key) => key !== 'limit');
-      const empty = byId('empty');
-      empty.hidden = requests.length !== 0;
-      empty.querySelector('h2').textContent = filtered
-        ? 'No matching requests'
-        : 'No captured requests';
-      empty.querySelector('p').textContent = filtered
-        ? 'Try changing the filters.'
-        : 'Send a request through the Kera proxy.';
-      byId('request-count').textContent =
-        `${requests.length} ${requests.length === 1 ? 'exchange' : 'exchanges'}`;
+      total = result.total;
+      onTotal(total);
+      const fresh = result.requests;
+      // A full newest page keeps the older pages already loaded; a short one is the whole store.
+      const older =
+        reset || fresh.length < PAGE_SIZE
+          ? []
+          : loaded.filter(({ timestamp }) => timestamp < fresh.at(-1).timestamp);
+      hasMore = older.length > 0 ? hasMore : fresh.length === PAGE_SIZE;
+      loaded = mergeRequests(older, fresh);
+      settlePaging();
+      render({ follow: fromStream && byId('auto-scroll').checked });
       notice('list-error', '');
       if (!initialLinkHandled) {
         initialLinkHandled = true;
@@ -131,70 +133,233 @@ export function startStream(openInspector) {
     }
   }
 
-  filters.addEventListener('input', () => {
+  // Without a search the stored total is exact: rows past it were pruned, and nothing older
+  // remains once everything is loaded. A search only knows whether its last page was full.
+  function settlePaging() {
+    if (filters.elements.search.value.trim() !== '') return;
+    loaded = loaded.slice(0, total);
+    hasMore = loaded.length < total;
+  }
+
+  async function loadOlder() {
+    const last = loaded.at(-1);
+    if (loadingOlder || !hasMore || !last) return;
+    loadingOlder = true;
+    const started = generation;
+    try {
+      const result = await api(`/api/requests?${pageParams(last)}`);
+      if (started !== generation) return;
+      hasMore = result.requests.length === PAGE_SIZE;
+      loaded = mergeRequests(loaded, result.requests);
+      total = result.total;
+      settlePaging();
+      render({ follow: false });
+    } catch (error) {
+      notice('list-error', error.message, true);
+    } finally {
+      loadingOlder = false;
+    }
+  }
+
+  function render({ follow }) {
+    const focused = list.contains(document.activeElement) ? document.activeElement : null;
+    const focusedKey = focused && [focused.className, focused.dataset.id];
+    const top = list.getBoundingClientRect().top;
+    const anchor =
+      !follow && list.scrollTop > 0
+        ? [...list.querySelectorAll('.request-row')].find(
+            (row) => row.getBoundingClientRect().bottom > top,
+          )
+        : undefined;
+    const anchorTop = anchor?.getBoundingClientRect().top;
+
+    // The model counts "+" from the stored total; with a search the stored total is not the match
+    // count, so the last page's fullness decides whether more exists.
+    const model = buildList(loaded, {
+      ...view,
+      total: hasMore ? loaded.length + 1 : loaded.length,
+    });
+    const groups = [];
+    for (const [group, entries] of [
+      ['attention', model.attention],
+      ['working', model.working],
+    ]) {
+      if (entries.length === 0) continue;
+      const section = element('section');
+      section.dataset.group = group;
+      section.append(element('h2', groupTitles[group]), ...entries.map(entryRow));
+      groups.push(section);
+    }
+    list.replaceChildren(...groups);
+    applySelection();
+
+    for (const tab of document.querySelectorAll('.request-tabs [role=tab]')) {
+      tab.querySelector('.count').textContent = model.counts[tab.dataset.tab];
+    }
+    byId('request-count').textContent = total.toLocaleString('en-US');
+    byId('load-older').hidden = !hasMore;
+    const empty = byId('empty');
+    empty.hidden = groups.length !== 0;
+    const filtered = loaded.length > 0 || filters.elements.search.value.trim() !== '' || hasMore;
+    empty.querySelector('h2').textContent = filtered
+      ? 'No matching requests'
+      : 'No captured requests';
+    empty.querySelector('p').textContent = filtered
+      ? 'Try changing the filters.'
+      : 'Send a request through the Kera proxy.';
+
+    if (focusedKey) {
+      const [className, id] = focusedKey;
+      [...list.querySelectorAll(`.${className.split(' ')[0]}`)]
+        .find((node) => node.dataset.id === id)
+        ?.focus({ preventScroll: true });
+    }
+    if (follow) list.scrollTop = 0;
+    else {
+      const sameRow =
+        anchor &&
+        [...list.querySelectorAll('.request-row')].find(
+          (row) => row.dataset.id === anchor.dataset.id,
+        );
+      if (sameRow && anchorTop !== undefined) {
+        list.scrollTop += sameRow.getBoundingClientRect().top - anchorTop;
+      }
+    }
+  }
+
+  function entryRow(entry) {
+    const item = element('div', undefined, 'request-item');
+    item.dataset.ids = [entry.item.id, ...entry.replays.map(({ id }) => id)].join(' ');
+    const row = element('button', undefined, 'request-row');
+    row.type = 'button';
+    row.dataset.id = entry.item.id;
+    const mark = element('span', undefined, 'mark');
+    mark.dataset.mark = entry.mark;
+    mark.setAttribute('aria-hidden', 'true');
+    const name = element('span', entry.name.text, entry.name.mono ? 'name mono' : 'name');
+    name.title = entry.name.text;
+    const code = element('span', String(statusLabel(entry.latest.responseStatus)), 'code');
+    code.dataset.mark = entry.mark;
+    const captured = new Date(entry.item.timestamp);
+    const time = element(
+      'span',
+      Number.isNaN(captured.valueOf()) ? '—' : clock.format(captured),
+      'time',
+    );
+    row.append(mark, name, code, time);
+    row.addEventListener('click', () => {
+      open(entry.item.id);
+    });
+    item.append(row);
+    if (entry.note) {
+      const note = element('button', entry.note, 'replay-note');
+      note.type = 'button';
+      note.dataset.id = entry.latest.id;
+      note.addEventListener('click', () => {
+        open(entry.latest.id);
+      });
+      item.append(note);
+    } else if (entry.replayOf) {
+      item.append(element('span', `Replay of ${entry.replayOf}`, 'replay-note replay-of'));
+    }
+    return item;
+  }
+
+  filters.addEventListener('input', (event) => {
+    if (event.target.name !== 'search') return;
     listController?.abort();
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(loadRequests, 160);
+    refreshTimer = setTimeout(() => {
+      void loadRequests({ reset: true });
+    }, 160);
   });
   filters.addEventListener('submit', (event) => {
     event.preventDefault();
     clearTimeout(refreshTimer);
-    void loadRequests();
+    void loadRequests({ reset: true });
   });
-  const quickFilters = byId('quick-filters');
-  quickFilters.addEventListener('click', (event) => {
-    const control = event.target.closest('button[data-filter]');
-    if (!control) return;
-    status = control.dataset.filter;
-    pressed(quickFilters, control);
-    clearTimeout(refreshTimer);
-    void loadRequests();
+
+  const tabs = document.querySelector('.request-tabs');
+  tabs.addEventListener('click', (event) => {
+    const tab = event.target.closest('[role=tab]');
+    if (!tab) return;
+    view.tab = tab.dataset.tab;
+    for (const other of tabs.querySelectorAll('[role=tab]')) {
+      other.setAttribute('aria-selected', String(other === tab));
+    }
+    render({ follow: false });
   });
-  byId('pause').addEventListener('click', () => {
+
+  const menu = byId('filter-menu');
+  const menuButton = byId('filter-button');
+  function setMenu(openMenu, { restoreFocus = false } = {}) {
+    menu.hidden = !openMenu;
+    menuButton.setAttribute('aria-expanded', String(openMenu));
+    if (!openMenu && restoreFocus) menuButton.focus();
+  }
+  menuButton.addEventListener('click', () => {
+    setMenu(menu.hidden);
+  });
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape' || menu.hidden) return;
+      event.preventDefault();
+      setMenu(false, { restoreFocus: true });
+    },
+    true,
+  );
+  document.addEventListener('click', (event) => {
+    if (!menu.hidden && !menu.contains(event.target) && !menuButton.contains(event.target)) {
+      setMenu(false);
+    }
+  });
+  menu.addEventListener('change', (event) => {
+    if (event.target === providerSelect) view.provider = providerSelect.value;
+    else if (event.target.name === 'status-family') view.statusFamily = event.target.value;
+    else if (event.target === byId('replays-only')) view.replaysOnly = event.target.checked;
+    else return;
+    render({ follow: false });
+  });
+
+  const liveToggle = byId('live-toggle');
+  function renderLiveToggle() {
+    liveToggle.replaceChildren(
+      icon(paused ? 'play' : 'pause', 16),
+      element('span', paused ? `Paused · ${queued} new` : 'Live', 'live-label'),
+    );
+    liveToggle.setAttribute('aria-pressed', String(paused));
+    liveToggle.title = paused ? 'Resume live updates' : 'Pause live updates';
+  }
+  liveToggle.addEventListener('click', () => {
     paused = !paused;
-    byId('pause-label').textContent = paused ? 'Resume' : 'Pause';
-    connectionStatus(connected, paused);
-    if (!paused) {
-      queued = 0;
-      updateQueue();
-      refreshFromStream();
-    }
+    queued = 0;
+    renderLiveToggle();
+    if (!paused) refreshFromStream();
   });
+  renderLiveToggle();
+
   byId('auto-scroll').addEventListener('change', (event) => {
-    if (event.target.checked && !paused) scroll.scrollTop = 0;
+    if (event.target.checked && !paused) list.scrollTop = 0;
   });
-  byId('clear').addEventListener('click', async () => {
-    if (!window.confirm('Delete all captures from the shared Kera database?')) return;
-    const clear = byId('clear');
-    clear.disabled = true;
-    try {
-      const { deletedCount } = await api(
-        '/api/requests',
-        mutation(
-          'DELETE',
-          { confirm: true },
-          {
-            'X-Kera-Confirm': 'clear',
-          },
-        ),
-      );
-      notice(
-        'announcement',
-        `Deleted ${deletedCount} ${deletedCount === 1 ? 'capture' : 'captures'}.`,
-      );
-      void loadRequests();
-    } catch (error) {
-      notice('announcement', error.message, true);
-    } finally {
-      clear.disabled = false;
-    }
+  const listToggle = byId('list-toggle');
+  listToggle.addEventListener('click', () => {
+    const stream = listToggle.closest('.stream');
+    const collapsed = stream.toggleAttribute('data-collapsed');
+    listToggle.setAttribute('aria-expanded', String(!collapsed));
+    listToggle.textContent = collapsed ? 'Show list' : 'Hide list';
+  });
+  byId('load-older').addEventListener('click', () => {
+    void loadOlder();
+  });
+  list.addEventListener('scroll', () => {
+    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 48) void loadOlder();
   });
 
   const events = new EventSource('/api/events');
   events.addEventListener('ready', (event) => {
-    connected = true;
-    connectionStatus(connected, paused);
-    setTunnel(JSON.parse(event.data).tunnelUrl);
+    onConnection(true);
+    onReady(JSON.parse(event.data));
     refreshFromStream();
   });
   events.addEventListener('traffic', (event) => {
@@ -204,110 +369,33 @@ export function startStream(openInspector) {
     }
     const { captures, replays } = JSON.parse(event.data);
     queued += captures.length + replays.length;
-    updateQueue();
+    renderLiveToggle();
   });
-  events.addEventListener('tunnel', (event) => setTunnel(JSON.parse(event.data).url));
+  events.addEventListener('tunnel', (event) => {
+    onTunnel(JSON.parse(event.data).url);
+  });
   events.addEventListener('error', () => {
-    connected = false;
-    connectionStatus(connected, paused);
-    setTunnel(null);
+    onConnection(false);
+    onTunnel(null);
   });
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) events.close();
   });
-  byId('tunnel').addEventListener('click', async () => {
-    try {
-      if (tunnelUrl) await copyText(byId('tunnel'), tunnelUrl, () => tunnelUrl);
-    } catch {
-      notice('announcement', 'Clipboard access failed. The tunnel URL is in the toolbar.', true);
-    }
-  });
   refreshFromStream();
 
-  function setTunnel(url) {
-    tunnelUrl = url;
-    const control = byId('tunnel');
-    control.hidden = !url;
-    control.textContent = url ?? '';
-    control.title = url ? `Copy tunnel URL: ${url}` : '';
-  }
-
-  function updateQueue() {
-    const badge = byId('queue');
-    badge.hidden = !paused || queued === 0;
-    badge.textContent = `${queued} queued`;
-  }
-
   return {
+    reload() {
+      void loadRequests({ reset: true });
+    },
     step(direction) {
-      if (!currentRequests.length) return;
-      const current = currentRequests.findIndex(({ id }) => id === selected);
-      const index =
-        current < 0 ? 0 : Math.min(Math.max(current + direction, 0), currentRequests.length - 1);
-      const { id } = currentRequests[index];
-      open(id);
-      const target = rowButton(id);
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: 'nearest' });
+      const rows = [...list.querySelectorAll('.request-row')];
+      if (rows.length === 0) return;
+      const current = rows.findIndex((row) => row.getAttribute('aria-current') === 'true');
+      const index = current < 0 ? 0 : Math.min(Math.max(current + direction, 0), rows.length - 1);
+      const target = rows[index];
+      open(target.dataset.id);
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'nearest' });
     },
   };
-}
-
-function connectionStatus(live, paused) {
-  const connection = byId('connection');
-  connection.classList.toggle('live', live && !paused);
-  connection.querySelector('span').textContent = paused ? 'Paused' : live ? 'Live' : 'Reconnecting';
-}
-
-function renderRows(requests, open) {
-  const focusedId = rows.contains(document.activeElement)
-    ? document.activeElement.dataset.id
-    : null;
-  rows.replaceChildren(...requests.map((item) => requestRow(item, open)));
-  selectRequest(selected);
-  if (focusedId) rowButton(focusedId)?.focus({ preventScroll: true });
-}
-
-function statusTone(status) {
-  if (status === null || status >= 500) return 'bad';
-  if (status >= 400) return 'warn';
-  if (status >= 200 && status < 300) return 'good';
-  return '';
-}
-
-function requestRow(item, open) {
-  const tr = element('tr');
-  tr.dataset.id = item.id;
-  const path = button(item.path, () => open(item.id));
-  path.dataset.id = item.id;
-  path.title = item.path;
-  const status = badge(statusLabel(item.responseStatus), statusTone(item.responseStatus));
-  const provider = providerLabel(item.provider);
-  const captured = new Date(item.timestamp);
-  const time = Number.isNaN(captured.valueOf()) ? '—' : clock.format(captured);
-  const cells = [badge(item.method), path, status, provider, elapsed(item.durationMs), time].map(
-    (child) => {
-      const td = element('td');
-      td.append(child);
-      return td;
-    },
-  );
-  cells[1].className = 'path';
-  cells[4].className = cells[5].className = 'numeric';
-  if (item.replayedFromId) {
-    const lineage = badge(`Replay · ${item.replayedFromId.slice(0, 8)}`, 'replay');
-    lineage.title = `Replayed from ${item.replayedFromId}`;
-    cells[1].append(lineage);
-  }
-  if (item.hasError && item.responseStatus !== null) cells[2].append(' ', badge('Error', 'bad'));
-  if (item.eventType) {
-    const event = element('span', item.eventType, 'event-type');
-    event.title = item.eventType;
-    cells[3].append(event);
-  }
-  tr.append(...cells);
-  tr.addEventListener('click', (event) => {
-    if (event.target !== path) open(item.id);
-  });
-  return tr;
 }

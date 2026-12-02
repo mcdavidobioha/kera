@@ -125,7 +125,7 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     );
     const html = await fetch(ui.url);
     expect(html.status).toBe(200);
-    expect(await html.text()).toContain('Request stream');
+    expect(await html.text()).toContain('id="request-list"');
     const list = await fetch(`${ui.url}/api/requests`);
     expect(list.status).toBe(200);
     expect(await list.json()).toMatchObject({
@@ -133,7 +133,23 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
       replayEnabled: false,
     });
     expect((await fetch(`${ui.url}/app.js`)).status).toBe(200);
-    for (const asset of ['providers.js', 'kera-icon-dark.svg', 'kera-icon-light.svg']) {
+    for (const asset of [
+      'providers.js',
+      'icons.js',
+      'address-pill.js',
+      'session.js',
+      'event-names.js',
+      'request-list-model.js',
+      'agent-prompt.js',
+      'outcome-copy.js',
+      'json-view.js',
+      'first-run.js',
+      'fonts/dm-sans-latin-variable.woff2',
+      'kera-icon-dark.svg',
+      'kera-icon-light.svg',
+      'kera-logo-dark.svg',
+      'kera-logo-light.svg',
+    ]) {
       expect((await fetch(`${ui.url}/${asset}`)).status).toBe(200);
     }
     const live = await fetch(`${ui.url}/api/events`);
@@ -621,7 +637,7 @@ const timer = setInterval(() => {
           message += decoder.decode(chunk.value, { stream: true });
         }
         expect(message).toContain(
-          'event: ready\ndata: {"tunnelUrl":"https://cli-fixture.trycloudflare.com"}',
+          'event: ready\ndata: {"tunnelUrl":"https://cli-fixture.trycloudflare.com"',
         );
       } finally {
         await reader.cancel();

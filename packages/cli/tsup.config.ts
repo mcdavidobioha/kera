@@ -14,8 +14,9 @@ export default defineConfig({
     cpSync('../../LICENSE', 'LICENSE');
     cpSync('../dashboard/ui', 'dist/ui', { recursive: true });
     for (const theme of ['dark', 'light']) {
-      const icon = `kera-icon-${theme}.svg`;
-      cpSync(`../../assets/logos/${icon}`, `dist/ui/${icon}`);
+      for (const file of [`kera-icon-${theme}.svg`, `kera-logo-${theme}.svg`]) {
+        cpSync(`../../assets/logos/${file}`, `dist/ui/${file}`);
+      }
     }
     return Promise.resolve();
   },

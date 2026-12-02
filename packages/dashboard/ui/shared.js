@@ -1,3 +1,5 @@
+import { icon } from './icons.js';
+
 export const byId = (id) => document.getElementById(id);
 export const elapsed = (ms) => (ms === null ? '—' : `${ms} ms`);
 export const statusLabel = (status) => status ?? 'No response';
@@ -25,6 +27,17 @@ export function notice(id, message, error = false) {
   node.textContent = message;
   node.hidden = !message;
   node.classList.toggle('error', error);
+  if (id === 'announcement' && message) {
+    const dismiss = element('button', undefined, 'icon-button dismiss');
+    dismiss.type = 'button';
+    dismiss.dataset.dismiss = '';
+    dismiss.setAttribute('aria-label', 'Dismiss');
+    dismiss.append(icon('x', 16));
+    dismiss.addEventListener('click', () => {
+      notice('announcement', '');
+    });
+    node.append(dismiss);
+  }
 }
 
 export function pressed(group, selected) {
@@ -45,6 +58,26 @@ export async function copyText(control, text, label) {
       copyTimers.delete(control);
     }, 1200),
   );
+}
+
+export function copyIconButton(label, getText) {
+  const control = element('button', undefined, 'icon-button');
+  control.type = 'button';
+  control.setAttribute('aria-label', label);
+  control.title = label;
+  control.append(icon('copy', 16));
+  let timer;
+  control.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(getText());
+      clearTimeout(timer);
+      control.replaceChildren(icon('check', 16));
+      timer = setTimeout(() => control.replaceChildren(icon('copy', 16)), 1200);
+    } catch {
+      notice('announcement', 'Clipboard access failed. Copy the displayed value manually.', true);
+    }
+  });
+  return control;
 }
 
 export function copyButton(label, text) {

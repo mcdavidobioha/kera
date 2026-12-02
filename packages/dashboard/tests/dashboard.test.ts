@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, get, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,12 +16,21 @@ import {
   startProxyServer,
 } from '@kera-internal/core';
 import { EventSource } from 'eventsource';
-import { Window, type HTMLButtonElement, type HTMLElement } from 'happy-dom';
+import {
+  Window,
+  type Document,
+  type Element,
+  type HTMLButtonElement,
+  type HTMLDetailsElement,
+  type HTMLElement,
+  type HTMLInputElement,
+  type HTMLSelectElement,
+} from 'happy-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { TunnelStatus } from '../../core/src/tunnel/tunnel-provider.js';
 import { requestRecord } from '../../../tests/fixtures/request-record.js';
-import { startDashboard } from '../src/index.js';
+import { startDashboard, type DashboardContext } from '../src/index.js';
 
 const host = '127.0.0.1';
 const cleanup: (() => void | Promise<void>)[] = [];
@@ -62,11 +71,17 @@ async function setup({
   raw,
   self = false,
   tunnel,
+  context,
+  retention = 1000,
+  seed = true,
 }: {
   target?: string;
   raw?: boolean;
   self?: boolean;
   tunnel?: { getStatus(): TunnelStatus };
+  context?: DashboardContext;
+  retention?: number;
+  seed?: boolean;
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
@@ -76,31 +91,32 @@ async function setup({
   cleanup.push(() => {
     db.close();
   });
-  const repository = new RequestRepository(db, 1000);
-  repository.insert(
-    requestRecord({
-      id: 'signed',
-      provider: 'stripe',
-      eventType: 'invoice.created',
-      path: '/webhooks/stripe',
-      responseStatus: 503,
-      rawQuery: 'token=fixture-query-secret&region=eu',
-      requestHeaders: {
-        authorization: 'fixture-header-secret',
-        'stripe-signature': 'fixture-signature',
-        'content-type': 'application/json',
-        'accept-language': 'en',
-      },
-      requestBody: Buffer.from(signedBody),
-      requestBodySize: Buffer.byteLength(signedBody),
-      responseHeaders: {
-        'content-type': 'application/json',
-        'set-cookie': ['fixture-cookie-a', 'fixture-cookie-b'],
-      },
-      responseBody: Buffer.from(upstreamBody),
-      responseBodySize: Buffer.byteLength(upstreamBody),
-    }),
-  );
+  const repository = new RequestRepository(db, retention);
+  if (seed)
+    repository.insert(
+      requestRecord({
+        id: 'signed',
+        provider: 'stripe',
+        eventType: 'invoice.created',
+        path: '/webhooks/stripe',
+        responseStatus: 503,
+        rawQuery: 'token=fixture-query-secret&region=eu',
+        requestHeaders: {
+          authorization: 'fixture-header-secret',
+          'stripe-signature': 'fixture-signature',
+          'content-type': 'application/json',
+          'accept-language': 'en',
+        },
+        requestBody: Buffer.from(signedBody),
+        requestBodySize: Buffer.byteLength(signedBody),
+        responseHeaders: {
+          'content-type': 'application/json',
+          'set-cookie': ['fixture-cookie-a', 'fixture-cookie-b'],
+        },
+        responseBody: Buffer.from(upstreamBody),
+        responseBodySize: Buffer.byteLength(upstreamBody),
+      }),
+    );
   const socket = await localServer();
   await socket.close();
   const service = new KeraService(
@@ -118,7 +134,10 @@ async function setup({
     },
     tunnel,
   );
-  const dashboard = await startDashboard(service, { port: socket.port });
+  const dashboard = await startDashboard(service, {
+    port: socket.port,
+    ...(context ? { context } : {}),
+  });
   cleanup.push(() => dashboard.close());
   return { ...dashboard, dir, repository };
 }
@@ -186,7 +205,7 @@ async function openDashboard(url: string) {
   await window.happyDOM.waitUntilComplete();
   expect(errors).toEqual([]);
   expect(document.getElementById('list-error')?.textContent).toBe('');
-  await expect.poll(() => document.querySelector('#connection span')?.textContent).toBe('Live');
+  await expect.poll(() => document.querySelector('#live-toggle')?.textContent).toBe('Live');
   return {
     document,
     clipboard: window.navigator.clipboard,
@@ -209,38 +228,396 @@ it('shows distinct request and upstream bodies in the inspector and copies only 
   });
 
   const { document, clipboard, button } = await openDashboard(url);
-  await expect.poll(() => button('#requests button')?.textContent).toBe('/webhooks/stripe');
-  button('#requests button')?.click();
+  const firstName = () => document.querySelector('#request-list .request-row .name')?.textContent;
+  await expect.poll(firstName).toBe('Stripe · invoice.created');
+  button('#request-list .request-row')?.click();
   await expect
-    .poll(() => document.getElementById('inspect-title')?.textContent)
-    .toBe('POST /webhooks/stripe');
+    .poll(() => document.querySelector('#detail-identity .path')?.textContent)
+    .toBe('/webhooks/stripe');
 
-  const payloadTab = button('#tab-body');
-  expect(payloadTab?.textContent.trim()).toBe('Payload');
-  payloadTab?.click();
-  const panel = document.getElementById('inspect-content');
   const payload = JSON.stringify(requestBody, null, 2);
-  expect(panel?.querySelector('pre')?.textContent).toBe(payload);
-  const copyPayload = panel?.querySelector('button');
+  expect(document.querySelector('#request-panel h3')?.textContent).toBe('What Stripe sent');
+  expect(document.querySelector('#request-panel pre')?.textContent).toBe(payload);
+  const copyPayload = button('#request-panel [data-copy]');
   expect(copyPayload?.textContent).toBe('Copy payload');
   copyPayload?.click();
   await expect.poll(() => clipboard.readText()).toBe(payload);
 
-  const responseTab = button('#tab-response');
-  expect(responseTab?.textContent.trim()).toBe('Response');
-  responseTab?.click();
-  expect(panel?.textContent).toContain('503');
-  expect(panel?.querySelector('pre')?.textContent).toBe(
+  expect(document.querySelector('#response-panel h3')?.textContent).toBe('What your app answered');
+  expect(document.querySelector('#response-panel pre')?.textContent).toBe(
     JSON.stringify({ receipt: 'upstream-only' }, null, 2),
   );
-  expect(
-    Array.from(panel?.querySelectorAll('button') ?? [], ({ textContent }) => textContent),
-  ).toEqual(['Copy headers', 'Copy response body']);
+  expect(document.querySelector('#response-panel')?.getAttribute('data-tone')).toBe('fail');
+  expect(button('#response-panel [data-copy]')?.textContent).toBe('Copy response body');
   button('#copy-curl')?.click();
   await expect
     .poll(() => clipboard.readText())
     .toContain(`--data-raw '${JSON.stringify(requestBody)}'`);
   expect(await clipboard.readText()).not.toContain('upstream-only');
+});
+
+const text = (document: Document, selector: string) =>
+  document.querySelector(selector)?.textContent.replace(/\s+/g, ' ').trim();
+
+it('shows the identity line, outcome headline and journey for a crashed Stripe webhook', async () => {
+  const { url } = await setup({ target: 'http://127.0.0.1:3000', context: headerContext });
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect
+    .poll(() => text(document, '#detail-headline'))
+    .toBe('Your app crashed on this request');
+
+  expect(text(document, '#detail-identity .method')).toBe('POST');
+  expect(text(document, '#detail-identity .path')).toBe('/webhooks/stripe');
+  expect(text(document, '#detail-identity .meta')).toMatch(/^\d\d:\d\d:\d\d · .+ · ID signed$/);
+  expect(text(document, '#detail-guidance')).toBe(
+    'Read the error your app sent back, fix the handler, then replay this exact request to check the fix.',
+  );
+  const steps = [...document.querySelectorAll('#journey li.step')];
+  expect(steps.map((step) => step.getAttribute('data-step'))).toEqual([
+    'sent',
+    'caught',
+    'handled',
+    'result',
+  ]);
+  expect(steps[0]?.textContent).toContain('Stripe');
+  expect(steps[0]?.textContent).toContain('invoice.created');
+  expect(steps[0]?.querySelector('.provider svg')).not.toBeNull();
+  expect(steps[1]?.textContent).toContain('Saved, secrets hidden');
+  expect(steps[2]?.textContent).toContain('127.0.0.1:3000');
+  expect(steps[3]?.textContent).toContain('Crashed · 503');
+  expect(steps[3]?.getAttribute('data-tone')).toBe('fail');
+  expect(
+    ['#replay', '#ask-agent', '#edit-replay', '#copy-curl', '#compare'].map((id) =>
+      text(document, id),
+    ),
+  ).toEqual(['Replay request', 'Ask your agent', 'Edit and replay', 'Copy as curl', 'Compare…']);
+});
+
+it('shows the no-response headline and journey for a connection error', async () => {
+  const { url, repository } = await setup({
+    target: 'http://127.0.0.1:3000',
+    context: headerContext,
+  });
+  repository.insert(
+    requestRecord({
+      id: 'refused',
+      path: '/ping',
+      responseStatus: null,
+      errorMessage: 'connect ECONNREFUSED 127.0.0.1:3000',
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="refused"]')).not.toBeNull();
+  button('[data-id="refused"]')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBe("Kera couldn't reach your app");
+  expect(text(document, '#detail-guidance')).toBe(
+    'Is your app running on 127.0.0.1:3000? Start it, then replay.',
+  );
+  const steps = [...document.querySelectorAll('#journey li.step')];
+  expect(steps[0]?.textContent).toContain('A client');
+  expect(steps[2]?.textContent).toContain('no answer');
+  expect(steps[3]?.textContent).toContain('No response');
+  expect(steps[3]?.getAttribute('data-tone')).toBe('fail');
+});
+
+it('copies the path and the agent prompt', async () => {
+  const { url } = await setup({ target: 'http://127.0.0.1:3000' });
+  const { document, clipboard, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBeTruthy();
+
+  button('#copy-path')?.click();
+  await expect.poll(() => clipboard.readText()).toBe('/webhooks/stripe');
+
+  const ask = button('#ask-agent');
+  expect(ask?.getAttribute('aria-expanded')).toBe('false');
+  expect(document.querySelector<HTMLElement>('#agent-panel')?.hidden).toBe(true);
+  ask?.click();
+  expect(ask?.getAttribute('aria-expanded')).toBe('true');
+  expect(ask?.getAttribute('aria-controls')).toBe('agent-panel');
+  const prompt =
+    'Use Kera to inspect request signed (POST /webhooks/stripe, failed with 503).\n' +
+    'Find why my handler crashed, fix it, then replay the request to confirm.';
+  expect(document.querySelector('#agent-panel pre')?.textContent).toBe(prompt);
+  const copy = button('#agent-copy');
+  copy?.click();
+  await expect.poll(() => clipboard.readText()).toBe(prompt);
+  expect(copy?.textContent).toBe('Copied');
+});
+
+it('disables replay buttons with an explanation when no target is set', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBeTruthy();
+  for (const id of ['#replay', '#edit-replay']) {
+    expect(button(id)?.disabled).toBe(true);
+    expect(button(id)?.title).toBe('Set a target with --target to enable replay.');
+  }
+  expect(button('#copy-curl')?.disabled).toBe(false);
+});
+
+it('renders a script-like path in the agent panel as text', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({
+      id: 'markup',
+      path: '/x<script>alert(1)</script>',
+      responseStatus: 500,
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="markup"]')).not.toBeNull();
+  button('[data-id="markup"]')?.click();
+  await expect
+    .poll(() => text(document, '#detail-identity .path'))
+    .toBe('/x<script>alert(1)</script>');
+  button('#ask-agent')?.click();
+  expect(document.querySelector('#agent-panel pre')?.textContent).toContain(
+    'POST /x<script>alert(1)</script>, failed with 500',
+  );
+  expect(document.querySelector('#detail-card script, #agent-panel script')).toBeNull();
+});
+
+const jsonCapture = (id: string, response: unknown, request: unknown, responseStatus = 500) =>
+  requestRecord({
+    id,
+    path: '/webhooks/app',
+    responseStatus,
+    requestHeaders: { 'content-type': 'application/json' },
+    requestBody: Buffer.from(JSON.stringify(request)),
+    requestBodySize: Buffer.byteLength(JSON.stringify(request)),
+    responseHeaders: { 'content-type': 'application/json' },
+    responseBody: Buffer.from(JSON.stringify(response)),
+    responseBodySize: Buffer.byteLength(JSON.stringify(response)),
+    timestamp: Date.now() + 10,
+  });
+
+it('shows both bodies side by side with the possible-cause highlight for a null access', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    jsonCapture(
+      'null-access',
+      { error: "Cannot read properties of null (reading 'email')" },
+      { id: 'evt', data: { object: { customer: null } } },
+    ),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="null-access"]')).not.toBeNull();
+  button('[data-id="null-access"]')?.click();
+  await expect.poll(() => document.querySelector('#request-panel mark.cause')).not.toBeNull();
+  expect(document.querySelector('#request-panel h3')?.textContent).toBe('What the client sent');
+  expect(document.querySelector('#request-panel .size')?.textContent).toMatch(/^\d+ bytes · JSON$/);
+  expect(document.querySelectorAll('#request-panel mark.cause')).toHaveLength(1);
+  expect(document.querySelector('#request-panel mark.cause')?.textContent).toBe('null');
+  expect(text(document, '#possible-cause')).toBe(
+    "Possible cause: your app's error mentions reading a property of null.",
+  );
+  expect(document.querySelector('#response-panel')?.getAttribute('data-tone')).toBe('fail');
+  expect(document.querySelector('#response-panel pre')?.textContent).toContain('Cannot read');
+  expect(document.querySelector('#result-error-line, #journey .error-line')?.textContent).toContain(
+    'Cannot read',
+  );
+});
+
+it('names the key in the possible-cause line when the error mentions one', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    jsonCapture('key-named', { error: 'missing field "plan_id"' }, { plan_id: null, id: 'x' }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="key-named"]')).not.toBeNull();
+  button('[data-id="key-named"]')?.click();
+  await expect.poll(() => document.querySelector('#possible-cause')).not.toBeNull();
+  expect(text(document, '#possible-cause')).toBe(
+    "Possible cause: your app's error mentions `plan_id`.",
+  );
+});
+
+it('shows no possible-cause line when no rule matches', async () => {
+  const { url, repository } = await setup();
+  repository.insert(jsonCapture('no-hint', { error: 'boom' }, { id: 'x', customer: null }));
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="no-hint"]')).not.toBeNull();
+  button('[data-id="no-hint"]')?.click();
+  await expect.poll(() => document.querySelector('#response-panel pre')).not.toBeNull();
+  expect(document.querySelector('#possible-cause')).toBeNull();
+  expect(document.querySelector('#request-panel mark')).toBeNull();
+});
+
+it('shows the connection error in the response panel when nothing answered', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({
+      id: 'refused-body',
+      responseStatus: null,
+      errorMessage: 'connect ECONNREFUSED 127.0.0.1:3000',
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="refused-body"]')).not.toBeNull();
+  button('[data-id="refused-body"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#response-panel pre')?.textContent)
+    .toBe('connect ECONNREFUSED 127.0.0.1:3000');
+});
+
+it('opens Advanced with a, shows Hidden for redacted headers, and switches to Raw', async () => {
+  const { url } = await setup({ raw: true });
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => document.querySelector('#request-panel pre')).not.toBeNull();
+  const advanced = document.querySelector<HTMLDetailsElement>('details#advanced');
+  expect(advanced?.open).toBe(false);
+
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+  expect(advanced?.open).toBe(true);
+  expect(window.localStorage.getItem('kera-advanced')).toBe('true');
+  const grids = document.querySelectorAll('#advanced .header-grid');
+  expect(grids).toHaveLength(2);
+  expect(text(document, '#advanced')).toContain('Request · 3');
+  expect(document.querySelector('#advanced .pill')?.textContent).toBe('Hidden');
+  expect(document.querySelector('#advanced')?.textContent).not.toContain('fixture-header-secret');
+  button('#advanced [data-copy]')?.click();
+
+  button('[data-advanced-tab="query"]')?.click();
+  expect(text(document, '#advanced-content')).toContain('region');
+  button('[data-advanced-tab="timing"]')?.click();
+  expect(text(document, '#advanced-content')).toContain('Duration');
+  button('[data-advanced-tab="raw"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#advanced-content')?.textContent)
+    .toContain('fixture-header-secret');
+  expect(text(document, '#advanced-content')).toContain('Unredacted');
+
+  document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+  expect(advanced?.open).toBe(false);
+  expect(window.localStorage.getItem('kera-advanced')).toBe('false');
+});
+
+it('shows the first-run guide for an empty store and switches to the inspector on the first capture', async () => {
+  const { url, repository } = await setup({ seed: false, context: headerContext });
+  const { document, clipboard, button } = await openDashboard(url);
+  const firstRun = document.querySelector<HTMLElement>('#first-run');
+  await expect.poll(() => firstRun?.hidden).toBe(false);
+  expect(document.querySelector<HTMLElement>('.workspace')?.hidden).toBe(true);
+  expect(document.querySelector<HTMLElement>('#address-pill')?.hidden).toBe(true);
+  expect(text(document, '#first-run h1')).toBe('Waiting for your first request');
+  expect(text(document, '#first-run .first-run-lede')).toBe(
+    'Kera sits in front of your app. Anything sent to it is passed along to 127.0.0.1:3000, and Kera keeps a copy you can inspect and replay.',
+  );
+  const steps = [...document.querySelectorAll('#first-run .journey li.step')];
+  expect(steps.map((step) => step.getAttribute('data-step'))).toEqual([
+    'sent',
+    'caught',
+    'handled',
+    'result',
+  ]);
+  expect(steps[0]?.textContent).toContain('A service or you');
+  expect(steps[1]?.getAttribute('data-lit')).toBe('true');
+  expect(steps[1]?.textContent).toContain(':4100 · ready');
+  expect(steps[3]?.textContent).toContain('Shown here');
+  expect([...document.querySelectorAll('#first-run h2')].map((h) => h.textContent)).toEqual([
+    'From Stripe, GitHub and other services',
+    'From this computer',
+    'Watch it appear here',
+  ]);
+  expect(text(document, '#first-run [data-step-card="services"]')).toContain(
+    'https://<public-url>/webhooks/stripe',
+  );
+  expect(text(document, '#first-run [data-step-card="services"]')).toContain(
+    'kera listen 3000 --dashboard --tunnel',
+  );
+  expect(text(document, '#first-run [data-step-card="services"]')).toContain(
+    'keep signature checks on',
+  );
+  const local = document.querySelector('#first-run [data-step-card="local"]');
+  expect(local?.textContent).toContain('http://127.0.0.1:4100');
+  const curl =
+    'curl -X POST http://127.0.0.1:4100/webhooks/test -H \'content-type: application/json\' -d \'{"hello":"kera"}\'';
+  expect(local?.textContent.replace(/\s+/g, ' ')).toContain(curl);
+  button('#first-run [data-copy="curl"]')?.click();
+  await expect.poll(() => clipboard.readText()).toBe(curl);
+  button('#first-run [data-copy="local-address"]')?.click();
+  await expect.poll(() => clipboard.readText()).toBe('http://127.0.0.1:4100');
+  button('#first-run [data-copy="tunnel-command"]')?.click();
+  await expect.poll(() => clipboard.readText()).toBe('kera listen 3000 --dashboard --tunnel');
+
+  repository.insert(requestRecord({ id: 'first', path: '/first', timestamp: Date.now() }));
+  await expect.poll(() => firstRun?.hidden).toBe(true);
+  expect(document.querySelector<HTMLElement>('.workspace')?.hidden).toBe(false);
+  expect(document.querySelector<HTMLElement>('#address-pill')?.hidden).toBe(false);
+  await expect.poll(() => button('[data-id="first"]')).not.toBeNull();
+});
+
+it('shows the kera listen command on first run when there is no proxy', async () => {
+  const { url } = await setup({
+    seed: false,
+    context: { ...headerContext, proxyAddress: null },
+  });
+  const { document } = await openDashboard(url);
+  await expect.poll(() => document.querySelector<HTMLElement>('#first-run')?.hidden).toBe(false);
+  const local = text(document, '#first-run [data-step-card="local"]');
+  expect(local).toContain('kera listen 3000');
+  expect(local).not.toContain('--dashboard');
+  expect(local).not.toContain('curl -X POST');
+  expect(local).not.toContain('http://127.0.0.1');
+});
+
+it('shows the public URL in the services step when a tunnel is active, and the tunnel command when it is not', async () => {
+  let status: TunnelStatus = { state: 'idle' };
+  const { url } = await setup({
+    seed: false,
+    target: 'http://127.0.0.1:3000',
+    context: headerContext,
+    tunnel: { getStatus: () => status },
+  });
+  const { document, clipboard, button } = await openDashboard(url);
+  await expect.poll(() => document.querySelector<HTMLElement>('#first-run')?.hidden).toBe(false);
+  const services = () => text(document, '#first-run [data-step-card="services"]');
+
+  expect(services()).toContain('kera listen 3000 --dashboard --tunnel');
+  status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
+  await expect
+    .poll(services, { timeout: 3000 })
+    .toContain('https://fixture.trycloudflare.com/webhooks/stripe');
+  expect(services()).not.toContain('--tunnel');
+  const copy = button('#first-run [data-copy="public-url"]');
+  expect(copy?.classList.contains('primary')).toBe(true);
+  copy?.click();
+  await expect.poll(() => clipboard.readText()).toBe('https://fixture.trycloudflare.com');
+});
+
+it('collapses and expands the request list with the narrow-screen toggle', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  const toggle = button('#list-toggle');
+  const stream = document.querySelector('.stream');
+  expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+  toggle?.click();
+  expect(stream?.hasAttribute('data-collapsed')).toBe(true);
+  expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle?.textContent).toBe('Show list');
+  toggle?.click();
+  expect(stream?.hasAttribute('data-collapsed')).toBe(false);
+  expect(toggle?.textContent).toBe('Hide list');
+});
+
+it('shows a hint instead of a blank pane before a request is selected', async () => {
+  const { url } = await setup();
+  const { document } = await openDashboard(url);
+  expect(document.querySelector('.detail-empty h2')?.textContent).toBe('Select a request');
+  expect(document.querySelector<HTMLElement>('#inspector')?.hidden).toBe(true);
 });
 
 it('renders redacted JSON from a gzipped response in the Response tab', async () => {
@@ -257,13 +634,15 @@ it('renders redacted JSON from a gzipped response in the Response tab', async ()
     }),
   );
   const { document, button } = await openDashboard(url);
-  await expect.poll(() => button('#requests button')?.textContent).toBe('/compressed');
-  button('#requests button')?.click();
+  const working = '#request-list [data-group="working"] .request-row';
   await expect
-    .poll(() => document.getElementById('inspect-title')?.textContent)
+    .poll(() => document.querySelector(`${working} .name`)?.textContent)
     .toBe('POST /compressed');
-  button('#tab-response')?.click();
-  expect(document.querySelector('#inspect-content pre')?.textContent).toBe(
+  button(working)?.click();
+  await expect
+    .poll(() => document.querySelector('#detail-identity .path')?.textContent)
+    .toBe('/compressed');
+  expect(document.querySelector('#response-panel pre')?.textContent).toBe(
     JSON.stringify({ ok: true, token: '[REDACTED]' }, null, 2),
   );
 });
@@ -286,22 +665,24 @@ it('refreshes the live list for local captures, replays and external writes, and
   const proxy = await startProxyServer(config, repository);
   cleanup.push(() => closeProxy(proxy));
 
-  const { document, button } = await openDashboard(url);
+  const { document } = await openDashboard(url);
   const paths = () =>
-    [...document.querySelectorAll('#requests .path button')].map((button) => button.textContent);
-  await expect.poll(paths).toEqual(['/webhooks/stripe']);
+    [...document.querySelectorAll('#request-list .request-row .name')].map(
+      (name) => name.textContent,
+    );
+  await expect.poll(paths).toEqual(['Stripe · invoice.created']);
   const capture = await fetch(`${proxyPort.url}/local-capture`);
   expect(capture.status).toBe(201);
   await capture.arrayBuffer();
-  await expect.poll(paths).toEqual(['/local-capture', '/webhooks/stripe']);
+  await expect.poll(paths).toEqual(['Stripe · invoice.created', 'GET /local-capture']);
 
   const replay = await fetch(`${url}/api/requests/signed/replay`, mutation(url, 'POST'));
   expect(replay.status).toBe(200);
   await replay.arrayBuffer();
-  await expect.poll(paths).toEqual(['/webhooks/stripe', '/local-capture', '/webhooks/stripe']);
-  expect(document.querySelector('#requests tr:first-child .replay')?.textContent).toContain(
-    'signed',
-  );
+  await expect
+    .poll(() => document.querySelector('#request-list .replay-note')?.textContent)
+    .toBe('Replayed once · now working');
+  expect(paths()).toEqual(['Stripe · invoice.created', 'GET /local-capture']);
 
   await promisify(execFile)(
     process.execPath,
@@ -330,12 +711,14 @@ it('refreshes the live list for local captures, replays and external writes, and
     ],
     { cwd: fileURLToPath(new URL('..', import.meta.url)), timeout: 10_000 },
   );
-  expect(paths()).toEqual(['/webhooks/stripe', '/local-capture', '/webhooks/stripe']);
+  expect(paths()).toEqual(['Stripe · invoice.created', 'GET /local-capture']);
   vi.advanceTimersByTime(1000);
-  const livePaths = ['/external-capture', '/webhooks/stripe', '/local-capture', '/webhooks/stripe'];
+  const livePaths = ['POST /external-capture', 'Stripe · invoice.created', 'GET /local-capture'];
   await expect.poll(paths).toEqual(livePaths);
 
-  button('#pause')?.click();
+  const toggle = document.querySelector<HTMLElement>('#live-toggle');
+  expect(toggle?.textContent).toBe('Live');
+  toggle?.click();
   repository.insert(
     requestRecord({
       id: 'queued',
@@ -343,20 +726,18 @@ it('refreshes the live list for local captures, replays and external writes, and
       timestamp: Date.now(),
     }),
   );
-  const queue = document.querySelector<HTMLElement>('#queue');
-  await expect.poll(() => queue?.textContent).toBe('1 queued');
-  expect(queue?.hidden).toBe(false);
+  await expect.poll(() => toggle?.textContent).toBe('Paused · 1 new');
   expect(paths()).toEqual(livePaths);
-  button('#pause')?.click();
-  await expect.poll(paths).toEqual(['/paused-capture', ...livePaths]);
-  expect(queue?.hidden).toBe(true);
+  toggle?.click();
+  await expect.poll(paths).toEqual(['POST /paused-capture', ...livePaths]);
+  expect(toggle?.textContent).toBe('Live');
 }, 15_000);
 
 it('serves local assets and filters by search, status class, provider, path and limit', async () => {
   const { url, repository } = await setup();
   repository.insert(requestRecord({ id: 'success', path: '/health', timestamp: Date.now() }));
   const page = await fetch(url);
-  expect(await page.text()).toContain('Request stream');
+  expect(await page.text()).toContain('id="request-list"');
   expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
   for (const asset of [
     'app.js',
@@ -368,6 +749,8 @@ it('serves local assets and filters by search, status class, provider, path and 
     'providers.js',
     'kera-icon-dark.svg',
     'kera-icon-light.svg',
+    'kera-logo-dark.svg',
+    'kera-logo-light.svg',
   ]) {
     const response = await fetch(`${url}/${asset}`);
     expect(response.status).toBe(200);
@@ -449,6 +832,7 @@ it('cycles the theme light → dark → system and remembers it', async () => {
 
   toggle?.click();
   expect(document.documentElement.dataset.theme).toBe('light');
+  expect(document.getElementById('logo')?.getAttribute('src')).toBe('/kera-logo-light.svg');
   expect(toggle?.getAttribute('aria-label')).toBe('Theme: Light. Switch to Dark');
   expect(storage?.getItem('kera-theme')).toBe('light');
   expect(themeColor()).toBe('#f6f5f1');
@@ -463,6 +847,510 @@ it('cycles the theme light → dark → system and remembers it', async () => {
   expect(toggle?.getAttribute('aria-label')).toBe('Theme: System. Switch to Light');
   expect(storage?.getItem('kera-theme')).toBeNull();
   expect(toggle?.querySelector('svg')).not.toBeNull();
+});
+
+function readyData(event: string): unknown {
+  const line = event.split('\n').find((entry) => entry.startsWith('data: '));
+  return JSON.parse(line?.slice('data: '.length) ?? 'null');
+}
+
+it('sends version, addresses, data dir and retention in the ready event', async () => {
+  const context: DashboardContext = {
+    version: '9.9.9',
+    proxyAddress: '127.0.0.1:4100',
+    targetUrl: 'http://127.0.0.1:3000',
+    dataDir: '~/.kera',
+    maxStoredRequests: 500,
+  };
+  const { url } = await setup({ context });
+  const nextEvent = await subscribe(url);
+  const ready = await nextEvent();
+  expect(ready).toContain('event: ready');
+  expect(readyData(ready)).toEqual({ tunnelUrl: null, ...context });
+});
+
+it('falls back to a neutral context in the ready event when none is given', async () => {
+  const { url } = await setup();
+  const ready = await (await subscribe(url))();
+  expect(readyData(ready)).toEqual({
+    tunnelUrl: null,
+    version: '0.0.0-dev',
+    proxyAddress: null,
+    targetUrl: null,
+    dataDir: '',
+    maxStoredRequests: 1000,
+  });
+});
+
+const headerContext: DashboardContext = {
+  version: '1.2.3',
+  proxyAddress: '127.0.0.1:4100',
+  targetUrl: 'http://127.0.0.1:3000',
+  dataDir: '~/.kera',
+  maxStoredRequests: 500,
+};
+
+it('shows the address pill, footer version and links from the ready event', async () => {
+  const { url } = await setup({ context: headerContext });
+  const { document } = await openDashboard(url);
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => pill?.getAttribute('data-reach')).toBe('local');
+  expect(pill?.hidden).toBe(false);
+  expect(pill?.textContent).toContain('Local only');
+  expect(pill?.textContent).toContain('http://127.0.0.1:4100');
+  expect(pill?.textContent).toContain('your app :3000');
+  expect(pill?.querySelector('[title]')?.getAttribute('title')).toBe(
+    'Only this computer can reach this address',
+  );
+  expect(pill?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy local address');
+  const footer = document.querySelector('footer.site-footer');
+  expect(footer?.textContent).toContain('Kera v1.2.3 · MIT License');
+  expect(footer?.textContent).toContain('Runs on your machine. No accounts, no telemetry.');
+  expect(
+    Array.from(footer?.querySelectorAll('a') ?? [], (link) => [link.textContent.trim(), link.href]),
+  ).toEqual([
+    ['Docs', 'https://github.com/mcdavidobioha/kera#readme'],
+    ['Report an issue', 'https://github.com/mcdavidobioha/kera/issues'],
+    ['Star Kera on GitHub', 'https://github.com/mcdavidobioha/kera'],
+  ]);
+});
+
+it('hides the pill without proxy or target, and shows Your app with only a target', async () => {
+  const bare = await setup();
+  const first = await openDashboard(bare.url);
+  const pill = first.document.querySelector<HTMLElement>('#address-pill');
+  await expect
+    .poll(() => first.document.querySelector('footer.site-footer')?.textContent)
+    .toContain('Kera');
+  expect(pill?.hidden).toBe(true);
+
+  const targetOnly = await setup({
+    context: { ...headerContext, proxyAddress: null, version: '1.2.3' },
+  });
+  const second = await openDashboard(targetOnly.url);
+  const appPill = second.document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => appPill?.getAttribute('data-reach')).toBe('app-only');
+  expect(appPill?.hidden).toBe(false);
+  expect(appPill?.textContent).toContain('Your app');
+  expect(appPill?.textContent).toContain('http://127.0.0.1:3000');
+});
+
+it('switches the pill from the local address to the public URL when a tunnel becomes active', async () => {
+  let status: TunnelStatus = { state: 'idle' };
+  const { url } = await setup({
+    target: 'http://127.0.0.1:3000',
+    context: headerContext,
+    tunnel: { getStatus: () => status },
+  });
+  const { document, button } = await openDashboard(url);
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => pill?.getAttribute('data-reach')).toBe('local');
+  status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
+  await expect.poll(() => pill?.getAttribute('data-reach')).toBe('public');
+  expect(pill?.textContent).toContain('Public');
+  expect(pill?.textContent).toContain('https://fixture.trycloudflare.com');
+  expect(pill?.textContent).not.toContain('127.0.0.1');
+  expect(pill?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy public URL');
+  button('#session-button')?.click();
+  const panel = document.querySelector<HTMLElement>('#session-panel');
+  expect(panel?.textContent).toContain('Local address');
+  expect(panel?.textContent).toContain('http://127.0.0.1:4100');
+  expect(panel?.textContent).toContain('For curl and tools on this machine');
+});
+
+it('opens the Session panel with stored count and clears traffic after confirmation', async () => {
+  const { url } = await setup({ context: headerContext });
+  const { document, button } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => true);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  // happy-dom sends no Origin header, which the dashboard's same-origin check requires.
+  Object.defineProperty(window, 'fetch', {
+    value: (input: string, init: RequestInit = {}) =>
+      fetch(new URL(input, url), {
+        ...(init.method === undefined ? {} : { method: init.method }),
+        ...(init.body === undefined ? {} : { body: init.body }),
+        headers: { ...(init.headers as Record<string, string>), Origin: url },
+      }),
+  });
+  const session = button('#session-button');
+  const panel = document.querySelector<HTMLElement>('#session-panel');
+  expect(panel?.hidden).toBe(true);
+  expect(session?.getAttribute('aria-expanded')).toBe('false');
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  session?.click();
+  expect(panel?.hidden).toBe(false);
+  expect(session?.getAttribute('aria-expanded')).toBe('true');
+  expect(panel?.querySelector('h2')?.textContent).toBe('Stored traffic');
+  expect(panel?.textContent).toContain('1 of 500 kept · ~/.kera');
+  expect(panel?.textContent).toContain(
+    'Kera keeps the newest 500 requests. Change it with --max-requests.',
+  );
+  expect(panel?.textContent).not.toContain('Local address');
+
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(panel?.hidden).toBe(true);
+  expect(document.activeElement).toBe(session);
+
+  session?.click();
+  const clear = Array.from(panel?.querySelectorAll('button') ?? []).find(
+    ({ textContent }) => textContent.trim() === 'Clear traffic…',
+  );
+  clear?.click();
+  expect(confirm).toHaveBeenCalledOnce();
+  await expect.poll(() => button('#request-list .request-row')).toBeNull();
+  const announcement = document.querySelector<HTMLElement>('#announcement');
+  expect(announcement?.hidden).toBe(false);
+  expect(announcement?.textContent).toContain('Deleted 1 capture.');
+  button('#announcement [data-dismiss]')?.click();
+  expect(announcement?.hidden).toBe(true);
+}, 15_000);
+
+const listNames = (document: Document, group?: string) =>
+  [
+    ...document.querySelectorAll(
+      `#request-list ${group ? `[data-group="${group}"] ` : ''}.request-row .name`,
+    ),
+  ].map(({ textContent }) => textContent);
+const tabCounts = (document: Document) =>
+  [...document.querySelectorAll('.request-tabs [role=tab]')].map(({ textContent }) =>
+    textContent.replace(/\s+/g, ' ').trim(),
+  );
+
+it('groups captures into Needs attention and Working with counts and tab filtering', async () => {
+  const { url, repository } = await setup();
+  const now = Date.now();
+  repository.insert(requestRecord({ id: 'works', path: '/health', timestamp: now }));
+  repository.insert(
+    requestRecord({ id: 'rejected', path: '/reject', responseStatus: 404, timestamp: now + 1 }),
+  );
+  const { document } = await openDashboard(url);
+  await expect
+    .poll(() => listNames(document, 'attention'))
+    .toEqual(['POST /reject', 'Stripe · invoice.created']);
+  expect(listNames(document, 'working')).toEqual(['POST /health']);
+  expect(tabCounts(document)).toEqual(['All 3', 'Needs attention 2', 'Working 1']);
+  expect(document.querySelector('[data-group="attention"] h2')?.textContent).toBe(
+    'Needs attention',
+  );
+
+  document.querySelector<HTMLElement>('[data-tab="attention"]')?.click();
+  expect(document.querySelector('[data-group="working"]')).toBeNull();
+  expect(listNames(document)).toHaveLength(2);
+  document.querySelector<HTMLElement>('[data-tab="working"]')?.click();
+  expect(document.querySelector('[data-group="attention"]')).toBeNull();
+  expect(listNames(document)).toEqual(['POST /health']);
+  expect(document.querySelector('[data-tab="working"]')?.getAttribute('aria-selected')).toBe(
+    'true',
+  );
+  expect(document.querySelector('.keyboard-hint')?.textContent.replace(/\s+/g, ' ')).toContain(
+    'j / k move · r replay · c copy curl · a advanced',
+  );
+});
+
+it('nests a replay under its original and moves it to Working when the replay succeeds', async () => {
+  const { url, repository } = await setup();
+  const now = Date.now();
+  repository.insert(
+    requestRecord({
+      id: 'fail-replay',
+      replayedFromId: 'signed',
+      responseStatus: 500,
+      timestamp: now,
+    }),
+  );
+  const { document } = await openDashboard(url);
+  await expect
+    .poll(() => document.querySelector('.replay-note')?.textContent)
+    .toBe('Replayed once · still failing');
+  expect(listNames(document)).toEqual(['Stripe · invoice.created']);
+  expect(document.querySelector('[data-group="attention"] .replay-note')).not.toBeNull();
+
+  repository.insert(
+    requestRecord({
+      id: 'ok-replay',
+      replayedFromId: 'fail-replay',
+      responseStatus: 200,
+      timestamp: now + 1,
+    }),
+  );
+  await expect
+    .poll(() => document.querySelector('[data-group="working"] .replay-note')?.textContent)
+    .toBe('Replayed 2× · now working');
+  expect(document.querySelector('[data-group="attention"]')).toBeNull();
+  expect(listNames(document)).toEqual(['Stripe · invoice.created']);
+  expect(tabCounts(document)).toEqual(['All 1', 'Needs attention 0', 'Working 1']);
+
+  repository.insert(
+    requestRecord({
+      id: 'orphan',
+      replayedFromId: 'pruned-original-id',
+      responseStatus: 500,
+      timestamp: now + 2,
+    }),
+  );
+  await expect
+    .poll(() => document.querySelector('.replay-of')?.textContent)
+    .toBe('Replay of pruned-o');
+});
+
+it('filters by provider, status family and replays only from the Filter menu', async () => {
+  const { url, repository } = await setup();
+  const now = Date.now();
+  repository.insert(
+    requestRecord({ id: 'gh', provider: 'github', eventType: 'push', timestamp: now }),
+  );
+  repository.insert(
+    requestRecord({ id: 'plain', path: '/orders', responseStatus: 404, timestamp: now + 1 }),
+  );
+  repository.insert(
+    requestRecord({ id: 'rep', replayedFromId: 'plain', responseStatus: 404, timestamp: now + 2 }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => listNames(document)).toHaveLength(3);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const change = (node: Element | null) =>
+    node?.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const menu = document.querySelector<HTMLElement>('#filter-menu');
+  expect(menu?.hidden).toBe(true);
+  button('#filter-button')?.click();
+  expect(menu?.hidden).toBe(false);
+  expect(button('#filter-button')?.getAttribute('aria-expanded')).toBe('true');
+
+  const provider = document.querySelector<HTMLSelectElement>('#filter-provider');
+  if (!provider) throw new Error('Expected the provider select.');
+  provider.value = 'github';
+  change(provider);
+  expect(listNames(document)).toEqual(['GitHub · push']);
+  provider.value = '';
+  change(provider);
+
+  const family = (value: string) => {
+    const radio = document.querySelector<HTMLInputElement>(
+      `input[name="status-family"][value="${value}"]`,
+    );
+    if (!radio) throw new Error('Expected a status radio.');
+    radio.checked = true;
+    change(radio);
+  };
+  family('4xx');
+  expect(listNames(document)).toEqual(['POST /orders']);
+  family('5xx');
+  expect(listNames(document)).toEqual(['Stripe · invoice.created']);
+  family('none');
+  expect(listNames(document)).toEqual([]);
+  expect(document.querySelector<HTMLElement>('#empty')?.hidden).toBe(false);
+  family('all');
+
+  const replays = document.querySelector<HTMLInputElement>('#replays-only');
+  if (!replays) throw new Error('Expected the replays checkbox.');
+  replays.checked = true;
+  change(replays);
+  expect(listNames(document)).toEqual(['POST /orders']);
+
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(menu?.hidden).toBe(true);
+  expect(document.activeElement).toBe(button('#filter-button'));
+});
+
+it('loads older captures from the end of the list without duplicates', async () => {
+  const { url, repository } = await setup({ retention: 1200 });
+  for (let index = 0; index < 1099; index += 1) {
+    repository.insert(
+      requestRecord({ id: `old-${String(index)}`, timestamp: 1_600_000_000_000 + index }),
+    );
+  }
+  const { document, button } = await openDashboard(url);
+  const ids = () =>
+    [...document.querySelectorAll('#request-list .request-row')].map((row) =>
+      row.getAttribute('data-id'),
+    );
+  await expect.poll(() => ids().length).toBe(1000);
+  expect(tabCounts(document)[0]).toBe('All 1000+');
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(false);
+
+  button('#load-older')?.click();
+  await expect.poll(() => ids().length).toBe(1100);
+  expect(new Set(ids()).size).toBe(1100);
+  expect(tabCounts(document)[0]).toBe('All 1100');
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(true);
+
+  repository.insert(requestRecord({ id: 'fresh', path: '/fresh', timestamp: Date.now() }));
+  await expect.poll(() => ids().length).toBe(1101);
+  expect(new Set(ids()).size).toBe(1101);
+  expect(tabCounts(document)[0]).toBe('All 1101');
+}, 40_000);
+
+it('drops rows the store pruned and hides Load older once everything is loaded', async () => {
+  const { url, repository } = await setup({ retention: 1000, seed: false });
+  for (let index = 0; index < 1000; index += 1) {
+    repository.insert(
+      requestRecord({ id: `old-${String(index)}`, timestamp: 1_600_000_000_000 + index }),
+    );
+  }
+  const { document } = await openDashboard(url);
+  const ids = () =>
+    [...document.querySelectorAll('#request-list .request-row')].map((row) =>
+      row.getAttribute('data-id'),
+    );
+  await expect.poll(() => ids().length).toBe(1000);
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(true);
+  expect(tabCounts(document)[0]).toBe('All 1000');
+
+  repository.insert(requestRecord({ id: 'fresh', timestamp: Date.now() }));
+  await expect.poll(() => ids()[0]).toBe('fresh');
+  expect(ids()).toHaveLength(1000);
+  expect(ids()).not.toContain('old-0');
+  expect(document.querySelector<HTMLElement>('#load-older')?.hidden).toBe(true);
+  expect(tabCounts(document)[0]).toBe('All 1000');
+}, 40_000);
+
+it('keeps the Raw tab loading when another request is selected', async () => {
+  const { url, repository } = await setup({ raw: true });
+  repository.insert(
+    requestRecord({
+      id: 'raw-b',
+      path: '/b',
+      requestHeaders: { 'x-marker': 'second-request-header' },
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="signed"]')).not.toBeNull();
+  button('[data-id="signed"]')?.click();
+  await expect.poll(() => document.querySelector('#request-panel pre')).not.toBeNull();
+  const advanced = document.querySelector<HTMLDetailsElement>('details#advanced');
+  if (advanced) advanced.open = true;
+  button('[data-advanced-tab="raw"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#advanced-content')?.textContent)
+    .toContain('fixture-header-secret');
+  button('[data-id="raw-b"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#advanced-content')?.textContent)
+    .toContain('second-request-header');
+});
+
+it('labels the Raw tab Redacted under the default redaction policy', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => document.querySelector('#request-panel pre')).not.toBeNull();
+  button('[data-advanced-tab="raw"]')?.click();
+  await expect.poll(() => document.querySelector('#advanced-content .badge')).not.toBeNull();
+  expect(document.querySelector('#advanced-content .badge')?.textContent).toBe('Redacted');
+  expect(document.querySelector('#advanced-content')?.textContent).not.toContain(
+    'fixture-header-secret',
+  );
+});
+
+it('hides the detail card on close so r and c no longer act on it', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => text(document, '#detail-headline')).toBeTruthy();
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  document.body.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  expect(document.querySelector<HTMLElement>('#detail-card')?.hidden).toBe(true);
+});
+
+it('shows when the live connection is lost', async () => {
+  const dashboard = await setup();
+  const { document } = await openDashboard(dashboard.url);
+  const session = document.querySelector('#session-button');
+  await expect.poll(() => session?.getAttribute('data-connection')).toBe('live');
+  await dashboard.close();
+  await expect
+    .poll(() => session?.getAttribute('data-connection'), { timeout: 5000 })
+    .toBe('offline');
+  expect(session?.getAttribute('aria-label')).toContain('disconnected');
+});
+
+it('ignores an older page that resolves after the search changed', async () => {
+  const { url, repository } = await setup({ retention: 3000, seed: false });
+  for (let index = 0; index < 1100; index += 1) {
+    repository.insert(
+      requestRecord({
+        id: `foo-${String(index)}`,
+        path: '/foo',
+        timestamp: 1_600_000_000_000 + index,
+      }),
+    );
+  }
+  repository.insert(requestRecord({ id: 'bar-1', path: '/bar', timestamp: 1_700_000_000_000 }));
+  const { document, button } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const realFetch = window.fetch.bind(window);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  Object.defineProperty(window, 'fetch', {
+    configurable: true,
+    value: async (input: string, init?: Parameters<typeof realFetch>[1]) => {
+      const response = await realFetch(input, init);
+      if (input.includes('before_timestamp')) await held;
+      return response;
+    },
+  });
+  const search = document.querySelector<HTMLInputElement>('input[name="search"]');
+  if (!search) throw new Error('Expected search.');
+  const names = () =>
+    [...document.querySelectorAll('#request-list .request-row .name')].map((n) => n.textContent);
+  await expect.poll(() => names().length).toBe(1000);
+  button('#load-older')?.click();
+  search.value = 'bar';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await expect.poll(() => names()).toEqual(['POST /bar']);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(names()).toEqual(['POST /bar']);
+}, 40_000);
+
+it('renders markup in paths and event types as text', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({
+      id: 'markup',
+      path: '/x<img src=x onerror=alert(1)>',
+      provider: 'stripe',
+      eventType: '<img src=x onerror=alert(2)>',
+      timestamp: Date.now(),
+    }),
+  );
+  repository.insert(
+    requestRecord({
+      id: 'markup-path',
+      path: '/y<script>alert(3)</script>',
+      timestamp: Date.now() + 1,
+    }),
+  );
+  const { document } = await openDashboard(url);
+  await expect.poll(() => listNames(document)).toContain('POST /y<script>alert(3)</script>');
+  expect(listNames(document)).toContain('Stripe · <img src=x onerror=alert(2)>');
+  expect(document.querySelector('#request-list img')).toBeNull();
+  expect(document.querySelector('#request-list script')).toBeNull();
+});
+
+it('shows a long path truncated without overflow', async () => {
+  const { url, repository } = await setup();
+  const path = `/${'a'.repeat(1999)}`;
+  repository.insert(requestRecord({ id: 'long', path, timestamp: Date.now() }));
+  const { document } = await openDashboard(url);
+  await expect.poll(() => document.querySelector(`[data-id="long"] .name`)).not.toBeNull();
+  expect(document.querySelector('[data-id="long"] .name')?.getAttribute('title')).toBe(
+    `POST ${path}`,
+  );
+  const css = readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8');
+  expect(css).toMatch(/\.request-row \.name \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
 });
 
 it('searches redacted request bodies before limiting results and filters linked replays', async () => {
@@ -521,7 +1409,7 @@ it('broadcasts tunnel activation and removal without requiring a traffic write',
     tunnel: { getStatus: () => status },
   });
   const next = await subscribe(url);
-  expect(await next()).toContain('{"tunnelUrl":null}');
+  expect(await next()).toContain('"tunnelUrl":null');
   status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
   expect(await next()).toContain(
     'event: tunnel\ndata: {"url":"https://fixture.trycloudflare.com"}',
