@@ -190,10 +190,13 @@ Kera is published in the public MCP directories:
 
 - **Glama:** [glama.ai/mcp/servers/mcdavidobioha/kera](https://glama.ai/mcp/servers/mcdavidobioha/kera) —
   hosted listing with tool schemas, an online inspector, and the Glama MCP server badge.
+- **mcprush:** [mcprush.com/mcdavidobioha/kera-mcp](https://mcprush.com/mcdavidobioha/kera-mcp) —
+  directory listing for `kera-mcp`.
 - **Official MCP Registry:** `io.github.mcdavidobioha/kera` — the registry entry declared in
   [`server.json`](../server.json). Clients install the version pinned in the published registry
   entry, which is updated separately from npm.
-- **npm:** [`kera-mcp`](https://www.npmjs.com/package/kera-mcp) — the current npm release.
+- **npm:** [`kera-mcp`](https://www.npmjs.com/package/kera-mcp) and
+  [`kera-terminal`](https://www.npmjs.com/package/kera-terminal) — the current npm releases.
 
 To confirm the installed release includes tunneling, check that `tools/list` includes
 `get_tunnel_url`; it is available from `kera-mcp@0.3.0` onward.
