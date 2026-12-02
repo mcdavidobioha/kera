@@ -21,6 +21,7 @@ import {
   type Document,
   type Element,
   type HTMLButtonElement,
+  type HTMLDetailsElement,
   type HTMLElement,
   type HTMLInputElement,
   type HTMLSelectElement,
@@ -231,27 +232,20 @@ it('shows distinct request and upstream bodies in the inspector and copies only 
     .poll(() => document.querySelector('#detail-identity .path')?.textContent)
     .toBe('/webhooks/stripe');
 
-  const payloadTab = button('#tab-body');
-  expect(payloadTab?.textContent.trim()).toBe('Payload');
-  payloadTab?.click();
-  const panel = document.getElementById('inspect-content');
   const payload = JSON.stringify(requestBody, null, 2);
-  expect(panel?.querySelector('pre')?.textContent).toBe(payload);
-  const copyPayload = panel?.querySelector('button');
+  expect(document.querySelector('#request-panel h3')?.textContent).toBe('What Stripe sent');
+  expect(document.querySelector('#request-panel pre')?.textContent).toBe(payload);
+  const copyPayload = button('#request-panel [data-copy]');
   expect(copyPayload?.textContent).toBe('Copy payload');
   copyPayload?.click();
   await expect.poll(() => clipboard.readText()).toBe(payload);
 
-  const responseTab = button('#tab-response');
-  expect(responseTab?.textContent.trim()).toBe('Response');
-  responseTab?.click();
-  expect(panel?.textContent).toContain('503');
-  expect(panel?.querySelector('pre')?.textContent).toBe(
+  expect(document.querySelector('#response-panel h3')?.textContent).toBe('What your app answered');
+  expect(document.querySelector('#response-panel pre')?.textContent).toBe(
     JSON.stringify({ receipt: 'upstream-only' }, null, 2),
   );
-  expect(
-    Array.from(panel?.querySelectorAll('button') ?? [], ({ textContent }) => textContent),
-  ).toEqual(['Copy headers', 'Copy response body']);
+  expect(document.querySelector('#response-panel')?.getAttribute('data-tone')).toBe('fail');
+  expect(button('#response-panel [data-copy]')?.textContent).toBe('Copy response body');
   button('#copy-curl')?.click();
   await expect
     .poll(() => clipboard.readText())
@@ -387,6 +381,126 @@ it('renders a script-like path in the agent panel as text', async () => {
   expect(document.querySelector('#detail-card script, #agent-panel script')).toBeNull();
 });
 
+const jsonCapture = (id: string, response: unknown, request: unknown, responseStatus = 500) =>
+  requestRecord({
+    id,
+    path: '/webhooks/app',
+    responseStatus,
+    requestHeaders: { 'content-type': 'application/json' },
+    requestBody: Buffer.from(JSON.stringify(request)),
+    requestBodySize: Buffer.byteLength(JSON.stringify(request)),
+    responseHeaders: { 'content-type': 'application/json' },
+    responseBody: Buffer.from(JSON.stringify(response)),
+    responseBodySize: Buffer.byteLength(JSON.stringify(response)),
+    timestamp: Date.now() + 10,
+  });
+
+it('shows both bodies side by side with the possible-cause highlight for a null access', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    jsonCapture(
+      'null-access',
+      { error: "Cannot read properties of null (reading 'email')" },
+      { id: 'evt', data: { object: { customer: null } } },
+    ),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="null-access"]')).not.toBeNull();
+  button('[data-id="null-access"]')?.click();
+  await expect.poll(() => document.querySelector('#request-panel mark.cause')).not.toBeNull();
+  expect(document.querySelector('#request-panel h3')?.textContent).toBe('What the client sent');
+  expect(document.querySelector('#request-panel .size')?.textContent).toMatch(/^\d+ bytes · JSON$/);
+  expect(document.querySelectorAll('#request-panel mark.cause')).toHaveLength(1);
+  expect(document.querySelector('#request-panel mark.cause')?.textContent).toBe('null');
+  expect(text(document, '#possible-cause')).toBe(
+    "Possible cause: your app's error mentions reading a property of null.",
+  );
+  expect(document.querySelector('#response-panel')?.getAttribute('data-tone')).toBe('fail');
+  expect(document.querySelector('#response-panel pre')?.textContent).toContain('Cannot read');
+  expect(document.querySelector('#result-error-line, #journey .error-line')?.textContent).toContain(
+    'Cannot read',
+  );
+});
+
+it('names the key in the possible-cause line when the error mentions one', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    jsonCapture('key-named', { error: 'missing field "plan_id"' }, { plan_id: null, id: 'x' }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="key-named"]')).not.toBeNull();
+  button('[data-id="key-named"]')?.click();
+  await expect.poll(() => document.querySelector('#possible-cause')).not.toBeNull();
+  expect(text(document, '#possible-cause')).toBe(
+    "Possible cause: your app's error mentions `plan_id`.",
+  );
+});
+
+it('shows no possible-cause line when no rule matches', async () => {
+  const { url, repository } = await setup();
+  repository.insert(jsonCapture('no-hint', { error: 'boom' }, { id: 'x', customer: null }));
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="no-hint"]')).not.toBeNull();
+  button('[data-id="no-hint"]')?.click();
+  await expect.poll(() => document.querySelector('#response-panel pre')).not.toBeNull();
+  expect(document.querySelector('#possible-cause')).toBeNull();
+  expect(document.querySelector('#request-panel mark')).toBeNull();
+});
+
+it('shows the connection error in the response panel when nothing answered', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({
+      id: 'refused-body',
+      responseStatus: null,
+      errorMessage: 'connect ECONNREFUSED 127.0.0.1:3000',
+      timestamp: Date.now() + 10,
+    }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('[data-id="refused-body"]')).not.toBeNull();
+  button('[data-id="refused-body"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#response-panel pre')?.textContent)
+    .toBe('connect ECONNREFUSED 127.0.0.1:3000');
+});
+
+it('opens Advanced with a, shows Hidden for redacted headers, and switches to Raw', async () => {
+  const { url } = await setup({ raw: true });
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => document.querySelector('#request-panel pre')).not.toBeNull();
+  const advanced = document.querySelector<HTMLDetailsElement>('details#advanced');
+  expect(advanced?.open).toBe(false);
+
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+  expect(advanced?.open).toBe(true);
+  expect(window.localStorage.getItem('kera-advanced')).toBe('true');
+  const grids = document.querySelectorAll('#advanced .header-grid');
+  expect(grids).toHaveLength(2);
+  expect(text(document, '#advanced')).toContain('Request · 3');
+  expect(document.querySelector('#advanced .pill')?.textContent).toBe('Hidden');
+  expect(document.querySelector('#advanced')?.textContent).not.toContain('fixture-header-secret');
+  button('#advanced [data-copy]')?.click();
+
+  button('[data-advanced-tab="query"]')?.click();
+  expect(text(document, '#advanced-content')).toContain('region');
+  button('[data-advanced-tab="timing"]')?.click();
+  expect(text(document, '#advanced-content')).toContain('Duration');
+  button('[data-advanced-tab="raw"]')?.click();
+  await expect
+    .poll(() => document.querySelector('#advanced-content')?.textContent)
+    .toContain('fixture-header-secret');
+  expect(text(document, '#advanced-content')).toContain('Unredacted');
+
+  document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+  expect(advanced?.open).toBe(false);
+  expect(window.localStorage.getItem('kera-advanced')).toBe('false');
+});
+
 it('renders redacted JSON from a gzipped response in the Response tab', async () => {
   const { url, repository } = await setup();
   const gzip = gzipSync('{ "ok": true, "token": "secret_123" }');
@@ -409,8 +523,7 @@ it('renders redacted JSON from a gzipped response in the Response tab', async ()
   await expect
     .poll(() => document.querySelector('#detail-identity .path')?.textContent)
     .toBe('/compressed');
-  button('#tab-response')?.click();
-  expect(document.querySelector('#inspect-content pre')?.textContent).toBe(
+  expect(document.querySelector('#response-panel pre')?.textContent).toBe(
     JSON.stringify({ ok: true, token: '[REDACTED]' }, null, 2),
   );
 });

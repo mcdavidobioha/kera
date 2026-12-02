@@ -219,6 +219,7 @@ export async function startDashboard(
         'request-list-model.js',
         'agent-prompt.js',
         'outcome-copy.js',
+        'json-view.js',
       ].map((file) => asset(`/${file}`, file, 'text/javascript; charset=utf-8')),
       ...[
         'dm-sans-latin-variable.woff2',
