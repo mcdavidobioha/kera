@@ -291,11 +291,11 @@ Presentation-only layer (never mutates raw stored bytes) applied after redaction
 
 ## 7. AI agent skills
 
-Kera ships reusable agent skills under `skills/` (`skills/engineering-workflow/SKILL.md` and `skills/webhook-debugging/SKILL.md`).
+Kera ships one user-facing agent skill, `skills/kera/SKILL.md`, which is packaged with `kera-mcp` and the Claude Code plugin. The contributor-only engineering skill lives in `.github/skills/engineering-workflow/SKILL.md` and is not packaged.
 
-### 7.1 Skill: `webhook-debugging`
+### 7.1 Skill: `kera`
 
-Guides coding agents through a disciplined debugging loop:
+Covers installation and tunnel setup, then guides coding agents through a disciplined debugging loop:
 
 1. Confirm Kera's MCP tools are available.
 2. List recent requests (`list_requests`) and narrow by provider, status, or path.

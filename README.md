@@ -83,7 +83,7 @@ Install the Kera plugin from inside Claude Code (v2.1.275 or later):
 
 The plugin launches `npx -y kera-mcp`. It defaults to `http://localhost:3000`; set
 `KERA_TARGET_URL` before starting Claude Code to use a different target. Use `/mcp` to check
-the connection and `/kera:webhook-debugging` to load the debugging skill.
+the connection and `/kera:kera` to load the Kera skill.
 
 To configure the server manually, choose one:
 
