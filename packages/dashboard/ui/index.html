@@ -65,12 +65,7 @@
             >
               Hide list
             </button>
-            <button
-              id="live-toggle"
-              class="live-toggle"
-              type="button"
-              aria-pressed="false"
-            ></button>
+            <button id="live-toggle" class="live-toggle" type="button"></button>
           </header>
           <form id="filters" class="filters">
             <label class="search"
@@ -85,13 +80,19 @@
               <button
                 id="filter-button"
                 type="button"
-                aria-haspopup="true"
+                aria-haspopup="dialog"
                 aria-expanded="false"
                 aria-controls="filter-menu"
               >
                 Filter
               </button>
-              <div id="filter-menu" class="filter-menu" hidden>
+              <div
+                id="filter-menu"
+                class="filter-menu"
+                role="dialog"
+                aria-label="Filter requests"
+                hidden
+              >
                 <label
                   >Provider<select id="filter-provider">
                     <option value="">All providers</option>
@@ -128,13 +129,34 @@
             </div>
           </form>
           <div class="request-tabs" role="tablist" aria-label="Request groups">
-            <button type="button" role="tab" data-tab="all" aria-selected="true">
+            <button
+              type="button"
+              role="tab"
+              data-tab="all"
+              aria-selected="true"
+              aria-controls="request-list"
+              tabindex="0"
+            >
               All <span class="count"></span>
             </button>
-            <button type="button" role="tab" data-tab="attention" aria-selected="false">
+            <button
+              type="button"
+              role="tab"
+              data-tab="attention"
+              aria-selected="false"
+              aria-controls="request-list"
+              tabindex="-1"
+            >
               Needs attention <span class="count"></span>
             </button>
-            <button type="button" role="tab" data-tab="working" aria-selected="false">
+            <button
+              type="button"
+              role="tab"
+              data-tab="working"
+              aria-selected="false"
+              aria-controls="request-list"
+              tabindex="-1"
+            >
               Working <span class="count"></span>
             </button>
           </div>

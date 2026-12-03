@@ -337,9 +337,6 @@ main {
   font: 600 11px/1.6 var(--mono);
   white-space: nowrap;
 }
-.badge.good {
-  color: var(--ok-text);
-}
 .badge.added {
   color: var(--diff-add);
 }
@@ -347,7 +344,6 @@ main {
 .badge.changed {
   color: var(--warn-text);
 }
-.badge.bad,
 .badge.removed {
   color: var(--fail-text);
 }
@@ -438,16 +434,8 @@ dialog[open] {
   font: 12px/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
-.inspect-actions,
 #replay-target {
   margin-bottom: 8px;
-}
-.view-settings {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
 }
 .checkbox {
   display: flex;
@@ -1564,17 +1552,6 @@ mark.cause {
   }
   .first-run h1 {
     font-size: 30px;
-  }
-}
-
-.inspector,
-.detail-empty {
-  margin-top: var(--detail-offset, 0);
-}
-@media (max-width: 819px) {
-  .inspector,
-  .detail-empty {
-    margin-top: 0;
   }
 }
 
