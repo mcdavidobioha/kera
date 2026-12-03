@@ -325,9 +325,10 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     const proxy = await reserveProxyPort();
     // Hold 4040 unless another process already does; either way it is unavailable.
     const holder = createServer().listen(4040, localhost);
-    holder.on('error', () => undefined);
     servers.add(holder);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => {
+      holder.once('listening', resolve).once('error', resolve);
+    });
     const app = launch(['listen', upstream.url, '--port', String(proxy.port)]);
     await vi.waitFor(
       () => {
