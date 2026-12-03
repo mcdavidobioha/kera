@@ -70,6 +70,13 @@ status and request shutdown. The registered process signals itself to enter the 
 graceful shutdown path; a PID in a stale or forged file is never used to send a termination
 signal. The MCP transport schedules self-stop only after sending the requesting tool's reply.
 
+A `kera listen` process also registers a `RuntimeTunnelControl` (`state`, `start`, `stop`) for its
+idle `CloudflaredTunnel`. The control channel adds `POST /tunnel/on` and `POST /tunnel/off`; each
+request's proof is bound to its own action, so a stop or status proof cannot start a tunnel. The
+status reply carries the tunnel state, which the public instance view exposes as `tunnelState`.
+The dashboard's `GET/POST /api/tunnel` find the one registered proxy that owns a tunnel and call
+core `setRuntimeTunnel`, the same path for its own process and another one.
+
 ## Dashboard lifecycle
 
 `kera listen` runs a separate loopback HTTP listener alongside the proxy (unless `--no-dashboard`) with

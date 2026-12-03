@@ -207,7 +207,7 @@ kera requests --status 5xx --json
 ```
 
 The standalone `kera-terminal` package shares `~/.kera/traffic.db` with MCP. The CLI starts a
-public tunnel only when you pass `kera listen 3000 --tunnel`. See the [CLI guide][cli-guide]
+public tunnel only when you pass `kera listen 3000 --tunnel` or turn on the dashboard's Public URL switch. See the [CLI guide][cli-guide]
 for replay, cleanup, and terminal shortcuts.
 
 Use `kera status` to see active instances and their proxy, dashboard, and tunnel URLs. If a
