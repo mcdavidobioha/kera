@@ -298,6 +298,18 @@ describe('KeraService', () => {
     expect(service.listRequests().some(({ flagged }) => flagged)).toBe(false);
   });
 
+  it('counts flagged captures', () => {
+    expect(service.countFlaggedRequests()).toBe(0);
+    for (const id of ['a', 'b', 'c']) repository.insert(requestRecord({ id }));
+    service.setRequestFlag('a', true);
+    service.setRequestFlag('b', true);
+    expect(service.countFlaggedRequests()).toBe(2);
+    service.setRequestFlag('a', false);
+    expect(service.countFlaggedRequests()).toBe(1);
+    service.clearTraffic();
+    expect(service.countFlaggedRequests()).toBe(0);
+  });
+
   it('reports an unknown capture when flagging and rejects invalid input', () => {
     expect(service.setRequestFlag('missing', true)).toEqual({
       ok: false,
