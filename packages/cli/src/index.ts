@@ -3,6 +3,7 @@ import { clear } from './commands/clear.js';
 import { inspect } from './commands/inspect.js';
 import { listen, tui } from './commands/listen.js';
 import { replay } from './commands/replay.js';
+import { restart } from './commands/restart.js';
 import { requests } from './commands/requests.js';
 import { status } from './commands/status.js';
 import { stop } from './commands/stop.js';
@@ -28,14 +29,15 @@ const commands = new Map<string, (args: string[]) => void | Promise<void>>([
   ['clear', clear],
   ['status', status],
   ['stop', stop],
+  ['restart', restart],
   ['update', (args) => update(args, packageMetadata.version)],
 ]);
 
 const help = `Usage: kera <command> [options]
 
-  listen <port-or-url>  [--port 4000] [--host 127.0.0.1] [--tunnel] [--dashboard] [--ui-port 4040] [--json]
+  listen <port-or-url>  [--port 4000] [--host 127.0.0.1] [--tunnel] [--no-dashboard] [--ui-port 4040] [--no-open] [--json]
   tui                   [--target <port-or-url>] [--json]
-  ui                    [--port 4040] [--target <port-or-url>]
+  ui                    [--port 4040] [--target <port-or-url>] [--no-open]
   mcp                   --target <url> [--port 4000] [--host 127.0.0.1] [--tunnel] [--data-dir <path>] [--max-requests <n>] [--max-body-bytes <n>] [--log-level <level>]
   requests              [--limit 20] [--status <code|5xx>] [--provider <name>] [--path <substring>] [--json]
   inspect <id>          [--raw] [--json]
@@ -43,6 +45,7 @@ const help = `Usage: kera <command> [options]
   clear                 [--older-than <minutes>] [--yes] [--json]
   status                [--json]
   stop                  [--port <number>] [--pid <number>] [--all] [--json]
+  restart               [--port <number>] [--pid <number>] [--all] [--json]
   update                [--check] [--yes]
 
   -h, --help            Show this help

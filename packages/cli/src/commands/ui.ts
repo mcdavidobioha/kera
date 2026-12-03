@@ -10,6 +10,7 @@ import {
   type KeraService,
 } from '@kera-internal/core';
 import { startDashboard, type DashboardContext } from '@kera-internal/dashboard';
+import { openBrowser } from '../browser.js';
 import { CliError, parseCommand, targetFromArgument } from '../input.js';
 import { openTraffic, startupConfig } from '../traffic.js';
 
@@ -74,6 +75,7 @@ export async function ui(args: string[], version: string): Promise<void> {
     port: { type: 'string' },
     'ui-port': { type: 'string' },
     target: { type: 'string' },
+    'no-open': { type: 'boolean' },
   });
   const port = dashboardPort(values.port ?? values['ui-port']);
   const target = values.target ?? process.env.KERA_TARGET_URL;
@@ -111,10 +113,14 @@ export async function ui(args: string[], version: string): Promise<void> {
             listenPort: port,
             uiPort: port,
             targetUrl: config?.targetUrl,
+            dashboardEnabled: true,
+            tunnelEnabled: false,
+            dataDir: traffic.dataDir,
           },
           stop,
         );
         console.error(`Kera dashboard: ${dashboard.url}`);
+        openBrowser(dashboard.url, { noOpen: values['no-open'] });
         await stopped;
       }
     } finally {

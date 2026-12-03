@@ -72,7 +72,7 @@ signal. The MCP transport schedules self-stop only after sending the requesting 
 
 ## Dashboard lifecycle
 
-`kera listen --dashboard` runs a separate loopback HTTP listener alongside the proxy with
+`kera listen` runs a separate loopback HTTP listener alongside the proxy (unless `--no-dashboard`) with
 the same `KeraService`. `kera ui` opens its own connection to the shared SQLite store and
 doesn't start a proxy. If given a target, dashboard replay settings exclude both the
 dashboard address and the configured proxy listener. The proxy is the only listener that

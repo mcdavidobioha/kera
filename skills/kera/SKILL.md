@@ -15,7 +15,7 @@ If the Kera MCP tools (`list_requests`, `inspect_request`, ...) are available, s
   `npx -y kera-mcp --target http://127.0.0.1:3000` (use the app's real port).
   Register it in the client, for example `claude mcp add --transport stdio kera -- npx -y kera-mcp --target http://127.0.0.1:3000`, `codex mcp add kera -- npx -y kera-mcp --target http://127.0.0.1:3000`, or a `command`/`args` entry in Cursor, Windsurf, Claude Desktop, or Cline.
 - **Claude Code plugin:** `/plugin install kera --marketplace mcdavidobioha/kera`. Set `KERA_TARGET_URL` before starting Claude Code to change the target.
-- **Terminal and dashboard:** `npm i -g kera-terminal`, then `kera listen 3000 --dashboard` and open `http://127.0.0.1:4040`. `kera mcp --target <url>` is the same MCP server through the umbrella command.
+- **Terminal and dashboard:** `npm i -g kera-terminal`, then `kera listen 3000`, which also serves the dashboard at `http://127.0.0.1:4040`. `kera mcp --target <url>` is the same MCP server through the umbrella command.
 - **Public webhooks:** add `--tunnel` (or `KERA_TUNNEL=true`) to the server arguments. It exposes every proxied route publicly, so only enable it when the user opts in, against a development target, with app authentication or signature verification left on.
 
 ## 2. Check instances and the tunnel

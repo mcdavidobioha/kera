@@ -60,8 +60,7 @@ function servicesCard(tunnelUrl, port) {
   }
   const example = element('code', 'https://<public-url>');
   example.append(element('strong', '/webhooks/stripe'));
-  // Keep --dashboard: restarting without it would close the page being read.
-  const command = `kera listen ${port} --dashboard --tunnel`;
+  const command = `kera listen ${port} --tunnel`;
   const note = element('p', undefined, 'small');
   note.append(
     'Turn it on by restarting with ',

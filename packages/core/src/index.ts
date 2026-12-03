@@ -48,9 +48,11 @@ export {
 export { CloudflaredTunnel } from './tunnel/cloudflared-tunnel.js';
 export {
   listRuntimeInstances,
+  listRuntimeLaunches,
   registerRuntimeInstance,
   runtimePidSchema,
   runtimePortSchema,
   signalRuntimeShutdown,
   stopRuntimeInstances,
+  type RuntimeLaunch,
 } from './config/runtime-state.js';

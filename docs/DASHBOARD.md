@@ -1,33 +1,39 @@
 # Kera local dashboard
 
 The dashboard server and browser assets ship inside `kera-terminal`. Install the package,
-start your development app on port `3000`, then start the Kera proxy and dashboard:
+start your development app on port `3000`, then start the Kera proxy. The dashboard starts
+with it and opens in your browser:
 
 ```bash
 npm install -g kera-terminal
-kera listen 3000 --dashboard
+kera listen 3000
 ```
 
-Send traffic through the proxy at `http://127.0.0.1:4000` and open the dashboard at
-**http://127.0.0.1:4040**. To browse existing traffic or watch another CLI or MCP
-process, start just the dashboard:
+Send traffic through the proxy at `http://127.0.0.1:4000` and use the dashboard at
+**http://127.0.0.1:4040**. Add `--no-dashboard` to run the proxy without it, and `--no-open`
+(or `KERA_NO_OPEN=true`) to start the dashboard without opening a browser tab. A tab opens
+only from an interactive terminal; CI, pipes and `kera restart` never open one. If port
+`4040` is already in use, `kera listen` prints a warning and keeps the proxy running; pass
+`--ui-port` to choose another port, which then must be free. To browse existing traffic or
+watch another CLI or MCP process, start just the dashboard:
 
 ```bash
 kera ui
 kera ui --port 4140 --target 3000
-kera listen 3000 --dashboard --ui-port 4140
+kera listen 3000 --ui-port 4140
 ```
 
 Both commands share `~/.kera/traffic.db` by default. Set the same `KERA_DATA_DIR`
 in each process when using a different store. `KERA_UI_PORT` sets the dashboard
 port for either command; the explicit flag wins (`--port` or `--ui-port` for
-`kera ui`; `--ui-port` for `kera listen --dashboard`). The dashboard always binds
+`kera ui`; `--ui-port` for `kera listen`). The dashboard always binds
 to `127.0.0.1`. In standalone mode, set `--target` or `KERA_TARGET_URL` to enable
 replay; if a separate local proxy uses a custom port, set `KERA_LISTEN_PORT` to
 that port so core replay excludes it.
 
 Use `kera stop --port 4040` to stop a registered dashboard on the default port. If the
-dashboard shares a `kera listen --dashboard` process, this also stops that process's proxy.
+dashboard shares a `kera listen` process, this also stops that process's proxy. Use
+`kera restart` to restart a running `kera listen` or `kera ui` with its saved settings.
 
 ## The layout
 
@@ -73,14 +79,15 @@ The dashboard checks the shared SQLite store every 250 ms for writes from separa
 - The pause button next to the event count holds the visible list and counts incoming captures
   and replays ("Paused · 3 new") until you resume. **Auto-scroll** follows the newest capture.
 
-| Shortcut               | Action                                            |
-| ---------------------- | ------------------------------------------------- |
-| `/`, `⌘K`, or `Ctrl+K` | Focus search                                      |
-| `j` / `↓`, `k` / `↑`   | Select the next or previous request               |
-| `r`                    | Replay the selected request                       |
-| `c`                    | Copy the selected request as curl                 |
-| `a`                    | Show or hide Advanced                             |
-| `Esc`                  | Close the active editor, comparison, or inspector |
+| Shortcut                  | Action                                                                      |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `/`, `⌘K`, or `Ctrl+K`    | Focus search                                                                |
+| `j` / `↓`, `k` / `↑`      | Select the next or previous request                                         |
+| `r`                       | Replay the selected request                                                 |
+| `c`                       | Copy the selected request as curl                                           |
+| `a`                       | Show or hide Advanced                                                       |
+| `Esc`                     | Close the active editor, comparison, or inspector                           |
+| `←` / `→`, `Home` / `End` | Move between the All, Needs attention and Working tabs (with a tab focused) |
 
 ## Debug an exchange
 
@@ -113,7 +120,8 @@ The dashboard checks the shared SQLite store every 250 ms for writes from separa
    flagged. The first release with flags upgrades the shared database; update `kera-mcp` and
    `kera-terminal` together, because older versions cannot open an upgraded database.
 6. Open the new linked exchange or choose **Compare original & replay**. **Compare…** opens the
-   comparison with the current request preselected and also accepts any other capture ID. The
+   comparison with the current request as A and, for a replay, its original as B; it also accepts any
+   other capture ID. The
    diff compares complete UTF-8 JSON request bodies and keeps sensitive fields masked. Switch
    between **Side by side** and **Inline** using the comparison toolbar.
 

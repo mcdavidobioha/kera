@@ -34,7 +34,7 @@ See the [CLI guide](CLI.md) and the published [`kera-terminal`](https://www.npmj
 
 ## Phase 3 — Kera Local Dashboard (Complete)
 
-- [x] Local browser UI on a configurable loopback port (`kera ui` and `kera listen --dashboard`).
+- [x] Local browser UI on a configurable loopback port (`kera ui`, and `kera listen` by default).
 - [x] Live request stream, redacted inspection, original and edited replay, and JSON payload diffs.
 - [x] Shared SQLite store with the CLI and MCP; assets ship in `kera-terminal`.
 

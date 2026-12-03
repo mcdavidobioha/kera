@@ -3,6 +3,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { promisify } from 'node:util';
+import { listRuntimeLaunches } from '@kera-internal/core';
 import { gt, valid } from 'semver';
 import { CliError, parseCommand } from '../input.js';
 import { write } from '../output.js';
@@ -55,8 +56,11 @@ export async function update(args: string[], current: string): Promise<void> {
     );
   }
   write(`Updated kera-terminal to v${installed}.`);
+  const running = await listRuntimeLaunches().catch(() => []);
   write(
-    'Run kera stop --all or restart active kera listen / kera ui processes to use the new version.',
+    running.length
+      ? `${String(running.length)} Kera instance(s) are still running the old version. Run kera restart --all to use the new one.`
+      : 'Start kera listen or kera ui again to use the new version.',
   );
 }
 

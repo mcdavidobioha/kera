@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
   listRuntimeInstances,
+  listRuntimeLaunches,
   registerRuntimeInstance,
   stopRuntimeInstances,
 } from '../src/config/runtime-state.js';
@@ -125,5 +126,35 @@ it('does not signal a live unrelated PID or send a stop request to a reused cont
     server.close();
     child.kill('SIGKILL');
     await closed;
+  }
+});
+
+it('keeps launch settings for restart out of the public instance view', async () => {
+  const runtime = await registerRuntimeInstance(
+    dataDir,
+    { ...settings, dashboardEnabled: true, tunnelEnabled: false, dataDir },
+    () => {},
+  );
+  try {
+    const [instance] = await listRuntimeInstances(dataDir);
+    expect(instance).not.toHaveProperty('dataDir');
+    expect(instance).not.toHaveProperty('dashboardEnabled');
+    expect(await listRuntimeLaunches(dataDir)).toMatchObject([
+      {
+        instance: { pid: process.pid },
+        launch: {
+          mode: 'listen',
+          listenHost: '127.0.0.1',
+          listenPort: 4000,
+          uiPort: 4040,
+          dashboardEnabled: true,
+          tunnelEnabled: false,
+          dataDir,
+          targetUrl: 'http://127.0.0.1:3000/?token=%5BREDACTED%5D',
+        },
+      },
+    ]);
+  } finally {
+    await runtime.close();
   }
 });

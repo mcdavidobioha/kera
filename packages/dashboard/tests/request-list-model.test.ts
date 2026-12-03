@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rowName } from '../ui/event-names.js';
-import { buildList, mergeRequests, outcome } from '../ui/request-list-model.js';
+import { buildList, mergeRequests, olderThanPage, outcome } from '../ui/request-list-model.js';
 
 interface Item {
   id: string;
@@ -172,5 +172,17 @@ describe('request list model', () => {
     expect(rowName(item('7', { provider: 'clerk', eventType: 'user.created' })).text).toBe(
       'Clerk · user created',
     );
+  });
+});
+
+describe('olderThanPage', () => {
+  it('keeps older rows that share the oldest timestamp of a full page', () => {
+    const newest = item('a', { timestamp: 5_000 });
+    const edge = item('b', { timestamp: 3_000 });
+    const sameInstant = item('c', { timestamp: 3_000 });
+    const older = item('d', { timestamp: 1_000 });
+    const page = [newest, edge];
+    const kept = olderThanPage([newest, edge, sameInstant, older], page);
+    expect(mergeRequests(kept, page).map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd']);
   });
 });

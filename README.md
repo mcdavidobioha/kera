@@ -212,11 +212,14 @@ for replay, cleanup, and terminal shortcuts.
 
 Use `kera status` to see active instances and their proxy, dashboard, and tunnel URLs. If a
 Kera instance is already using a port, run `kera stop --port 4000` (or use `--pid`) to stop it
-gracefully. `kera stop --all` stops all instances in the current `KERA_DATA_DIR`.
+gracefully. `kera stop --all` stops all instances in the current `KERA_DATA_DIR`. Run
+`kera restart` (with `--port`, `--pid` or `--all`) to restart `kera listen` or `kera ui` in the
+background with the same settings.
 
 Check your installed version with `kera --version` or check npm for a newer release with
 `kera update --check`. Run `kera update` to upgrade a global npm install after confirmation,
-or add `--yes` to skip the prompt. Restart running proxy or dashboard processes afterward.
+or add `--yes` to skip the prompt. Run `kera restart --all` afterward to move running proxy or
+dashboard processes to the new version.
 See [Update Kera](https://github.com/mcdavidobioha/kera/blob/main/docs/CLI.md#update-kera)
 for other installation methods.
 
@@ -226,11 +229,13 @@ Install `kera-terminal` from npm, then start the dashboard with your app running
 
 ```bash
 npm install -g kera-terminal
-kera listen 3000 --dashboard
+kera listen 3000
 # Or, with an existing Kera proxy:
 kera ui
 ```
 
+`kera listen` starts the dashboard by default and opens it from an interactive terminal; use
+`--no-dashboard` for a headless run and `--no-open` (or `KERA_NO_OPEN=true`) to skip the browser tab.
 Open **http://127.0.0.1:4040** to watch captures and replays appear live, including from a
 separate Kera process using the same store. Each request opens with a plain-language outcome,
 a sent → caught → handled → result journey, and two panels side by side: what the sender
@@ -305,7 +310,7 @@ content encoding other than `identity` and masks recognized credential and signa
 | `--host <addr>`        | `KERA_LISTEN_HOST`         | `127.0.0.1`  | Local bind address (localhost-only by default).                                    |
 | `--tunnel`             | `KERA_TUNNEL`              | `false`      | Opt in to a public Quick Tunnel with automatic `cloudflared` setup; loopback only. |
 | —                      | `KERA_CLOUDFLARED_PATH`    | Auto         | Use a specific executable instead of system `PATH` or the managed binary.          |
-| `--ui-port <number>`   | `KERA_UI_PORT`             | `4040`       | Dashboard port for `kera ui` or `kera listen --dashboard`; loopback only.          |
+| `--ui-port <number>`   | `KERA_UI_PORT`             | `4040`       | Dashboard port for `kera ui` or `kera listen`; loopback only.                      |
 | `--data-dir <path>`    | `KERA_DATA_DIR`            | `~/.kera`    | Directory for local SQLite storage (`traffic.db`).                                 |
 | `--max-requests <n>`   | `KERA_MAX_STORED_REQUESTS` | `1000`       | Maximum retained captures, including failures.                                     |
 | `--max-body-bytes <n>` | `KERA_MAX_BODY_BYTES`      | `1048576`    | Per-body capture limit in bytes (`1 MiB`); also caps inspection decompression.     |
