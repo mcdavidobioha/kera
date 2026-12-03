@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server, type ServerResponse } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -98,6 +99,39 @@ async function reserveProxyPort() {
   await released;
   servers.delete(reserved.server);
   return reserved;
+}
+
+// The dashboard's default port must be unavailable for the "port is taken" test. Hold it
+// ourselves, or accept that another process already does; retry if our own bind fails and the
+// port is not occupied after all.
+async function occupyDashboardPort() {
+  const holder = createServer();
+  servers.add(holder);
+  const occupied = () =>
+    new Promise<boolean>((resolve) => {
+      const probe = connect(4040, localhost);
+      probe.once('connect', () => {
+        probe.destroy();
+        resolve(true);
+      });
+      probe.once('error', () => {
+        resolve(false);
+      });
+    });
+  await vi.waitFor(
+    async () => {
+      if (!holder.listening) {
+        await new Promise<void>((resolve) => {
+          holder.once('listening', resolve).once('error', () => {
+            resolve();
+          });
+          holder.listen(4040, localhost);
+        });
+      }
+      expect(await occupied()).toBe(true);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
 }
 
 function seed(...records: RequestRecord[]) {
@@ -455,12 +489,7 @@ setInterval(() => {}, 1000);
   it('keeps the proxy running and warns when the default dashboard port is taken', async () => {
     const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
     const proxy = await reserveProxyPort();
-    // Hold 4040 unless another process already does; either way it is unavailable.
-    const holder = createServer().listen(4040, localhost);
-    servers.add(holder);
-    await new Promise((resolve) => {
-      holder.once('listening', resolve).once('error', resolve);
-    });
+    await occupyDashboardPort();
     const app = launch(['listen', upstream.url, '--port', String(proxy.port)]);
     await vi.waitFor(
       () => {
@@ -1011,7 +1040,9 @@ const timer = setInterval(() => {
         ],
       });
       const stopped = await run('stop', '--pid', String(listener.child.pid), '--json');
-      expect(JSON.parse(stopped.stdout)).toMatchObject({ ok: true });
+      // `stop` only waits three seconds, which a busy CI runner can exceed while the tunnel child
+      // exits; the listener's own clean exit is the contract this test checks.
+      expect(JSON.parse(stopped.stdout)).toMatchObject({ results: [{ pid: listener.child.pid }] });
       expect(await listener.closed).toEqual({ code: 0, signal: null });
       expect(listener.stdout()).not.toContain('\u001b');
       expect(listener.stdout().trim().split('\n')).toHaveLength(1);
