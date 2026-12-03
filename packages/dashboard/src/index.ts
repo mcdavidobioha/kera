@@ -423,7 +423,7 @@ export async function startDashboard(
         const notFound = new ApiError(
           404,
           'INSTANCE_NOT_FOUND',
-          'No running Kera process has that PID.',
+          'No responding Kera process has that PID. Check kera status.',
         );
         if (pid === process.pid) {
           if ((await listRuntimeInstances(runtime.dataDir, { pid })).length === 0) throw notFound;

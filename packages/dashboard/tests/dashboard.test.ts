@@ -1932,7 +1932,13 @@ it('answers 404 for a PID that is not a live registry entry', async () => {
     );
   const missing = await stop(String(child.pid));
   expect(missing.status).toBe(404);
-  expect(await missing.json()).toMatchObject({ ok: false, error: { code: 'INSTANCE_NOT_FOUND' } });
+  expect(await missing.json()).toMatchObject({
+    ok: false,
+    error: {
+      code: 'INSTANCE_NOT_FOUND',
+      message: 'No responding Kera process has that PID. Check kera status.',
+    },
+  });
   expect(child.exitCode).toBeNull();
   expect(() => process.kill(child.pid ?? 0, 0)).not.toThrow();
   for (const pid of ['0', '-1', 'abc', '99999999999']) expect((await stop(pid)).status).toBe(400);
