@@ -93,6 +93,7 @@ export interface RuntimeFilter {
 
 const controlTimeoutMs = 750;
 const stopTimeoutMs = 3000;
+const maxRememberedNonces = 1024;
 const entryName = (entry: Entry) => `${String(entry.pid)}-${entry.key.slice(0, 32)}.json`;
 
 function runtimeDirectory(dataDir = process.env.KERA_DATA_DIR ?? DEFAULT_DATA_DIR): string {
@@ -155,8 +156,10 @@ export async function registerRuntimeInstance(
   dataDir: string,
   settings: Omit<Metadata, 'pid' | 'startedAt'>,
   shutdown: () => void,
-  tunnel?: RuntimeTunnelControl,
+  tunnelControl?: RuntimeTunnelControl,
 ): Promise<{ updateTunnelUrl(url: string | null): void; close(): Promise<void> }> {
+  // Only a loopback proxy can be tunneled, so only it is offered tunnel control.
+  const tunnel = settings.listenHost === '127.0.0.1' ? tunnelControl : undefined;
   const directory = runtimeDirectory(dataDir);
   const metadata = metadataSchema.parse({
     ...settings,
@@ -168,6 +171,8 @@ export async function registerRuntimeInstance(
   let stopping = false;
   let closing = false;
   let tunnelUrl: string | undefined;
+  // A request that was captured on the loopback interface cannot be sent again.
+  const usedNonces = new Set<string>();
   const server = createServer(
     { headersTimeout: 1000, requestTimeout: 1000, connectionsCheckingInterval: 1000 },
     (request, response) => {
@@ -186,6 +191,14 @@ export async function registerRuntimeInstance(
       ) {
         response.writeHead(404).end();
         return;
+      }
+      if (usedNonces.has(nonce)) {
+        response.writeHead(404).end();
+        return;
+      }
+      usedNonces.add(nonce);
+      if (usedNonces.size > maxRememberedNonces) {
+        usedNonces.delete(usedNonces.values().next().value as string);
       }
       response.setHeader('X-Kera-Proof', proof(key, 'server', action, nonce));
       if (action === 'GET') {

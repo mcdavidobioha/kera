@@ -2313,7 +2313,7 @@ it('shows Starting… then the public URL and a warning bar', async () => {
   await expect.poll(() => publicSwitch()).not.toBeNull();
   publicSwitch()?.click();
   await expect.poll(() => publicSwitch()?.textContent).toContain('Starting…');
-  expect(publicSwitch()?.disabled).toBe(true);
+  expect(publicSwitch()?.getAttribute('aria-busy')).toBe('true');
   expect(publicSwitch()?.getAttribute('aria-busy')).toBe('true');
   control.current = 'starting';
   turnOn('https://switch.trycloudflare.com');
@@ -2350,6 +2350,23 @@ it('turns the public URL off from the warning bar', async () => {
   turnOff();
   await expect.poll(() => bar?.hidden, { timeout: 4000 }).toBe(true);
   expect(publicSwitch()?.getAttribute('aria-checked')).toBe('false');
+}, 15_000);
+
+it('keeps keyboard focus on the Public URL switch while its state changes', async () => {
+  const { publicSwitch, control, turnOn, document } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  publicSwitch()?.focus();
+  control.current = 'starting';
+  await expect
+    .poll(() => publicSwitch()?.getAttribute('aria-busy'), { timeout: 4000 })
+    .toBe('true');
+  expect(document.activeElement).toBe(publicSwitch());
+  turnOn('https://switch.trycloudflare.com');
+  await expect
+    .poll(() => publicSwitch()?.getAttribute('aria-checked'), { timeout: 4000 })
+    .toBe('true');
+  expect(document.activeElement).toBe(publicSwitch());
 }, 15_000);
 
 it('explains a failed public URL start', async () => {

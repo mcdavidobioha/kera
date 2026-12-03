@@ -145,7 +145,7 @@ other environment variables (for example `KERA_MAX_STORED_REQUESTS`) are taken f
 that runs `kera restart`. MCP servers are restarted by their MCP client, so `kera restart`
 only reports a note when just MCP servers are running.
 
-`status --json` returns `{ instances }`; `stop --json` returns `{ ok, results }`, with a
+`status --json` returns `{ instances }`; each instance includes `tunnelState` (`idle`, `starting`, `active` or `failed`), which is `null` for an instance without tunnel control (MCP servers, `kera ui`, or a proxy that listens beyond `127.0.0.1`); `stop --json` returns `{ ok, results }`, with a
 `stopped`, `timeout`, or `unavailable` state per matched PID. The instance registry lives
 in `instances/` inside the Kera data directory.
 
