@@ -1016,6 +1016,42 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     expect(await app.closed).toEqual({ code: 0, signal: null });
   });
 
+  it('lists captures flagged in the dashboard first and keeps them under the output budget', async () => {
+    const database = openDatabase(dataDir);
+    const path = `/${'x'.repeat(2000)}`;
+    try {
+      const repository = new RequestRepository(database, 100);
+      for (let index = 0; index < 20; index++) {
+        repository.insert(requestRecord({ id: `row-${String(index)}`, timestamp: index, path }));
+      }
+      repository.setFlagged('row-0', true);
+    } finally {
+      database.close();
+    }
+    const upstream = await listen();
+    const app = launch([
+      '--target',
+      url(port(upstream)),
+      '--port',
+      String(await unusedPort()),
+      '--data-dir',
+      dataDir,
+    ]);
+    await app.initialize();
+    const result = await app.call('list_requests');
+    expect(result.structuredContent).toMatchObject({ ok: true, truncated: true });
+    const requests = z
+      .array(z.object({ id: z.string(), flagged: z.boolean() }))
+      .parse(result.structuredContent?.requests);
+    expect(requests[0]).toMatchObject({ id: 'row-0', flagged: true });
+    expect(requests.length).toBeLessThan(20);
+    expect(requests.slice(1).every(({ flagged }) => !flagged)).toBe(true);
+    const inspected = await app.call('inspect_request', { id: 'row-0' });
+    expect(inspected.structuredContent).toMatchObject({ ok: true, request: { flagged: true } });
+    app.child.stdin.end();
+    expect(await app.closed).toEqual({ code: 0, signal: null });
+  });
+
   it.each(['--help', '-h'])(
     'prints standalone usage with %s without initializing MCP',
     async (flag) => {
