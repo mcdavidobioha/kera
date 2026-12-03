@@ -241,6 +241,85 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     expect(conflict.stderr).toContain('--ui-port cannot be combined with --no-dashboard');
   });
 
+  describe('from the dashboard', () => {
+    const stopRequest = (origin: string, pid: number) =>
+      fetch(`${origin}/api/instances/${String(pid)}/stop`, {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          'X-Kera-UI': '1',
+          'X-Kera-Confirm': 'stop',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ confirm: true }),
+      });
+
+    async function startPair() {
+      const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+      const first = await reserveProxyPort();
+      const ui = await reserveProxyPort();
+      const second = await reserveProxyPort();
+      const main = launch([
+        'listen',
+        upstream.url,
+        '--port',
+        String(first.port),
+        '--ui-port',
+        String(ui.port),
+        '--no-open',
+      ]);
+      const other = launch([
+        'listen',
+        upstream.url,
+        '--port',
+        String(second.port),
+        '--no-dashboard',
+      ]);
+      await vi.waitFor(
+        () => {
+          expect(main.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+          expect(other.stderr()).toContain(`Kera proxy: ${second.url}`);
+        },
+        { timeout: 5000 },
+      );
+      return { main, other, ui, first, second };
+    }
+
+    const instancesSchema = z.object({
+      instances: z.array(z.object({ pid: z.number(), current: z.boolean() })),
+    });
+
+    it('stops another Kera process from the dashboard', async () => {
+      const { main, other, ui, first, second } = await startPair();
+      const { instances } = instancesSchema.parse(
+        await (await fetch(`${ui.url}/api/instances`)).json(),
+      );
+      const expected = [
+        { pid: main.child.pid ?? 0, current: true },
+        { pid: other.child.pid ?? 0, current: false },
+      ].sort((a, b) => a.pid - b.pid);
+      expect(instances).toEqual(expected);
+      const response = await stopRequest(ui.url, other.child.pid ?? 0);
+      expect(await response.json()).toEqual({ ok: true, state: 'stopped' });
+      expect((await other.closed).code).toBe(0);
+      await expect(fetch(second.url)).rejects.toThrow();
+      expect((await fetch(`${first.url}/ping`)).status).toBe(202);
+      expect(main.child.exitCode).toBeNull();
+    });
+
+    it('stops its own process from the dashboard', async () => {
+      const { main, other, ui } = await startPair();
+      const response = await stopRequest(ui.url, main.child.pid ?? 0);
+      expect(await response.json()).toEqual({ ok: true, state: 'stopping', current: true });
+      expect((await main.closed).code).toBe(0);
+      const status = await run('status', '--json');
+      const { instances } = z
+        .object({ instances: z.array(z.object({ pid: z.number() })) })
+        .parse(JSON.parse(status.stdout));
+      expect(instances.map(({ pid }) => pid)).toEqual([other.child.pid]);
+    });
+  });
+
   it('keeps the proxy running and warns when the default dashboard port is taken', async () => {
     const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
     const proxy = await reserveProxyPort();

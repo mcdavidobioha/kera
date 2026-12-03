@@ -56,11 +56,13 @@ export async function launchDashboard(
   service: KeraService,
   port: number,
   context: DashboardContext,
+  runtime: { dataDir: string; stopSelf: () => void },
 ) {
   try {
     return await startDashboard(service, {
       port,
       context,
+      runtime,
       assetsDirectory: new URL('./ui/', import.meta.url),
     });
   } catch (error) {
@@ -102,6 +104,7 @@ export async function ui(args: string[], version: string): Promise<void> {
         dataDir: traffic.dataDir,
         maxStoredRequests: traffic.maxStoredRequests,
       }),
+      { dataDir: traffic.dataDir, stopSelf: stop },
     );
     try {
       if (!controller.signal.aborted) {

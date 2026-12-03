@@ -127,6 +127,7 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
               dataDir: traffic.dataDir,
               maxStoredRequests: traffic.maxStoredRequests,
             }),
+            { dataDir: traffic.dataDir, stopSelf: stop },
           );
         } catch (error) {
           if (options.explicitPort) throw error;
