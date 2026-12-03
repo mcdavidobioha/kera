@@ -26,7 +26,9 @@ function publish(next) {
 export async function refresh() {
   try {
     publish(await api('/api/tunnel'));
-  } catch {
+  } catch (error) {
+    // An aborted request means the page is being closed; there is nothing left to draw into.
+    if (error instanceof Error && error.name === 'AbortError') return;
     publish(unavailable);
   }
 }
