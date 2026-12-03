@@ -307,6 +307,60 @@ it('reports unsupported, not-found and unavailable tunnel commands', async () =>
   }
 });
 
+it('refuses a replayed control request', async () => {
+  const { control } = fakeTunnel();
+  const runtime = await registerRuntimeInstance(dataDir, settings, () => {}, control);
+  try {
+    const [file] = readdirSync(registry);
+    const entry = JSON.parse(readFileSync(join(registry, file ?? ''), 'utf8')) as {
+      key: string;
+      controlPort: number;
+    };
+    const nonce = randomBytes(16).toString('hex');
+    const proof = createHmac('sha256', Buffer.from(entry.key, 'hex'))
+      .update(`client:GET:${nonce}`)
+      .digest('hex');
+    const send = () =>
+      new Promise<number | undefined>((resolve, reject) => {
+        request(
+          {
+            hostname: '127.0.0.1',
+            port: entry.controlPort,
+            path: '/instance',
+            method: 'GET',
+            agent: false,
+            headers: { 'X-Kera-Nonce': nonce, 'X-Kera-Proof': proof },
+          },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          },
+        )
+          .on('error', reject)
+          .end();
+      });
+    expect(await send()).toBe(204);
+    expect(await send()).toBe(404);
+  } finally {
+    await runtime.close();
+  }
+});
+
+it('offers no tunnel control to an instance that listens beyond loopback', async () => {
+  const { control } = fakeTunnel();
+  const runtime = await registerRuntimeInstance(
+    dataDir,
+    { ...settings, listenHost: '0.0.0.0' },
+    () => {},
+    control,
+  );
+  try {
+    expect((await listRuntimeInstances(dataDir))[0]?.tunnelState).toBeNull();
+  } finally {
+    await runtime.close();
+  }
+});
+
 it('refuses tunnel commands once the instance is shutting down', async () => {
   const { control, calls } = fakeTunnel();
   // A stop request makes the process signal itself; trap it so the test worker survives.

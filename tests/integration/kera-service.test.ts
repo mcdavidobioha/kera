@@ -31,6 +31,15 @@ afterEach(() => {
 });
 
 describe('KeraService', () => {
+  it('reports an idle tunnel as disabled and a starting one as starting', async () => {
+    let state: 'idle' | 'starting' = 'idle';
+    const config = await loadConfig({ dataDir, targetUrl: 'http://127.0.0.1:3000' }, {});
+    const withTunnel = new KeraService(repository, config, { getStatus: () => ({ state }) });
+    expect(withTunnel.getTunnelStatus()).toEqual({ state: 'disabled' });
+    state = 'starting';
+    expect(withTunnel.getTunnelStatus()).toEqual({ state: 'starting' });
+  });
+
   it('diffs stored request bodies and identifies a missing side', () => {
     for (const [id, value] of [
       ['left', 'before'],

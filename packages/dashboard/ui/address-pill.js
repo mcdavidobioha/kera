@@ -29,10 +29,12 @@ function publicSwitch(tunnel, on) {
   control.setAttribute('role', 'switch');
   control.setAttribute('aria-checked', String(on));
   control.setAttribute('aria-label', 'Public URL');
-  control.disabled = starting;
   if (starting) control.setAttribute('aria-busy', 'true');
   control.append(icon('globe', 14), starting ? 'Starting…' : 'Public URL');
-  control.addEventListener('click', () => void setPublicUrl(!on));
+  control.addEventListener('click', () => {
+    // aria-busy rather than disabled: a disabled button cannot keep keyboard focus.
+    if (!starting) void setPublicUrl(!on);
+  });
   return control;
 }
 
@@ -43,6 +45,9 @@ export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }, 
   const key = JSON.stringify([proxyAddress, targetUrl, tunnelUrl, tunnel]);
   if (key === renderedKey) return;
   renderedKey = key;
+  const switchHadFocus =
+    document.activeElement?.closest('[role=switch]') !== null &&
+    pill.contains(document.activeElement);
   const port = targetUrl ? targetPort(targetUrl) : null;
   const toApp = [];
   if (port) {
@@ -86,4 +91,5 @@ export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }, 
     pill.replaceChildren();
   }
   pill.hidden = !pill.dataset.reach;
+  if (switchHadFocus) pill.querySelector('[role=switch]')?.focus();
 }

@@ -113,7 +113,9 @@ export class KeraService {
         return { ...status, provider: 'cloudflared', targetUrl: this.#targetUrl };
       case 'failed':
         return status;
-      default:
+      case 'idle':
+        return { state: 'disabled' };
+      case 'starting':
         return { state: 'starting' };
     }
   }
