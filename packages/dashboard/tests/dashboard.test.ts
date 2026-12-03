@@ -2248,3 +2248,116 @@ it('hides tunnel routes without runtime settings', async () => {
       .status,
   ).toBe(404);
 });
+
+async function openTunnelDashboard(withTunnel = true) {
+  const { control, calls: controlCalls } = fakeTunnelControl();
+  const { url, registration } = await setup({
+    context: headerContext,
+    runtime: { stopSelf: vi.fn(), ...(withTunnel ? { tunnel: control } : {}) },
+  });
+  const opened = await openDashboard(url);
+  const window = opened.document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => true);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  const { calls } = allowLocalOrigin(window, url);
+  const publicSwitch = () =>
+    opened.document.querySelector<HTMLButtonElement>('#address-pill [role=switch]');
+  const turnOn = (publicUrl: string) => {
+    control.current = 'active';
+    registration?.updateTunnelUrl(publicUrl);
+  };
+  const turnOff = () => {
+    control.current = 'idle';
+    registration?.updateTunnelUrl(null);
+  };
+  return { ...opened, control, controlCalls, confirm, calls, publicSwitch, turnOn, turnOff };
+}
+
+const confirmText = 'Anyone with the link can call every route of your app through Kera.';
+
+it('shows a Public URL switch only when a tunnel can be controlled', async () => {
+  const { publicSwitch } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()?.getAttribute('aria-checked')).toBe('false');
+  expect(publicSwitch()?.getAttribute('aria-label')).toBe('Public URL');
+  const without = await openTunnelDashboard(false);
+  await expect.poll(() => without.document.querySelector('#address-pill code')).not.toBeNull();
+  expect(without.publicSwitch()).toBeNull();
+});
+
+it('asks before turning the public URL on', async () => {
+  const { publicSwitch, confirm, calls, controlCalls } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  confirm.mockReturnValueOnce(false);
+  publicSwitch()?.click();
+  expect(confirm).toHaveBeenCalledWith(confirmText);
+  expect(calls.some((call) => call.startsWith('POST /api/tunnel'))).toBe(false);
+  publicSwitch()?.click();
+  await vi.waitFor(() => {
+    expect(controlCalls).toEqual(['start']);
+  });
+});
+
+it('shows Starting… then the public URL and a warning bar', async () => {
+  const { publicSwitch, control, turnOn, document } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  await expect.poll(() => publicSwitch()?.textContent).toContain('Starting…');
+  expect(publicSwitch()?.disabled).toBe(true);
+  expect(publicSwitch()?.getAttribute('aria-busy')).toBe('true');
+  control.current = 'starting';
+  turnOn('https://switch.trycloudflare.com');
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => pill?.getAttribute('data-reach'), { timeout: 4000 }).toBe('public');
+  expect(pill?.textContent).toContain('https://switch.trycloudflare.com');
+  expect(publicSwitch()?.getAttribute('aria-checked')).toBe('true');
+  const bar = document.querySelector<HTMLElement>('#tunnel-warning');
+  expect(bar?.hidden).toBe(false);
+  expect(bar?.textContent).toContain('Public URL is on.');
+  expect(bar?.textContent).toContain(confirmText);
+  expect(bar?.textContent).toContain('https://switch.trycloudflare.com');
+  expect(bar?.textContent).toContain('/webhooks/stripe');
+  expect(bar?.querySelector('button')?.textContent).toBe('Turn off');
+});
+
+it('turns the public URL off from the warning bar', async () => {
+  const { control, turnOn, turnOff, document, controlCalls, calls, confirm, publicSwitch } =
+    await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  confirm.mockClear();
+  control.current = 'starting';
+  turnOn('https://switch.trycloudflare.com');
+  const bar = document.querySelector<HTMLElement>('#tunnel-warning');
+  await expect.poll(() => bar?.hidden, { timeout: 4000 }).toBe(false);
+  bar?.querySelector('button')?.click();
+  await vi.waitFor(() => {
+    expect(controlCalls).toEqual(['start', 'stop']);
+  });
+  expect(confirm).not.toHaveBeenCalled();
+  expect(calls.filter((call) => call === 'POST /api/tunnel')).toHaveLength(2);
+  turnOff();
+  await expect.poll(() => bar?.hidden, { timeout: 4000 }).toBe(true);
+  expect(publicSwitch()?.getAttribute('aria-checked')).toBe('false');
+}, 15_000);
+
+it('explains a failed public URL start', async () => {
+  const { publicSwitch, control, document } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  control.current = 'failed';
+  await expect
+    .poll(() => document.querySelector('#announcement')?.textContent, { timeout: 4000 })
+    .toContain('Public URL could not start. Check the kera listen output.');
+  expect(publicSwitch()?.getAttribute('aria-checked')).toBe('false');
+  expect(publicSwitch()?.disabled).toBe(false);
+});
+
+it('does not poll the tunnel when nothing is starting', async () => {
+  const { publicSwitch, calls } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  const polls = () => calls.filter((call) => call === 'GET /api/tunnel').length;
+  const before = polls();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(polls()).toBe(before);
+});

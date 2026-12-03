@@ -249,6 +249,7 @@ export async function startDashboard(
         'icons.js',
         'address-pill.js',
         'session.js',
+        'tunnel-switch.js',
         'event-names.js',
         'request-list-model.js',
         'agent-prompt.js',

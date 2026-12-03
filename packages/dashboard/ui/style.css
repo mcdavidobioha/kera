@@ -627,6 +627,50 @@ textarea {
 .address-pill[data-reach='public'] .pill-target {
   color: var(--mint-text);
 }
+.pill-divider {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  background: var(--line);
+}
+.address-pill[data-reach='public'] .pill-divider {
+  background: var(--mint-line);
+}
+.public-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--sunk);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.public-switch[aria-checked='true'] {
+  border-color: var(--mint-line);
+  background: var(--card);
+  color: var(--mint-text);
+}
+.tunnel-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block: 8px 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  overflow-wrap: anywhere;
+}
+.tunnel-warning[hidden] {
+  display: none;
+}
 .session-wrap {
   position: relative;
 }
