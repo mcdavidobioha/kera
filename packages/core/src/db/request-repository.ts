@@ -55,7 +55,7 @@ const listOptionsSchema = z
   })
   .strict()
   .refine((options) => !(options.flaggedFirst && options.before), {
-    message: 'flaggedFirst cannot be combined with a before cursor.',
+    error: 'flaggedFirst cannot be combined with a before cursor.',
   });
 
 export type ListRequestOptions = z.input<typeof listOptionsSchema>;

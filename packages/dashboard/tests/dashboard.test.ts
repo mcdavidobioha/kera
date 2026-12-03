@@ -1667,7 +1667,7 @@ it('offers an unchecked, labelled flag checkbox inside the agent panel', async (
   expect(checkbox?.type).toBe('checkbox');
   expect(checkbox?.checked).toBe(false);
   expect(checkbox?.closest('#agent-panel')).not.toBeNull();
-  expect(checkbox?.closest('label')?.textContent?.trim()).toBe('Flag this request for my agent');
+  expect(checkbox?.closest('label')?.textContent.trim()).toBe('Flag this request for my agent');
   expect(document.querySelector('#agent-panel [role="checkbox"]')).toBeNull();
 });
 

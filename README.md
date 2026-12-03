@@ -273,7 +273,7 @@ Your agent uses Kera's MCP tools in sequence:
 
 | Tool                  | Parameters                                         | Description                                                                                                              |
 | :-------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
-| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries. Filter by a [provider name][provider-guide], such as `stripe` or `paystack`.                    |
+| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries, flagged captures first. Filter by a [provider name][provider-guide], such as `stripe`.          |
 | **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).                        |
 | **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.                           |
 | **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                                    |
