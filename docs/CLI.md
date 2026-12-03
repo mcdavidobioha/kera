@@ -60,15 +60,18 @@ and send requests to port `4100`. For an external webhook, run `kera listen 3000
 and append your webhook path to the printed HTTPS URL. Use `kera tui --target 3000` to
 watch traffic from an already running MCP or CLI listener in a separate terminal.
 
-Use `kera ui` to inspect the same captures in a browser, or `kera listen 3000 --dashboard`
-to launch the proxy and dashboard together. Open the printed loopback URL. See the
-[dashboard guide](DASHBOARD.md) for port settings and replay controls.
+`kera listen` also starts the dashboard and prints its loopback URL next to the proxy URL.
+In an interactive terminal it opens the dashboard in your browser; pass `--no-open` (or set
+`KERA_NO_OPEN=true`) to skip that, or `--no-dashboard` to run headless. `--dashboard` is still
+accepted. If port `4040` is taken, Kera warns and keeps the proxy running. Use `kera ui` to
+inspect the same captures without a proxy. See the [dashboard guide](DASHBOARD.md) for port
+settings and replay controls.
 
 ## Commands
 
 | Command                            | Options and behavior                                                                                                                                                                                                                                                                                                                                                                    |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kera listen <target-port-or-url>` | Starts the proxy. A numeric target is shorthand for `http://127.0.0.1:<port>`. Use `--port <port>` (default `4000`), `--host <host>` (default `127.0.0.1`), and `--tunnel` (off by default).                                                                                                                                                                                            |
+| `kera listen <target-port-or-url>` | Starts the proxy. A numeric target is shorthand for `http://127.0.0.1:<port>`. Use `--port <port>` (default `4000`), `--host <host>` (default `127.0.0.1`), and `--tunnel` (off by default). The dashboard starts too on `--ui-port` (default `4040`); `--no-dashboard` skips it, `--no-open` keeps it from opening a browser tab. `--dashboard` is still accepted.                     |
 | `kera tui`                         | Watches the shared database without starting a proxy. Supply `--target <port-or-url>` or `KERA_TARGET_URL` to enable replay from the feed.                                                                                                                                                                                                                                              |
 | `kera ui`                          | Serves the browser dashboard on `127.0.0.1:4040`. Use `--port`, `--ui-port`, or `KERA_UI_PORT` to change the port; supply `--target <port-or-url>` or `KERA_TARGET_URL` to enable replay.                                                                                                                                                                                               |
 | `kera mcp`                         | Runs the MCP `stdio` server with JSON-RPC on `stdout` and diagnostics on `stderr`. Set `--target <url>` or `KERA_TARGET_URL`. Also accepts `--port`, `--host`, `--tunnel`, `--data-dir`, `--max-requests`, `--max-body-bytes`, and `--log-level`.                                                                                                                                       |
@@ -78,6 +81,7 @@ to launch the proxy and dashboard together. Open the printed loopback URL. See t
 | `kera clear`                       | Deletes captured traffic after confirmation. `--older-than <minutes>` selects captures strictly older than that age; `--yes` skips the prompt and is required for noninteractive use.                                                                                                                                                                                                   |
 | `kera status`                      | Lists active Kera instances, their URLs, PIDs, and uptime. Accepts `--json`.                                                                                                                                                                                                                                                                                                            |
 | `kera stop`                        | Gracefully stops a registered instance. Select it with `--port` or `--pid`, or use `--all`. Accepts `--json`.                                                                                                                                                                                                                                                                           |
+| `kera restart`                     | Restarts running `listen` and `ui` instances with their saved settings. Select with `--port` or `--pid`, or use `--all`. Accepts `--json`.                                                                                                                                                                                                                                              |
 | `kera update`                      | Checks npm for a newer CLI release. `--check` reports versions without changing the install; `--yes` skips confirmation for global npm upgrades.                                                                                                                                                                                                                                        |
 
 `--help` (or `-h`) prints usage. `--version` (or `-v`) prints the CLI package version.
@@ -100,8 +104,8 @@ asks before running `npm install -g kera-terminal@latest` for a global npm insta
 Use `--yes` for an unattended upgrade. Other installations and one-off launchers such as
 `npx`, pnpm, or Yarn get a manual command for their installation method.
 
-An upgrade does not restart running processes. Run `kera stop --all` and relaunch them, or
-restart the active `kera listen` and `kera ui` processes individually. Startup and MCP
+An upgrade does not restart running processes. After updating, Kera tells you how many are
+still running the old version; run `kera restart --all` to move them to the new one. Startup and MCP
 sessions do not check for updates. Use `kera-mcp --version` (or `kera-mcp -v`) to print the
 version of the standalone MCP package.
 
@@ -113,6 +117,9 @@ kera status --json
 kera stop --port 4000
 kera stop --pid 12345
 kera stop --all
+kera restart
+kera restart --port 4000
+kera restart --all
 ```
 
 `status` lists running `listen`, `ui`, and MCP instances that use the same `KERA_DATA_DIR`.
@@ -123,6 +130,17 @@ Kera asks the registered process to run its usual shutdown, which closes its lis
 tunnel, and database. The command waits up to three seconds after requesting shutdown.
 If the process is still draining, `stop` exits nonzero; it does not force-kill it. Captures
 remain in the database. An unrelated process occupying a port will never be stopped.
+
+`restart` stops a running `kera listen` or `kera ui` instance and starts a replacement in the
+background with the same target, ports, host, dashboard and tunnel settings, and the same
+data directory. Select instances like `stop` does (`--port`, `--pid`, `--all`; `--json`
+prints `{ ok, results }`). It prints the new PID and the proxy, dashboard and tunnel URLs.
+The replacement runs detached without a terminal, so it does not open a browser tab or show
+the live feed; use `kera tui` for that. A target URL that contains credentials is not stored
+by the registry, so such an instance must be restarted by hand, and settings that come from
+other environment variables (for example `KERA_MAX_STORED_REQUESTS`) are taken from the shell
+that runs `kera restart`. MCP servers are restarted by their MCP client, so `kera restart`
+only reports a note when just MCP servers are running.
 
 `status --json` returns `{ instances }`; `stop --json` returns `{ ok, results }`, with a
 `stopped`, `timeout`, or `unavailable` state per matched PID. The instance registry lives

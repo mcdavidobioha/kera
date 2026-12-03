@@ -10,6 +10,8 @@ vi.mock('node:child_process', async () => ({
   execFile: Object.assign(vi.fn(), { [(await import('node:util')).promisify.custom]: npm }),
 }));
 vi.mock('../src/output.js', () => ({ write: vi.fn() }));
+const running = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>());
+vi.mock('@kera-internal/core', () => ({ listRuntimeLaunches: running }));
 
 const registry = vi.fn<typeof fetch>();
 const current = '1.9.0';
@@ -21,6 +23,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal('fetch', registry);
   vi.stubEnv('npm_config_user_agent', undefined);
+  running.mockResolvedValue([]);
 });
 
 afterEach(async () => {
@@ -108,7 +111,25 @@ describe('kera update', () => {
       expect(npm).toHaveBeenLastCalledWith('npm', install, { timeout: undefined });
     }
     expect(write).toHaveBeenCalledWith('Updated kera-terminal to v1.10.1.');
-    expect(write).toHaveBeenCalledWith(expect.stringContaining('kera stop --all'));
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('Start kera listen or kera ui'));
+  });
+
+  it('suggests kera restart when instances are still running the old version', async () => {
+    const root = await fakeInstallation('node_modules');
+    running.mockResolvedValue([{}, {}]);
+    registry.mockResolvedValue(Response.json({ version: latest }));
+    npm
+      .mockResolvedValueOnce({ stdout: `${join(root, 'node_modules')}\n` })
+      .mockImplementationOnce(async () => {
+        const metadata = join(root, 'node_modules', 'kera-terminal', 'package.json');
+        await writeFile(metadata, JSON.stringify({ version: '1.10.1' }));
+        return { stdout: '' };
+      });
+
+    await update(['--yes'], current);
+
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('2 Kera instance(s)'));
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('kera restart --all'));
   });
 
   it.each([
