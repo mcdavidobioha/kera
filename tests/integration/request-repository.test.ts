@@ -81,7 +81,6 @@ describe('SQLite traffic database', () => {
         .pluck()
         .all(),
     ).toEqual([
-      'requests_flagged_idx',
       'requests_path_idx',
       'requests_provider_idx',
       'requests_response_status_idx',

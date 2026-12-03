@@ -1713,14 +1713,34 @@ it('restores the checkbox and explains when flagging fails', async () => {
   expect(checkbox.disabled).toBe(false);
 });
 
-it('disables the checkbox while a flag request is in flight', async () => {
+it('ignores a second change while a flag request is in flight and keeps focus', async () => {
   const { url, repository } = await setup();
   const { flag } = await openFlagPanel(url);
   const checkbox = flag();
   if (!checkbox) throw new Error('Expected the flag checkbox.');
   checkbox.click();
-  expect(checkbox.disabled).toBe(true);
+  expect(checkbox.getAttribute('aria-busy')).toBe('true');
+  expect(checkbox.disabled).toBe(false);
   checkbox.click();
-  await expect.poll(() => checkbox.disabled).toBe(false);
+  await expect.poll(() => checkbox.getAttribute('aria-busy')).toBeNull();
   expect(repository.getById('signed')?.flagged).toBe(true);
+  expect(checkbox.checked).toBe(true);
+});
+
+it('shows the saved state and clears an old error after a successful flag', async () => {
+  const { url, repository } = await setup();
+  const { document, flag } = await openFlagPanel(url);
+  const checkbox = flag();
+  if (!checkbox) throw new Error('Expected the flag checkbox.');
+  const message = document.querySelector<HTMLElement>('#inspect-message');
+  if (!message) throw new Error('Expected the message area.');
+  message.textContent = 'Could not update the flag. Try again.';
+  message.hidden = false;
+  checkbox.click();
+  // A reload of the capture from before the write must not leave the box unchecked.
+  checkbox.checked = false;
+  await expect.poll(() => repository.getById('signed')?.flagged).toBe(true);
+  await expect.poll(() => checkbox.checked).toBe(true);
+  expect(message.textContent).toBe('');
+  expect(message.hidden).toBe(true);
 });

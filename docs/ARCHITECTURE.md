@@ -140,12 +140,17 @@ const [latest] = service.listRequests({ status: 500, limit: 1 });
 const result = latest && service.inspectRequest(latest.id);
 ```
 
-- `listRequests({ limit, status, provider, pathContains, search })` uses the SQLite summary projection
+- `listRequests({ limit, status, provider, pathContains, search, flaggedFirst })` uses the SQLite summary projection
   without loading bodies or headers. The default limit is 100, with a valid range of 1–1000.
   `status: null` matches records without an upstream response, `pathContains` is a literal
   substring, `search` matches ID, method, path, provider, or event type (ASCII case-insensitive),
-  and `hasError` reflects the presence of a recorded proxy error.
-- `inspectRequest(id, { raw })` returns `{ ok: true, request }` or
+  and `hasError` reflects the presence of a recorded proxy error. Each item carries `flagged`,
+  and `flaggedFirst: true` lists flagged captures before the rest (it cannot be combined with a
+  `before` cursor, which pages in timestamp order).
+- `setRequestFlag(id, flagged)` flags or unflags a capture for the agent and returns
+  `{ ok: true, flagged }` or `{ ok: false, error: { code: 'REQUEST_NOT_FOUND' | 'OPERATION_FAILED', message } }`.
+  Only the dashboard calls it; MCP tools never set flags.
+- `inspectRequest(id, { raw })` returns `{ ok: true, request }` (including `flagged`) or
   `{ ok: false, error: { code: 'REQUEST_NOT_FOUND', message } }`.
 - `clearTraffic({ olderThanMinutes })` returns `{ deletedCount }` for rows strictly older than
   the cutoff. Calling `clearTraffic()` deletes all rows. An adapter must handle any user
@@ -226,16 +231,16 @@ See [Configuration](CONFIGURATION.md) for defaults, environment variables, and p
 
 SQLite uses WAL mode. Pending migrations acquire a write transaction and advance
 `PRAGMA user_version` only when the schema changes commit. An up-to-date database needs no
-migration write lock. Schema version 1 creates the `requests` table:
+migration write lock. Schema version 1 creates the `requests` table; version 2 adds `flagged`:
 
-| SQLite type          | Columns                                                                                                     |
-| -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `TEXT PRIMARY KEY`   | `id`                                                                                                        |
-| `TEXT NOT NULL`      | `method`, `path`, `raw_query`, `request_headers_json`                                                       |
-| `TEXT` (nullable)    | `provider`, `event_type`, `response_headers_json`, `error_message`, `replayed_from_id`                      |
-| `INTEGER NOT NULL`   | `timestamp`, `request_body_size`, `request_body_truncated`, `response_body_size`, `response_body_truncated` |
-| `INTEGER` (nullable) | `response_status`, `duration_ms`                                                                            |
-| `BLOB` (nullable)    | `request_body`, `response_body`                                                                             |
+| SQLite type          | Columns                                                                                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TEXT PRIMARY KEY`   | `id`                                                                                                                                                        |
+| `TEXT NOT NULL`      | `method`, `path`, `raw_query`, `request_headers_json`                                                                                                       |
+| `TEXT` (nullable)    | `provider`, `event_type`, `response_headers_json`, `error_message`, `replayed_from_id`                                                                      |
+| `INTEGER NOT NULL`   | `timestamp`, `request_body_size`, `request_body_truncated`, `response_body_size`, `response_body_truncated`, `flagged` (version 2, `0` or `1`, default `0`) |
+| `INTEGER` (nullable) | `response_status`, `duration_ms`                                                                                                                            |
+| `BLOB` (nullable)    | `request_body`, `response_body`                                                                                                                             |
 
 `timestamp` is Unix epoch milliseconds; `duration_ms` is elapsed milliseconds when available.
 Body sizes are original byte counts supplied by capture, and truncation flags are `0` or `1`.
@@ -243,6 +248,9 @@ When a BLOB is present, its length must equal the original size for an untruncat
 smaller for a truncated body. The repository stores supplied bytes as-is; the capture layer
 enforces `maxBodyBytes`.
 `replayed_from_id` is optional metadata, so it remains usable after retention removes the original.
+`flagged` marks a capture the user set aside for the agent (`setFlagged(id, flagged)` returns
+whether the row exists). It lives on the row, so every delete path removes it, and new captures
+and replays start unflagged. An older Kera cannot open a version 2 database.
 
 Indexes cover `timestamp`, `response_status`, `provider`, and `path`. `listSummaries()` projects
 metadata without loading headers or body BLOBs, supports a limit (default `100`), status
