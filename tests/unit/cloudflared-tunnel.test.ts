@@ -158,6 +158,31 @@ describe('CloudflaredTunnel', () => {
     expect(tunnel.getStatus()).toEqual({ state: 'idle' });
   });
 
+  it('starts again after a close that is still waiting for cloudflared to exit', async () => {
+    const first = tunnel.start(4000);
+    await Promise.resolve();
+    child.stderr.write('https://first.trycloudflare.com\nRegistered tunnel connection\n');
+    await first;
+    const closing = tunnel.close();
+    expect(tunnel.getStatus()).toEqual({ state: 'idle' });
+    const nextChild = new CloudflaredChild();
+    spawn.mockReturnValue(nextChild);
+    const second = tunnel.start(4000);
+    expect(tunnel.getStatus()).toEqual({ state: 'starting' });
+    expect(spawn).toHaveBeenCalledTimes(1);
+    child.finish(null, 'SIGTERM');
+    await closing;
+    await vi.waitFor(() => {
+      expect(spawn).toHaveBeenCalledTimes(2);
+    });
+    nextChild.stderr.write('https://second.trycloudflare.com\nRegistered tunnel connection\n');
+    expect((await second).url).toBe('https://second.trycloudflare.com');
+    expect(tunnel.getStatus()).toEqual({
+      state: 'active',
+      url: 'https://second.trycloudflare.com',
+    });
+  });
+
   it('cancels binary preparation on shutdown without spawning a tunnel', async () => {
     resolveCloudflared.mockImplementation(
       (_, signal) =>

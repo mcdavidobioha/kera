@@ -1,4 +1,5 @@
-import { copyButton, element } from './shared.js';
+import { button, copyButton, element } from './shared.js';
+import { setPublicUrl } from './tunnel-switch.js';
 
 let renderedKey;
 
@@ -42,7 +43,7 @@ function journeyStep(name, label, title, detail, lit = false) {
   return step;
 }
 
-function servicesCard(tunnelUrl, port) {
+function servicesCard(tunnelUrl, port, tunnel) {
   const intro = element(
     'p',
     "They run on the internet and can't reach this computer. Turn on a public URL, then paste it with your webhook route into the provider's webhook settings.",
@@ -67,12 +68,24 @@ function servicesCard(tunnelUrl, port) {
     element('code', command),
     '. The public URL lets anyone call every route of your app, so keep signature checks on.',
   );
+  const controls = [];
+  if (tunnel.available) {
+    const starting = tunnel.state === 'starting';
+    const turnOn = button(starting ? 'Starting…' : 'Turn on public URL', () => {
+      void setPublicUrl(true);
+    });
+    turnOn.dataset.turnOn = '';
+    turnOn.classList.add('primary');
+    turnOn.disabled = starting;
+    controls.push(turnOn);
+  }
   return stepCard(
     'services',
     1,
     'From Stripe, GitHub and other services',
     intro,
     codeRow(example, element('span')),
+    ...controls,
     codeRow(note, copyControl('Copy', command, 'tunnel-command')),
   );
 }
@@ -110,8 +123,8 @@ function localCard(proxyAddress, port) {
   );
 }
 
-export function renderFirstRun(root, { proxyAddress, targetUrl, tunnelUrl }) {
-  const key = JSON.stringify([proxyAddress, targetUrl, tunnelUrl]);
+export function renderFirstRun(root, { proxyAddress, targetUrl, tunnelUrl }, tunnel) {
+  const key = JSON.stringify([proxyAddress, targetUrl, tunnelUrl, tunnel]);
   if (key === renderedKey) return;
   renderedKey = key;
   const { host, port: targetPort } = urlParts(targetUrl);
@@ -146,6 +159,10 @@ export function renderFirstRun(root, { proxyAddress, targetUrl, tunnelUrl }) {
     ),
   );
   const card = element('div', undefined, 'first-run-card');
-  card.append(servicesCard(tunnelUrl, listenPort), localCard(proxyAddress, listenPort), watch);
+  card.append(
+    servicesCard(tunnelUrl, listenPort, tunnel),
+    localCard(proxyAddress, listenPort),
+    watch,
+  );
   root.replaceChildren(element('h1', 'Waiting for your first request'), lede, journey, card);
 }

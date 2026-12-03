@@ -95,7 +95,7 @@ type FeedOptions = {
 async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): Promise<void> {
   let runtime: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
   const tunnel =
-    options.listen && config?.tunnel
+    options.listen && config
       ? new CloudflaredTunnel(config.dataDir, (url) => runtime?.updateTunnelUrl(url))
       : undefined;
   const traffic = openTraffic(config, tunnel);
@@ -108,6 +108,24 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
   process.stdout.on('error', stop);
   let proxy: Server | undefined;
   let dashboard: Awaited<ReturnType<typeof launchDashboard>> | undefined;
+  function startTunnel() {
+    if (
+      !tunnel ||
+      !config ||
+      controller.signal.aborted ||
+      ['starting', 'active'].includes(tunnel.getStatus().state)
+    ) {
+      return;
+    }
+    void tunnel.start(config.listenPort).then(
+      ({ url }) => {
+        console.error(`Public webhook URL: ${url}`);
+      },
+      // A failed start reports itself through the tunnel, and turning the tunnel off rejects a
+      // pending start on purpose.
+      () => undefined,
+    );
+  }
   try {
     const initial = traffic.service.listRequests({ limit: feedLimit });
     let heading = 'Kera traffic monitor';
@@ -127,6 +145,7 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
               dataDir: traffic.dataDir,
               maxStoredRequests: traffic.maxStoredRequests,
             }),
+            { dataDir: traffic.dataDir, stopSelf: stop },
           );
         } catch (error) {
           if (options.explicitPort) throw error;
@@ -149,6 +168,13 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
           dataDir: config.dataDir,
         },
         stop,
+        tunnel && {
+          state: () => tunnel.getStatus().state,
+          start: startTunnel,
+          stop: () => {
+            void tunnel.close();
+          },
+        },
       );
       if (stopped()) return;
       heading = `Kera listening on ${address} → ${terminalText(redactUrl(config.targetUrl))}`;
@@ -158,18 +184,7 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
         console.error(`Kera dashboard: ${dashboard.url}`);
         openBrowser(dashboard.url, { noOpen: options.noOpen });
       }
-      if (tunnel) {
-        void tunnel.start(config.listenPort).then(
-          ({ url }) => {
-            console.error(`Public webhook URL: ${url}`);
-          },
-          () => {
-            if (!controller.signal.aborted && tunnel.getStatus().state !== 'failed') {
-              console.error('Kera could not start cloudflared. Check the tunnel configuration.');
-            }
-          },
-        );
-      }
+      if (tunnel && config.tunnel) startTunnel();
     } else {
       console.error('Kera traffic monitor is ready.');
     }

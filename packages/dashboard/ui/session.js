@@ -1,39 +1,117 @@
-import { api, byId, copyIconButton, element, mutation, notice } from './shared.js';
+import { api, button, byId, copyIconButton, element, mutation, notice } from './shared.js';
 
 const format = (value) => value.toLocaleString('en-US');
+const names = { listen: 'Proxy', mcp: 'MCP server', ui: 'Dashboard' };
+const stopMessages = {
+  STOP_TIMEOUT: 'Kera asked it to stop, but it is still shutting down. Check kera status.',
+  STOP_UNAVAILABLE: 'Kera could not reach that process. Check kera status.',
+};
+const stoppedMessage = 'Kera stopped. Start it again with kera listen or kera ui.';
 let renderedKey;
+let runtimeSupported = true;
+let loadCount = 0;
 
-export function renderSession(context, total) {
-  const key = JSON.stringify([context, total]);
+export function renderSession(context, total, flagged) {
+  const key = JSON.stringify([context, total, flagged]);
   if (key === renderedKey) return;
   renderedKey = key;
   const where = context.dataDir ? ` · ${context.dataDir}` : '';
   byId('session-count').textContent =
     `${format(total)} of ${format(context.maxStoredRequests)} kept${where}`;
+  const flaggedLine = byId('session-flagged');
+  flaggedLine.hidden = flagged === 0;
+  flaggedLine.textContent = `${format(flagged)} flagged for your agent`;
   byId('session-limit').textContent =
     `Kera keeps the newest ${format(context.maxStoredRequests)} requests. ` +
     'Change it with --max-requests.';
-  const local = byId('session-local');
-  if (context.tunnelUrl && context.proxyAddress) {
-    const address = `http://${context.proxyAddress}`;
-    const line = element('div', undefined, 'session-address');
-    line.append(
-      element('code', address),
-      copyIconButton('Copy local address', () => address),
+}
+
+function addressLine(url, copyLabel) {
+  const line = element('div', undefined, 'running-address');
+  line.append(element('code', url));
+  if (copyLabel) line.append(copyIconButton(copyLabel, () => url));
+  return line;
+}
+
+function runningRow(instance, refresh) {
+  const name = names[instance.mode];
+  const row = element('li', undefined, 'running-row');
+  const head = element('div', undefined, 'running-head');
+  const stop = button('Stop', async () => {
+    const question =
+      instance.mode === 'mcp'
+        ? 'Stop the MCP server? Your editor loses its Kera tools until it restarts the server.'
+        : instance.current
+          ? 'Stop this Kera process? This page stops working.'
+          : `Stop this Kera ${name.toLowerCase()}?`;
+    if (!window.confirm(question)) return;
+    stop.disabled = true;
+    try {
+      const result = await api(
+        `/api/instances/${instance.pid}/stop`,
+        mutation('POST', { confirm: true }, { 'X-Kera-Confirm': 'stop' }),
+      );
+      if (result.current) showStopped();
+      else await refresh();
+    } catch (error) {
+      notice('announcement', stopMessages[error.result?.error?.code] ?? error.message, true);
+      stop.disabled = false;
+    }
+  });
+  stop.setAttribute('aria-label', `Stop ${name}`);
+  head.append(element('strong', instance.current ? `${name} (this page)` : name), stop);
+  row.append(head);
+  if (instance.mode === 'listen') {
+    row.append(
+      addressLine(instance.proxyUrl, 'Copy local address'),
+      element('span', 'Local address, for curl and tools on this machine', 'muted small'),
     );
-    local.replaceChildren(
-      element('strong', 'Local address'),
-      line,
-      element('span', 'For curl and tools on this machine', 'muted small'),
-    );
+    if (instance.dashboardUrl) {
+      row.append(element('span', `Dashboard ${instance.dashboardUrl}`, 'muted small'));
+    }
   } else {
-    local.replaceChildren();
+    row.append(addressLine(instance.mode === 'mcp' ? instance.proxyUrl : instance.dashboardUrl));
+  }
+  return row;
+}
+
+function showStopped() {
+  const panel = byId('session-panel');
+  panel.removeAttribute('aria-labelledby');
+  panel.setAttribute('aria-label', 'Session');
+  panel.replaceChildren(element('p', stoppedMessage));
+  notice('announcement', stoppedMessage);
+}
+
+async function loadInstances() {
+  if (!runtimeSupported) return;
+  const section = byId('session-running');
+  const list = byId('running-list');
+  const current = ++loadCount;
+  if (list.childElementCount === 0) {
+    section.hidden = false;
+    list.replaceChildren(element('li', 'Checking…', 'muted small'));
+  }
+  try {
+    const { instances } = await api('/api/instances');
+    if (current !== loadCount) return;
+    list.replaceChildren(...instances.map((instance) => runningRow(instance, loadInstances)));
+    section.hidden = instances.length === 0;
+  } catch (error) {
+    if (current !== loadCount) return;
+    if (error.result?.error?.code === 'NOT_FOUND') {
+      runtimeSupported = false;
+      section.hidden = true;
+      return;
+    }
+    list.replaceChildren(element('li', 'Could not list running Kera processes.', 'muted small'));
   }
 }
 
 function openSessionPanel() {
   byId('session-panel').hidden = false;
   byId('session-button').setAttribute('aria-expanded', 'true');
+  void loadInstances();
 }
 
 function closeSessionPanel({ restoreFocus = false } = {}) {

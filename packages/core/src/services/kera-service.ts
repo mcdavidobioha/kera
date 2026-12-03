@@ -59,7 +59,13 @@ export class KeraService {
   constructor(
     private readonly repository: Pick<
       RequestRepository,
-      'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan' | 'count' | 'setFlagged'
+      | 'listSummaries'
+      | 'getById'
+      | 'deleteAll'
+      | 'deleteOlderThan'
+      | 'count'
+      | 'countFlagged'
+      | 'setFlagged'
     > &
       Partial<Pick<RequestRepository, 'insert' | 'getTrafficVersion' | 'subscribeToCaptures'>>,
     config: Pick<KeraConfig, 'redactionPolicy'> &
@@ -133,6 +139,10 @@ export class KeraService {
 
   countRequests(): number {
     return this.repository.count();
+  }
+
+  countFlaggedRequests(): number {
+    return this.repository.countFlagged();
   }
 
   inspectRequest(id: string, options: { raw?: boolean } = {}): InspectRequestResult {

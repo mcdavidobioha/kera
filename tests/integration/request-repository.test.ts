@@ -383,6 +383,19 @@ describe('capture flags', () => {
     expect(repository.getById('a')?.flagged).toBe(false);
   });
 
+  it('counts flagged captures', () => {
+    const repository = new RequestRepository(connect(), 10);
+    expect(repository.countFlagged()).toBe(0);
+    for (const id of ['a', 'b', 'c']) repository.insert(record(id));
+    repository.setFlagged('a', true);
+    repository.setFlagged('b', true);
+    expect(repository.countFlagged()).toBe(2);
+    repository.setFlagged('a', false);
+    expect(repository.countFlagged()).toBe(1);
+    repository.deleteAll();
+    expect(repository.countFlagged()).toBe(0);
+  });
+
   it('reports a missing id without creating a flag', () => {
     const repository = new RequestRepository(connect(), 10);
     repository.insert(record('a'));

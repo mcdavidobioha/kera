@@ -231,6 +231,13 @@ export class RequestRepository {
     return z.object({ total: z.number().int() }).parse(row).total;
   }
 
+  countFlagged(): number {
+    const row = this.database
+      .prepare('SELECT COUNT(*) AS total FROM requests WHERE flagged = 1')
+      .get();
+    return z.object({ total: z.number().int() }).parse(row).total;
+  }
+
   deleteAll(): number {
     return this.database.prepare('DELETE FROM requests').run().changes;
   }

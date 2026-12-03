@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { copyIconButton, element } from './shared.js';
+import { setPublicUrl } from './tunnel-switch.js';
 
 let renderedKey;
 
@@ -21,8 +22,25 @@ function badge(label, iconName, title) {
 
 // The pill shows the one address that can work: a public URL hides the local one, because
 // services on the internet cannot reach 127.0.0.1.
-export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }) {
-  const key = JSON.stringify([proxyAddress, targetUrl, tunnelUrl]);
+function publicSwitch(tunnel, on) {
+  const starting = tunnel.state === 'starting';
+  const control = element('button', undefined, 'public-switch');
+  control.type = 'button';
+  control.setAttribute('role', 'switch');
+  control.setAttribute('aria-checked', String(on));
+  control.setAttribute('aria-label', 'Public URL');
+  control.disabled = starting;
+  if (starting) control.setAttribute('aria-busy', 'true');
+  control.append(icon('globe', 14), starting ? 'Starting…' : 'Public URL');
+  control.addEventListener('click', () => void setPublicUrl(!on));
+  return control;
+}
+
+const switchAfterDivider = (tunnel, on) =>
+  tunnel.available ? [element('span', undefined, 'pill-divider'), publicSwitch(tunnel, on)] : [];
+
+export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }, tunnel) {
+  const key = JSON.stringify([proxyAddress, targetUrl, tunnelUrl, tunnel]);
   if (key === renderedKey) return;
   renderedKey = key;
   const port = targetUrl ? targetPort(targetUrl) : null;
@@ -40,6 +58,7 @@ export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }) 
       address(tunnelUrl),
       copyIconButton('Copy public URL', () => tunnelUrl),
       ...toApp,
+      ...switchAfterDivider(tunnel, true),
     );
   } else if (proxyAddress) {
     const local = `http://${proxyAddress}`;
@@ -49,10 +68,19 @@ export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }) 
       address(local),
       copyIconButton('Copy local address', () => local),
       ...toApp,
+      ...switchAfterDivider(tunnel, false),
     );
   } else if (targetUrl) {
     pill.dataset.reach = 'app-only';
-    pill.replaceChildren(element('span', 'Your app', 'pill-target'), address(targetUrl));
+    pill.replaceChildren(
+      element('span', 'Your app', 'pill-target'),
+      address(targetUrl),
+      ...switchAfterDivider(tunnel, false),
+    );
+  } else if (tunnel.available) {
+    // A standalone dashboard with no app of its own can still control another process's tunnel.
+    pill.dataset.reach = 'switch-only';
+    pill.replaceChildren(publicSwitch(tunnel, false));
   } else {
     delete pill.dataset.reach;
     pill.replaceChildren();

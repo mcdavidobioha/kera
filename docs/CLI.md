@@ -126,6 +126,9 @@ kera restart --all
 `stop --port` matches either a proxy or a dashboard port. With no selector, `stop` proceeds
 only if one instance is running. Use `--all` to stop multiple instances deliberately.
 
+The dashboard's Session panel can stop the same instances with a **Stop** button; it uses the
+same control channel as `kera stop`.
+
 Kera asks the registered process to run its usual shutdown, which closes its listeners,
 tunnel, and database. The command waits up to three seconds after requesting shutdown.
 If the process is still draining, `stop` exits nonzero; it does not force-kill it. Captures
@@ -171,6 +174,8 @@ use newline-delimited JSON (one summary for each new capture). Startup and tunne
 are written to stderr. `kera listen` enables tunneling only with `--tunnel`; `KERA_TUNNEL`
 applies to the MCP server. `--tunnel` requires a `127.0.0.1` listener. Kera sets up
 `cloudflared` automatically; see [configuration](CONFIGURATION.md) for optional overrides.
+The dashboard's Public URL switch can also start and stop this tunnel while `kera listen` runs,
+without `--tunnel`; `kera restart` still restarts with the launch flags only.
 The tunnel exposes the HTTP application proxy; see [public tunnel exposure](SECURITY.md#public-tunnels).
 
 ## Inspect and replay a capture

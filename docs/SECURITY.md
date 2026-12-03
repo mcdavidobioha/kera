@@ -92,13 +92,55 @@ Flagging lets the person at the dashboard mark a capture for the coding agent.
   such a database with "requires a newer version of Kera", so update `kera-mcp` and
   `kera-terminal` together.
 
+### Stopping Kera processes from the dashboard
+
+- The Session panel lists only instances registered in the dashboard's own data directory, with
+  the same public view as `kera status` and `get_status`: PID, mode, local proxy and dashboard
+  URLs, the redacted target and the public tunnel URL. It never shows the data directory path
+  or control keys.
+- `POST /api/instances/<pid>/stop` needs the usual `Host`, `Origin` and `X-Kera-UI: 1` checks,
+  plus `X-Kera-Confirm: stop` and the JSON body `{"confirm": true}` (strict, 1 KiB cap). The
+  browser asks for confirmation first. A cross-site page cannot send these headers because the
+  server grants no CORS.
+- Kera stops a process only through the registry's authenticated loopback control channel,
+  exactly like `kera stop`: it never sends a signal to a PID, and a stale or forged entry is
+  ignored. A PID that is not a live entry gets 404.
+- Stopping the process that serves the dashboard sends the reply first, then runs that
+  process's normal graceful shutdown (proxy, tunnel, dashboard, database).
+- Stopping an MCP server ends the editor's Kera tools until the editor restarts it; the
+  confirmation says so.
+- Anyone who can reach the loopback dashboard port could already run `kera stop` as the same
+  user, so this adds no new privilege; it adds a browser path to it, guarded as above.
+
+### Public URL switch
+
+- `POST /api/tunnel` with `{"enabled": true}` starts a Cloudflare Quick Tunnel to the proxy. It
+  needs the usual `Host`, `Origin` and `X-Kera-UI: 1` checks plus `X-Kera-Confirm: public`; the
+  browser asks first. `{"enabled": false}` needs no confirmation because it only reduces
+  exposure. Bodies are strict and capped at 1 KiB.
+- The dashboard reaches the tunnel's owner only through the registry's authenticated loopback
+  control channel. Each command's proof is bound to its own action, so a captured stop or status
+  proof cannot start a tunnel. Nothing is sent to a PID.
+- A standalone dashboard controls a tunnel only when exactly one `kera listen` with a proxy is
+  registered; otherwise the switch is hidden.
+- Only a proxy on `127.0.0.1` can be tunneled; the tunnel's origin is always Kera's loopback
+  listener.
+- While the tunnel is on, anyone with the link can call every route of the app; the confirmation
+  and a persistent warning bar say so. Cloudflared output never reaches the browser; failures
+  show fixed text.
+- Anyone able to reach the loopback dashboard port could already start a tunnel with
+  `kera listen --tunnel`; this adds a guarded browser path.
+
 ## Local process control
 
 `kera status`, `kera stop`, and the MCP process tools are scoped to the current Kera data
 directory. The registry stores private per-instance credentials that are never included in
 status or tool output. Stop requests authenticate to a loopback control listener and cannot
 send termination signals to arbitrary numeric PIDs. `stop_server` requires confirmation and
-excludes its own MCP session unless explicitly included.
+excludes its own MCP session unless explicitly included. The dashboard can stop instances
+through the same channel; see
+[Stopping Kera processes from the dashboard](#stopping-kera-processes-from-the-dashboard)
+and [Public URL switch](#public-url-switch).
 
 ## Inspection redaction
 

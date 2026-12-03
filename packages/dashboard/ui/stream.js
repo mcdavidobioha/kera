@@ -100,7 +100,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal, onConne
       if (fromStream && paused) return;
       replayEnabled = result.replayEnabled;
       total = result.total;
-      onTotal(total);
+      onTotal(total, result.flagged);
       const fresh = result.requests;
       // A full newest page keeps the older pages already loaded; a short one is the whole store.
       const older = reset || fresh.length < PAGE_SIZE ? [] : olderThanPage(loaded, fresh);

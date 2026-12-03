@@ -541,6 +541,7 @@ byId('agent-flag').addEventListener('change', async (event) => {
       checkbox.checked = flagged;
       notice('inspect-message', '');
     }
+    document.dispatchEvent(new CustomEvent('kera:flag-changed', { detail: { flagged } }));
   } catch {
     if (selectedId === id) {
       checkbox.checked = !flagged;

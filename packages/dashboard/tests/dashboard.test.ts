@@ -12,7 +12,9 @@ import {
   KeraService,
   loadConfig,
   openDatabase,
+  registerRuntimeInstance,
   RequestRepository,
+  type RuntimeTunnelControl,
   startProxyServer,
 } from '@kera-internal/core';
 import { EventSource } from 'eventsource';
@@ -74,6 +76,7 @@ async function setup({
   context,
   retention = 1000,
   seed = true,
+  runtime,
 }: {
   target?: string;
   raw?: boolean;
@@ -82,6 +85,7 @@ async function setup({
   context?: DashboardContext;
   retention?: number;
   seed?: boolean;
+  runtime?: { stopSelf: () => void; tunnel?: RuntimeTunnelControl };
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
@@ -137,9 +141,25 @@ async function setup({
   const dashboard = await startDashboard(service, {
     port: socket.port,
     ...(context ? { context } : {}),
+    ...(runtime ? { runtime: { dataDir: dir, stopSelf: runtime.stopSelf } } : {}),
   });
   cleanup.push(() => dashboard.close());
-  return { ...dashboard, dir, repository };
+  let registration: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
+  if (runtime) {
+    registration = await registerRuntimeInstance(
+      dir,
+      {
+        mode: runtime.tunnel ? 'listen' : 'ui',
+        listenHost: host,
+        listenPort: runtime.tunnel ? 4100 : socket.port,
+        uiPort: socket.port,
+      },
+      runtime.stopSelf,
+      runtime.tunnel,
+    );
+    cleanup.push(() => registration?.close());
+  }
+  return { ...dashboard, dir, repository, registration };
 }
 
 function mutation(
@@ -953,9 +973,7 @@ it('switches the pill from the local address to the public URL when a tunnel bec
   expect(pill?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy public URL');
   button('#session-button')?.click();
   const panel = document.querySelector<HTMLElement>('#session-panel');
-  expect(panel?.textContent).toContain('Local address');
-  expect(panel?.textContent).toContain('http://127.0.0.1:4100');
-  expect(panel?.textContent).toContain('For curl and tools on this machine');
+  expect(panel?.textContent).not.toContain('Local address');
 });
 
 it('moves between request tabs with the arrow keys and links them to the list', async () => {
@@ -1057,12 +1075,15 @@ it('opens the Session panel with stored count and clears traffic after confirmat
   session?.click();
   expect(panel?.hidden).toBe(false);
   expect(session?.getAttribute('aria-expanded')).toBe('true');
-  expect(panel?.querySelector('h2')?.textContent).toBe('Stored traffic');
+  expect(panel?.querySelector('#session-title')?.textContent).toBe('Stored traffic');
   expect(panel?.textContent).toContain('1 of 500 kept · ~/.kera');
   expect(panel?.textContent).toContain(
     'Kera keeps the newest 500 requests. Change it with --max-requests.',
   );
   expect(panel?.textContent).not.toContain('Local address');
+  await expect
+    .poll(() => document.querySelector<HTMLElement>('#session-running')?.hidden)
+    .toBe(true);
 
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   expect(panel?.hidden).toBe(true);
@@ -1818,4 +1839,605 @@ it('shows the saved state and clears an old error after a successful flag', asyn
   await expect.poll(() => checkbox.checked).toBe(true);
   expect(message.textContent).toBe('');
   expect(message.hidden).toBe(true);
+});
+
+const stopHeaders = { 'X-Kera-Confirm': 'stop' };
+
+it('lists registered Kera processes and marks this one', async () => {
+  const { url, dir } = await setup({ runtime: { stopSelf: vi.fn() } });
+  const response = await fetch(`${url}/api/instances`);
+  expect(response.status).toBe(200);
+  const text = await response.text();
+  expect(text).not.toContain(dir);
+  expect(text).not.toMatch(/"(dataDir|key)"/);
+  const { instances } = z
+    .object({
+      instances: z.array(
+        z.object({
+          pid: z.number(),
+          mode: z.string(),
+          dashboardUrl: z.string().nullable(),
+          current: z.boolean(),
+        }),
+      ),
+    })
+    .parse(JSON.parse(text));
+  expect(instances).toEqual([{ pid: process.pid, mode: 'ui', dashboardUrl: url, current: true }]);
+});
+
+it('stops its own process only after replying', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const response = await fetch(
+    `${url}/api/instances/${String(process.pid)}/stop`,
+    mutation(url, 'POST', { confirm: true }, stopHeaders),
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true, state: 'stopping', current: true });
+  await vi.waitFor(() => {
+    expect(stopSelf).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('requires the stop confirmation header and body', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const stop = `${url}/api/instances/${String(process.pid)}/stop`;
+  const statuses = [
+    (await fetch(stop, mutation(url, 'POST', { confirm: true }))).status,
+    (await fetch(stop, mutation(url, 'POST', {}, stopHeaders))).status,
+    (await fetch(stop, mutation(url, 'POST', { confirm: true, extra: 1 }, stopHeaders))).status,
+    (await fetch(stop, { ...mutation(url, 'POST', {}, stopHeaders), body: '{' })).status,
+  ];
+  expect(statuses).toEqual([400, 400, 400, 400]);
+  expect(stopSelf).not.toHaveBeenCalled();
+});
+
+it('rejects instance routes from other origins, hosts or without the UI header', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const stop = `${url}/api/instances/${String(process.pid)}/stop`;
+  const body = JSON.stringify({ confirm: true });
+  const statuses = [
+    (await fetch(stop, mutation('https://example.test', 'POST', { confirm: true }, stopHeaders)))
+      .status,
+    (await fetch(stop, { method: 'POST', headers: { 'X-Kera-UI': '1', ...stopHeaders }, body }))
+      .status,
+    (await fetch(stop, { method: 'POST', headers: { Origin: url, ...stopHeaders }, body })).status,
+    (
+      await fetch(
+        stop,
+        mutation(url.replace(host, 'localhost'), 'POST', { confirm: true }, stopHeaders),
+      )
+    ).status,
+  ];
+  expect(statuses).toEqual([403, 403, 403, 403]);
+  const foreign = await new Promise<number | undefined>((resolve, reject) => {
+    get(`${url}/api/instances`, { headers: { Host: 'attacker.test' } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  expect(foreign).toBe(403);
+  expect(stopSelf).not.toHaveBeenCalled();
+});
+
+it('answers 404 for a PID that is not a live registry entry', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const child = (await import('node:child_process')).spawn(
+    process.execPath,
+    ['-e', 'setInterval(()=>{},1000)'],
+    { stdio: 'ignore' },
+  );
+  cleanup.push(() => {
+    child.kill();
+  });
+  const stop = (pid: string) =>
+    fetch(
+      `${url}/api/instances/${pid}/stop`,
+      mutation(url, 'POST', { confirm: true }, stopHeaders),
+    );
+  const missing = await stop(String(child.pid));
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toMatchObject({
+    ok: false,
+    error: {
+      code: 'INSTANCE_NOT_FOUND',
+      message: 'No responding Kera process has that PID. Check kera status.',
+    },
+  });
+  expect(child.exitCode).toBeNull();
+  expect(() => process.kill(child.pid ?? 0, 0)).not.toThrow();
+  for (const pid of ['0', '-1', 'abc', '99999999999']) expect((await stop(pid)).status).toBe(400);
+  expect(stopSelf).not.toHaveBeenCalled();
+});
+
+it('hides instance routes without runtime settings', async () => {
+  const { url } = await setup();
+  expect((await fetch(`${url}/api/instances`)).status).toBe(404);
+  expect(
+    (
+      await fetch(
+        `${url}/api/instances/${String(process.pid)}/stop`,
+        mutation(url, 'POST', { confirm: true }, stopHeaders),
+      )
+    ).status,
+  ).toBe(404);
+});
+
+it('reports the flagged count with the request list', async () => {
+  const { url } = await setup();
+  const count = async () =>
+    z.object({ flagged: z.number() }).parse(await (await fetch(`${url}/api/requests`)).json())
+      .flagged;
+  expect(await count()).toBe(0);
+  await fetch(`${url}/api/requests/signed/flag`, mutation(url, 'POST', { flagged: true }));
+  expect(await count()).toBe(1);
+});
+
+function allowLocalOrigin(window: object, url: string) {
+  const calls: string[] = [];
+  const stubs: { post?: Response } = {};
+  // happy-dom sends no Origin header, which the dashboard's same-origin check requires.
+  Object.defineProperty(window, 'fetch', {
+    value: (input: string, init: RequestInit = {}) => {
+      calls.push(`${init.method ?? 'GET'} ${input}`);
+      if (init.method === 'POST' && stubs.post) return Promise.resolve(stubs.post);
+      return fetch(new URL(input, url), {
+        ...(init.method === undefined ? {} : { method: init.method }),
+        ...(init.body === undefined ? {} : { body: init.body }),
+        headers: { ...(init.headers as Record<string, string>), Origin: url },
+      });
+    },
+  });
+  return { calls, stubs };
+}
+
+async function openSession(options: Parameters<typeof setup>[0] = {}) {
+  const { url, ...rest } = await setup({ context: headerContext, ...options });
+  const opened = await openDashboard(url);
+  const window = opened.document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => true);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  const { calls, stubs } = allowLocalOrigin(window, url);
+  const rows = () =>
+    [...opened.document.querySelectorAll('#running-list .running-row')].map((row) =>
+      row.textContent.replace(/\s+/g, ' ').trim(),
+    );
+  return { ...opened, ...rest, url, confirm, calls, stubs, rows };
+}
+
+it('lists running processes when the Session panel opens', async () => {
+  const { button, document, calls, rows } = await openSession({
+    runtime: { stopSelf: vi.fn() },
+  });
+  expect(calls.filter((call) => call.includes('/api/instances'))).toEqual([]);
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  expect(rows()[0]).toContain('Dashboard (this page)');
+  expect(rows()[0]).toContain('http://127.0.0.1:');
+  expect(document.querySelector<HTMLElement>('#session-running')?.hidden).toBe(false);
+  expect(button('#running-list button[aria-label="Stop Dashboard"]')).not.toBeNull();
+  expect(calls.filter((call) => call.includes('/api/instances'))).toEqual(['GET /api/instances']);
+});
+
+it('asks before stopping and refreshes the list', async () => {
+  const { button, calls, confirm, rows } = await openSession({ runtime: { stopSelf: vi.fn() } });
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  confirm.mockReturnValueOnce(false);
+  button('#running-list button')?.click();
+  expect(confirm).toHaveBeenCalledWith('Stop this Kera process? This page stops working.');
+  expect(calls.some((call) => call.startsWith('POST'))).toBe(false);
+});
+
+it('warns that stopping the MCP server removes the editor tools', async () => {
+  const { url, dir } = await setup({ runtime: { stopSelf: vi.fn() } });
+  const mcp = await registerRuntimeInstance(
+    dir,
+    { mode: 'mcp', listenHost: host, listenPort: 4999 },
+    vi.fn(),
+  );
+  cleanup.push(() => mcp.close());
+  const { document, button } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => false);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  allowLocalOrigin(window, url);
+  button('#session-button')?.click();
+  await expect.poll(() => document.querySelectorAll('#running-list .running-row').length).toBe(2);
+  button('#running-list button[aria-label="Stop MCP server"]')?.click();
+  expect(confirm).toHaveBeenCalledWith(
+    'Stop the MCP server? Your editor loses its Kera tools until it restarts the server.',
+  );
+});
+
+it('shows that Kera stopped after stopping this pages process', async () => {
+  const stopSelf = vi.fn();
+  const { button, document, rows } = await openSession({ runtime: { stopSelf } });
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  button('#running-list button')?.click();
+  const text = 'Kera stopped. Start it again with kera listen or kera ui.';
+  await expect.poll(() => document.querySelector('#session-panel')?.textContent).toBe(text);
+  expect(document.querySelector('#announcement')?.textContent).toContain(text);
+  await vi.waitFor(() => {
+    expect(stopSelf).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('explains a stop that timed out and keeps the row', async () => {
+  const { button, document, stubs, rows } = await openSession({
+    runtime: { stopSelf: vi.fn() },
+  });
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  stubs.post = Response.json(
+    { ok: false, error: { code: 'STOP_TIMEOUT', message: 'ignored' } },
+    { status: 504 },
+  );
+  button('#running-list button')?.click();
+  await expect
+    .poll(() => document.querySelector('#announcement')?.textContent)
+    .toContain('Kera asked it to stop, but it is still shutting down. Check kera status.');
+  expect(rows()).toHaveLength(1);
+  expect(button('#running-list button')?.disabled).toBe(false);
+});
+
+it('hides Running now without runtime support', async () => {
+  const { button, document, calls } = await openSession();
+  button('#session-button')?.click();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  await vi.waitFor(() => {
+    expect(document.querySelector<HTMLElement>('#session-running')?.hidden).toBe(true);
+  });
+});
+
+it('shows the flagged count', async () => {
+  const { button, document, repository } = await openSession();
+  const line = document.querySelector<HTMLElement>('#session-flagged');
+  button('#session-button')?.click();
+  expect(line?.hidden).toBe(true);
+  repository.setFlagged('signed', true);
+  repository.insert(requestRecord({ id: 'later', timestamp: Date.now() + 5 }));
+  await expect.poll(() => line?.hidden).toBe(false);
+  expect(line?.textContent).toBe('1 flagged for your agent');
+});
+
+function fakeTunnelControl(state: ReturnType<RuntimeTunnelControl['state']> = 'idle') {
+  const calls: string[] = [];
+  const control: RuntimeTunnelControl & { current: typeof state } = {
+    current: state,
+    state: () => control.current,
+    start: () => calls.push('start'),
+    stop: () => calls.push('stop'),
+  };
+  return { control, calls };
+}
+
+const tunnelHeaders = { 'X-Kera-Confirm': 'public' };
+const tunnelStatus = z.object({
+  available: z.boolean(),
+  state: z.enum(['off', 'starting', 'on', 'failed']),
+  url: z.string().nullable(),
+});
+
+it('reports tunnel state through the dashboard', async () => {
+  const { control } = fakeTunnelControl();
+  const { url, registration } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const read = async () => tunnelStatus.parse(await (await fetch(`${url}/api/tunnel`)).json());
+  expect(await read()).toEqual({ available: true, state: 'off', url: null });
+  control.current = 'starting';
+  expect((await read()).state).toBe('starting');
+  control.current = 'failed';
+  expect((await read()).state).toBe('failed');
+  control.current = 'active';
+  registration?.updateTunnelUrl('https://fixture.trycloudflare.com');
+  expect(await read()).toEqual({
+    available: true,
+    state: 'on',
+    url: 'https://fixture.trycloudflare.com',
+  });
+});
+
+it('starts and stops the tunnel from the dashboard', async () => {
+  const { control, calls } = fakeTunnelControl();
+  const { url } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const post = (enabled: boolean, headers = {}) =>
+    fetch(`${url}/api/tunnel`, mutation(url, 'POST', { enabled }, headers));
+  const on = await post(true, tunnelHeaders);
+  expect(on.status).toBe(200);
+  expect(await on.json()).toEqual({ ok: true });
+  expect((await post(false)).status).toBe(200);
+  await vi.waitFor(() => {
+    expect(calls).toEqual(['start', 'stop']);
+  });
+});
+
+it('requires confirmation to turn the public URL on', async () => {
+  const { control, calls } = fakeTunnelControl();
+  const { url } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const tunnel = `${url}/api/tunnel`;
+  const statuses = [
+    (await fetch(tunnel, mutation(url, 'POST', { enabled: true }))).status,
+    (await fetch(tunnel, mutation(url, 'POST', {}, tunnelHeaders))).status,
+    (await fetch(tunnel, mutation(url, 'POST', { enabled: true, extra: 1 }, tunnelHeaders))).status,
+    (await fetch(tunnel, { ...mutation(url, 'POST', {}, tunnelHeaders), body: '{' })).status,
+  ];
+  expect(statuses).toEqual([400, 400, 400, 400]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(calls).toEqual([]);
+});
+
+it('rejects tunnel routes from other origins, hosts or without the UI header', async () => {
+  const { control, calls } = fakeTunnelControl();
+  const { url } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const body = JSON.stringify({ enabled: true });
+  const tunnel = `${url}/api/tunnel`;
+  const statuses = [
+    (
+      await fetch(
+        tunnel,
+        mutation('https://example.test', 'POST', { enabled: true }, tunnelHeaders),
+      )
+    ).status,
+    (await fetch(tunnel, { method: 'POST', headers: { 'X-Kera-UI': '1', ...tunnelHeaders }, body }))
+      .status,
+    (await fetch(tunnel, { method: 'POST', headers: { Origin: url, ...tunnelHeaders }, body }))
+      .status,
+    (
+      await fetch(
+        tunnel,
+        mutation(url.replace(host, 'localhost'), 'POST', { enabled: true }, tunnelHeaders),
+      )
+    ).status,
+  ];
+  expect(statuses).toEqual([403, 403, 403, 403]);
+  const foreign = await new Promise<number | undefined>((resolve, reject) => {
+    get(tunnel, { headers: { Host: 'attacker.test' } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  expect(foreign).toBe(403);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(calls).toEqual([]);
+});
+
+it('hides the switch when no single proxy owns a tunnel', async () => {
+  const none = await setup({ runtime: { stopSelf: vi.fn() } });
+  expect(tunnelStatus.parse(await (await fetch(`${none.url}/api/tunnel`)).json())).toEqual({
+    available: false,
+    state: 'off',
+    url: null,
+  });
+  const { control, calls } = fakeTunnelControl();
+  const two = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const second = await registerRuntimeInstance(
+    two.dir,
+    { mode: 'listen', listenHost: host, listenPort: 4101 },
+    vi.fn(),
+    fakeTunnelControl().control,
+  );
+  cleanup.push(() => second.close());
+  expect(tunnelStatus.parse(await (await fetch(`${two.url}/api/tunnel`)).json()).available).toBe(
+    false,
+  );
+  for (const { url } of [none, two]) {
+    const response = await fetch(
+      `${url}/api/tunnel`,
+      mutation(url, 'POST', { enabled: true }, tunnelHeaders),
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: { code: 'TUNNEL_UNAVAILABLE' },
+    });
+  }
+  expect(calls).toEqual([]);
+});
+
+it('hides tunnel routes without runtime settings', async () => {
+  const { url } = await setup();
+  expect((await fetch(`${url}/api/tunnel`)).status).toBe(404);
+  expect(
+    (await fetch(`${url}/api/tunnel`, mutation(url, 'POST', { enabled: true }, tunnelHeaders)))
+      .status,
+  ).toBe(404);
+});
+
+async function openTunnelDashboard(withTunnel = true) {
+  const { control, calls: controlCalls } = fakeTunnelControl();
+  const { url, registration, repository } = await setup({
+    context: headerContext,
+    runtime: { stopSelf: vi.fn(), ...(withTunnel ? { tunnel: control } : {}) },
+  });
+  const opened = await openDashboard(url);
+  const window = opened.document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => true);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  const { calls } = allowLocalOrigin(window, url);
+  const publicSwitch = () =>
+    opened.document.querySelector<HTMLButtonElement>('#address-pill [role=switch]');
+  const turnOn = (publicUrl: string) => {
+    control.current = 'active';
+    registration?.updateTunnelUrl(publicUrl);
+  };
+  const turnOff = () => {
+    control.current = 'idle';
+    registration?.updateTunnelUrl(null);
+  };
+  return {
+    ...opened,
+    control,
+    controlCalls,
+    confirm,
+    calls,
+    publicSwitch,
+    turnOn,
+    turnOff,
+    repository,
+  };
+}
+
+const confirmText = 'Anyone with the link can call every route of your app through Kera.';
+
+it('shows a Public URL switch only when a tunnel can be controlled', async () => {
+  const { publicSwitch } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()?.getAttribute('aria-checked')).toBe('false');
+  expect(publicSwitch()?.getAttribute('aria-label')).toBe('Public URL');
+  const without = await openTunnelDashboard(false);
+  await expect.poll(() => without.document.querySelector('#address-pill code')).not.toBeNull();
+  expect(without.publicSwitch()).toBeNull();
+});
+
+it('asks before turning the public URL on', async () => {
+  const { publicSwitch, confirm, calls, controlCalls } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  confirm.mockReturnValueOnce(false);
+  publicSwitch()?.click();
+  expect(confirm).toHaveBeenCalledWith(confirmText);
+  expect(calls.some((call) => call.startsWith('POST /api/tunnel'))).toBe(false);
+  publicSwitch()?.click();
+  await vi.waitFor(() => {
+    expect(controlCalls).toEqual(['start']);
+  });
+});
+
+it('shows Starting… then the public URL and a warning bar', async () => {
+  const { publicSwitch, control, turnOn, document } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  await expect.poll(() => publicSwitch()?.textContent).toContain('Starting…');
+  expect(publicSwitch()?.disabled).toBe(true);
+  expect(publicSwitch()?.getAttribute('aria-busy')).toBe('true');
+  control.current = 'starting';
+  turnOn('https://switch.trycloudflare.com');
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect.poll(() => pill?.getAttribute('data-reach'), { timeout: 4000 }).toBe('public');
+  expect(pill?.textContent).toContain('https://switch.trycloudflare.com');
+  expect(publicSwitch()?.getAttribute('aria-checked')).toBe('true');
+  const bar = document.querySelector<HTMLElement>('#tunnel-warning');
+  expect(bar?.hidden).toBe(false);
+  expect(bar?.querySelector('strong')?.textContent).toBe('Public URL is on');
+  expect(bar?.querySelector('code')?.textContent).toBe('https://switch.trycloudflare.com');
+  expect(bar?.querySelector('.tunnel-warning-note')?.textContent).toBe(
+    "Anyone with the link can call every route of your app. Paste the URL plus your route, such as /webhooks/stripe, into your provider's webhook settings.",
+  );
+  expect(bar?.querySelector('button')?.textContent).toBe('Turn off');
+});
+
+it('turns the public URL off from the warning bar', async () => {
+  const { control, turnOn, turnOff, document, controlCalls, calls, confirm, publicSwitch } =
+    await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  confirm.mockClear();
+  control.current = 'starting';
+  turnOn('https://switch.trycloudflare.com');
+  const bar = document.querySelector<HTMLElement>('#tunnel-warning');
+  await expect.poll(() => bar?.hidden, { timeout: 4000 }).toBe(false);
+  bar?.querySelector('button')?.click();
+  await vi.waitFor(() => {
+    expect(controlCalls).toEqual(['start', 'stop']);
+  });
+  expect(confirm).not.toHaveBeenCalled();
+  expect(calls.filter((call) => call === 'POST /api/tunnel')).toHaveLength(2);
+  turnOff();
+  await expect.poll(() => bar?.hidden, { timeout: 4000 }).toBe(true);
+  expect(publicSwitch()?.getAttribute('aria-checked')).toBe('false');
+}, 15_000);
+
+it('explains a failed public URL start', async () => {
+  const { publicSwitch, control, document } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  control.current = 'failed';
+  await expect
+    .poll(() => document.querySelector('#announcement')?.textContent, { timeout: 4000 })
+    .toContain('Public URL could not start. Check the kera listen output.');
+  expect(publicSwitch()?.getAttribute('aria-checked')).toBe('false');
+  expect(publicSwitch()?.disabled).toBe(false);
+});
+
+it('does not poll the tunnel when nothing is starting', async () => {
+  const { publicSwitch, calls } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  const polls = () => calls.filter((call) => call === 'GET /api/tunnel').length;
+  const before = polls();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect(polls()).toBe(before);
+});
+
+it('offers Turn on public URL on the first-run screen', async () => {
+  const { control, calls: controlCalls } = fakeTunnelControl();
+  const { url } = await setup({
+    seed: false,
+    context: headerContext,
+    runtime: { stopSelf: vi.fn(), tunnel: control },
+  });
+  const { document } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => false);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  const { calls } = allowLocalOrigin(window, url);
+  const turnOn = () =>
+    document.querySelector<HTMLButtonElement>('[data-step-card="services"] [data-turn-on]');
+  await expect.poll(() => turnOn()?.textContent).toBe('Turn on public URL');
+  expect(document.querySelector('[data-step-card="services"]')?.textContent).toContain(
+    'kera listen 3000 --tunnel',
+  );
+  turnOn()?.click();
+  expect(confirm).toHaveBeenCalledWith(confirmText);
+  expect(calls.some((call) => call.startsWith('POST /api/tunnel'))).toBe(false);
+  confirm.mockReturnValueOnce(true);
+  turnOn()?.click();
+  await vi.waitFor(() => {
+    expect(controlCalls).toEqual(['start']);
+  });
+  await expect.poll(() => turnOn()?.textContent).toBe('Starting…');
+  expect(turnOn()?.disabled).toBe(true);
+});
+
+it('keeps the first-run command alternative without tunnel support', async () => {
+  const { url } = await setup({ seed: false, context: headerContext });
+  const { document } = await openDashboard(url);
+  await expect
+    .poll(() => document.querySelector('[data-step-card="services"]')?.textContent)
+    .toContain('kera listen 3000 --tunnel');
+  expect(document.querySelector('[data-turn-on]')).toBeNull();
+});
+
+it('shows the Public URL switch on a standalone dashboard without a proxy or target', async () => {
+  const { control } = fakeTunnelControl();
+  const { url } = await setup({
+    context: { ...headerContext, proxyAddress: null, targetUrl: null },
+    runtime: { stopSelf: vi.fn(), tunnel: control },
+  });
+  const { document } = await openDashboard(url);
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect
+    .poll(() => document.querySelector('#address-pill [role=switch]')?.getAttribute('aria-checked'))
+    .toBe('false');
+  expect(pill?.hidden).toBe(false);
+});
+
+it('keeps the warning bar and its Turn off button when new captures arrive', async () => {
+  const { turnOn, document, publicSwitch, repository } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  turnOn('https://switch.trycloudflare.com');
+  const bar = document.querySelector<HTMLElement>('#tunnel-warning');
+  await expect.poll(() => bar?.hidden, { timeout: 4000 }).toBe(false);
+  const turnOff = bar?.querySelector('button');
+  const rows = () => document.querySelectorAll('#request-list .request-row').length;
+  const before = rows();
+  repository.insert(requestRecord({ id: 'while-public', timestamp: Date.now() + 10 }));
+  await expect.poll(rows, { timeout: 4000 }).toBeGreaterThan(before);
+  expect(bar?.querySelector('button')).toBe(turnOff);
 });

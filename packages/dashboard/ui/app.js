@@ -4,6 +4,11 @@ import { icon } from './icons.js';
 import { closeInspector, openInspector, setInspectorTarget, toggleAdvanced } from './inspector.js';
 import { byId } from './shared.js';
 import { initSession, renderSession } from './session.js';
+import {
+  initTunnelSwitch,
+  refresh as refreshTunnel,
+  renderTunnelWarning,
+} from './tunnel-switch.js';
 import { startStream } from './stream.js';
 
 const system = matchMedia('(prefers-color-scheme: dark)');
@@ -47,19 +52,24 @@ applyTheme();
 let context;
 let tunnelUrl = null;
 let total = 0;
+let flagged = 0;
+let tunnel = { available: false, state: 'off', url: null };
 let totalKnown = false;
 function renderChrome() {
   const empty = totalKnown && total === 0 && context !== undefined;
   byId('first-run').hidden = !empty;
   document.querySelector('.workspace').hidden = empty;
   if (!context) return;
-  const current = { ...context, tunnelUrl };
-  renderFirstRun(byId('first-run'), current);
+  // When this dashboard can control the tunnel, the polled state is the truth, even for a tunnel
+  // another Kera process owns.
+  const current = { ...context, tunnelUrl: tunnel.available ? tunnel.url : tunnelUrl };
+  renderFirstRun(byId('first-run'), current, tunnel);
   const pill = byId('address-pill');
-  renderAddressPill(pill, current);
+  renderAddressPill(pill, current, tunnel);
+  renderTunnelWarning(byId('tunnel-warning'), current.tunnelUrl, tunnel.available);
   // The first-run guide already shows these addresses with copy buttons.
   pill.hidden = empty || !pill.dataset.reach;
-  renderSession(current, total);
+  renderSession(current, total, flagged);
   setInspectorTarget(context.targetUrl);
   byId('footer-version').textContent = `Kera v${context.version} · MIT License`;
 }
@@ -70,6 +80,10 @@ for (const link of document.querySelectorAll('.footer-links [data-icon]')) {
 }
 byId('star-link').append(icon('star', 16));
 const sessionButton = byId('session-button');
+initTunnelSwitch((next) => {
+  tunnel = next;
+  renderChrome();
+});
 const { step, reload } = startStream(openInspector, {
   onConnection(live) {
     sessionButton.dataset.connection = live ? 'live' : 'offline';
@@ -79,18 +93,25 @@ const { step, reload } = startStream(openInspector, {
     context = data;
     tunnelUrl = data.tunnelUrl;
     renderChrome();
+    void refreshTunnel();
   },
   onTunnel(url) {
     tunnelUrl = url;
     renderChrome();
+    void refreshTunnel();
   },
-  onTotal(value) {
+  onTotal(value, flaggedCount) {
     total = value;
+    flagged = flaggedCount;
     totalKnown = true;
     renderChrome();
   },
 });
 initSession({ onCleared: reload });
+document.addEventListener('kera:flag-changed', (event) => {
+  flagged = Math.max(0, flagged + (event.detail.flagged ? 1 : -1));
+  renderChrome();
+});
 const search = byId('filters').elements.search;
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || document.querySelector('dialog[open]') || event.isComposing) return;

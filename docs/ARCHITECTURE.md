@@ -70,6 +70,13 @@ status and request shutdown. The registered process signals itself to enter the 
 graceful shutdown path; a PID in a stale or forged file is never used to send a termination
 signal. The MCP transport schedules self-stop only after sending the requesting tool's reply.
 
+A `kera listen` process also registers a `RuntimeTunnelControl` (`state`, `start`, `stop`) for its
+idle `CloudflaredTunnel`. The control channel adds `POST /tunnel/on` and `POST /tunnel/off`; each
+request's proof is bound to its own action, so a stop or status proof cannot start a tunnel. The
+status reply carries the tunnel state, which the public instance view exposes as `tunnelState`.
+The dashboard's `GET/POST /api/tunnel` find the one registered proxy that owns a tunnel and call
+core `setRuntimeTunnel`, the same path for its own process and another one.
+
 ## Dashboard lifecycle
 
 `kera listen` runs a separate loopback HTTP listener alongside the proxy (unless `--no-dashboard`) with
@@ -86,7 +93,13 @@ version every 250 ms. The version combines connection-local `total_changes()` wi
 `PRAGMA data_version` to detect other processes' commits and avoid duplicate updates.
 The adapter sends new summaries, invalidations, and live tunnel URL changes through SSE.
 The browser reloads the filtered list unless paused. The dashboard requests bounded
-body search and curl export through core; both use redacted previews. On reconnect,
+body search and curl export through core; both use redacted previews. When the CLI passes a
+`runtime` option (`dataDir` and a `stopSelf` callback), the dashboard also serves
+`GET /api/instances` and `POST /api/instances/<pid>/stop`, backed by core
+`listRuntimeInstances` and `stopRuntimeInstances`, which reach only registered instances over
+their authenticated loopback control channel. Stopping the dashboard's own process replies
+first, then calls `stopSelf`. Without the option the routes answer 404 and the UI hides the
+section. On reconnect,
 the browser takes a fresh snapshot. See [Dashboard API](DASHBOARD.md#local-api).
 
 ## Reverse proxy and capture
