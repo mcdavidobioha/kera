@@ -126,6 +126,9 @@ kera restart --all
 `stop --port` matches either a proxy or a dashboard port. With no selector, `stop` proceeds
 only if one instance is running. Use `--all` to stop multiple instances deliberately.
 
+The dashboard's Session panel can stop the same instances with a **Stop** button; it uses the
+same control channel as `kera stop`.
+
 Kera asks the registered process to run its usual shutdown, which closes its listeners,
 tunnel, and database. The command waits up to three seconds after requesting shutdown.
 If the process is still draining, `stop` exits nonzero; it does not force-kill it. Captures

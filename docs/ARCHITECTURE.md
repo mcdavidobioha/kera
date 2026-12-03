@@ -86,7 +86,13 @@ version every 250 ms. The version combines connection-local `total_changes()` wi
 `PRAGMA data_version` to detect other processes' commits and avoid duplicate updates.
 The adapter sends new summaries, invalidations, and live tunnel URL changes through SSE.
 The browser reloads the filtered list unless paused. The dashboard requests bounded
-body search and curl export through core; both use redacted previews. On reconnect,
+body search and curl export through core; both use redacted previews. When the CLI passes a
+`runtime` option (`dataDir` and a `stopSelf` callback), the dashboard also serves
+`GET /api/instances` and `POST /api/instances/<pid>/stop`, backed by core
+`listRuntimeInstances` and `stopRuntimeInstances`, which reach only registered instances over
+their authenticated loopback control channel. Stopping the dashboard's own process replies
+first, then calls `stopSelf`. Without the option the routes answer 404 and the UI hides the
+section. On reconnect,
 the browser takes a fresh snapshot. See [Dashboard API](DASHBOARD.md#local-api).
 
 ## Reverse proxy and capture
