@@ -112,6 +112,25 @@ Flagging lets the person at the dashboard mark a capture for the coding agent.
 - Anyone who can reach the loopback dashboard port could already run `kera stop` as the same
   user, so this adds no new privilege; it adds a browser path to it, guarded as above.
 
+### Public URL switch
+
+- `POST /api/tunnel` with `{"enabled": true}` starts a Cloudflare Quick Tunnel to the proxy. It
+  needs the usual `Host`, `Origin` and `X-Kera-UI: 1` checks plus `X-Kera-Confirm: public`; the
+  browser asks first. `{"enabled": false}` needs no confirmation because it only reduces
+  exposure. Bodies are strict and capped at 1 KiB.
+- The dashboard reaches the tunnel's owner only through the registry's authenticated loopback
+  control channel. Each command's proof is bound to its own action, so a captured stop or status
+  proof cannot start a tunnel. Nothing is sent to a PID.
+- A standalone dashboard controls a tunnel only when exactly one `kera listen` with a proxy is
+  registered; otherwise the switch is hidden.
+- Only a proxy on `127.0.0.1` can be tunneled; the tunnel's origin is always Kera's loopback
+  listener.
+- While the tunnel is on, anyone with the link can call every route of the app; the confirmation
+  and a persistent warning bar say so. Cloudflared output never reaches the browser; failures
+  show fixed text.
+- Anyone able to reach the loopback dashboard port could already start a tunnel with
+  `kera listen --tunnel`; this adds a guarded browser path.
+
 ## Local process control
 
 `kera status`, `kera stop`, and the MCP process tools are scoped to the current Kera data
@@ -120,7 +139,8 @@ status or tool output. Stop requests authenticate to a loopback control listener
 send termination signals to arbitrary numeric PIDs. `stop_server` requires confirmation and
 excludes its own MCP session unless explicitly included. The dashboard can stop instances
 through the same channel; see
-[Stopping Kera processes from the dashboard](#stopping-kera-processes-from-the-dashboard).
+[Stopping Kera processes from the dashboard](#stopping-kera-processes-from-the-dashboard)
+and [Public URL switch](#public-url-switch).
 
 ## Inspection redaction
 

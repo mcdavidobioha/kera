@@ -320,6 +320,138 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     });
   });
 
+  describe.skipIf(process.platform === 'win32')('public URL', () => {
+    const publicUrl = 'https://cli-switch.trycloudflare.com';
+
+    function fakeCloudflared() {
+      const script = join(dataDir, 'fake-cloudflared.cjs');
+      writeFileSync(
+        script,
+        `process.stdout.write('${publicUrl}\\n');
+process.stderr.write('Registered tunnel connection\\n');
+setInterval(() => {}, 1000);
+`,
+      );
+      writeFileSync(
+        join(dataDir, 'cloudflared'),
+        '#!/bin/sh\nexec "$KERA_FIXTURE_NODE" "$KERA_FIXTURE_SCRIPT"\n',
+        { mode: 0o700 },
+      );
+      return { PATH: dataDir, KERA_FIXTURE_NODE: process.execPath, KERA_FIXTURE_SCRIPT: script };
+    }
+
+    const tunnelSchema = z.object({
+      available: z.boolean(),
+      state: z.enum(['off', 'starting', 'on', 'failed']),
+      url: z.string().nullable(),
+    });
+    const readTunnel = async (origin: string) =>
+      tunnelSchema.parse(await (await fetch(`${origin}/api/tunnel`)).json());
+    const setTunnel = (origin: string, enabled: boolean) =>
+      fetch(`${origin}/api/tunnel`, {
+        method: 'POST',
+        headers: {
+          Origin: origin,
+          'X-Kera-UI': '1',
+          'Content-Type': 'application/json',
+          ...(enabled ? { 'X-Kera-Confirm': 'public' } : {}),
+        },
+        body: JSON.stringify({ enabled }),
+      });
+    const statusTunnelUrls = async () =>
+      z
+        .object({ instances: z.array(z.object({ tunnelUrl: z.string().nullable() })) })
+        .parse(JSON.parse((await run('status', '--json')).stdout))
+        .instances.map(({ tunnelUrl }) => tunnelUrl);
+
+    it('turns the public URL on and off from the dashboard', async () => {
+      const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+      const proxy = await reserveProxyPort();
+      const ui = await reserveProxyPort();
+      const listener = launch(
+        [
+          'listen',
+          upstream.url,
+          '--port',
+          String(proxy.port),
+          '--ui-port',
+          String(ui.port),
+          '--no-open',
+        ],
+        { ...fakeCloudflared(), KERA_TUNNEL: 'false' },
+      );
+      await vi.waitFor(
+        () => {
+          expect(listener.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+        },
+        { timeout: 10_000 },
+      );
+      expect(await readTunnel(ui.url)).toEqual({ available: true, state: 'off', url: null });
+      for (let round = 0; round < 2; round += 1) {
+        expect((await setTunnel(ui.url, true)).status).toBe(200);
+        await vi.waitFor(
+          async () => {
+            expect(await readTunnel(ui.url)).toEqual({
+              available: true,
+              state: 'on',
+              url: publicUrl,
+            });
+          },
+          { timeout: 10_000 },
+        );
+        expect(await statusTunnelUrls()).toEqual([publicUrl]);
+        expect((await setTunnel(ui.url, false)).status).toBe(200);
+        await vi.waitFor(
+          async () => {
+            expect((await readTunnel(ui.url)).state).toBe('off');
+          },
+          { timeout: 10_000 },
+        );
+        expect(await statusTunnelUrls()).toEqual([null]);
+      }
+    }, 30_000);
+
+    it('turns the public URL on for another process from a standalone dashboard', async () => {
+      const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+      const first = await reserveProxyPort();
+      const second = await reserveProxyPort();
+      const ui = await reserveProxyPort();
+      const settings = { ...fakeCloudflared(), KERA_TUNNEL: 'false' };
+      const listener = launch(
+        ['listen', upstream.url, '--port', String(first.port), '--no-dashboard'],
+        settings,
+      );
+      const viewer = launch(['ui', '--port', String(ui.port), '--no-open']);
+      await vi.waitFor(
+        () => {
+          expect(listener.stderr()).toContain(`Kera proxy: ${first.url}`);
+          expect(viewer.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+        },
+        { timeout: 10_000 },
+      );
+      expect((await readTunnel(ui.url)).available).toBe(true);
+      expect((await setTunnel(ui.url, true)).status).toBe(200);
+      await vi.waitFor(
+        async () => {
+          expect(await readTunnel(ui.url)).toEqual({
+            available: true,
+            state: 'on',
+            url: publicUrl,
+          });
+        },
+        { timeout: 10_000 },
+      );
+      expect((await statusTunnelUrls()).filter(Boolean)).toEqual([publicUrl]);
+      launch(['listen', upstream.url, '--port', String(second.port), '--no-dashboard'], settings);
+      await vi.waitFor(
+        async () => {
+          expect((await readTunnel(ui.url)).available).toBe(false);
+        },
+        { timeout: 10_000 },
+      );
+    }, 30_000);
+  });
+
   it('keeps the proxy running and warns when the default dashboard port is taken', async () => {
     const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
     const proxy = await reserveProxyPort();

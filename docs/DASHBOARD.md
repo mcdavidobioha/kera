@@ -39,9 +39,15 @@ dashboard shares a `kera listen` process, this also stops that process's proxy. 
 
 - **Header:** the Kera mark, the address pill, the Session button and the theme button. The pill
   shows the one address that can work. With no tunnel it reads **Local only**, the local proxy
-  address with a copy button, and `→ your app :<port>`. While `kera listen --tunnel` runs it turns
-  mint, shows **Public** and the public URL with a copy button, and moves the local address into
-  the Session panel. A standalone `kera ui` without a proxy shows only your app's address. The theme
+  address with a copy button, and `→ your app :<port>`. While a tunnel is on it turns mint, shows
+  **Public** and the public URL with a copy button, and moves the local address into the Session
+  panel. When the dashboard can control the tunnel, the pill ends with a **Public URL** switch.
+  Turning it on asks first ("Anyone with the link can call every route of your app through
+  Kera."), shows **Starting…** while the tunnel comes up (the first run may download
+  `cloudflared`), then the public URL. A warning bar under the header stays up while the tunnel
+  is on, with a **Turn off** button and where to paste the URL and your route. A standalone
+  `kera ui` can control the tunnel only when exactly one `kera listen` is running; with none or
+  several it shows no switch, and without a proxy it shows only your app's address. The theme
   button cycles **Light**, **Dark** and **System**; the browser remembers the choice.
 - **Session panel** (the server icon): **Running now** lists the Kera processes registered in this
   data directory (the proxy, MCP servers and dashboards), each with a **Stop** button. The Proxy
@@ -57,8 +63,9 @@ dashboard shares a `kera listen` process, this also stops that process's proxy. 
 - **Footer:** the running Kera version, MIT License, a link to the README, the issue tracker and
   the GitHub repository. The dashboard serves its own fonts and icons and makes no external requests.
 - **First run:** while the store is empty the page shows **Waiting for your first request** with
-  three ways to send one: from Stripe, GitHub and other services (a public URL via
-  `kera listen <port> --tunnel`, with a warning that anyone can then call every route), from this
+  three ways to send one: from Stripe, GitHub and other services (a **Turn on public URL** button
+  when the tunnel can be controlled, with `kera listen <port> --tunnel` as the alternative and a
+  warning that anyone can then call every route), from this
   computer (the local address and a curl command), and a note that the list updates live. The page
   switches to the inspector when the first capture arrives.
 - **Narrow windows:** below 1100 px the two body panels stack. Below 820 px the request list sits
@@ -149,6 +156,8 @@ use **Replay request** for the stored bytes.
 | `GET /api/diff?id_a=…&id_b=…`   | Returns `added`, `removed`, and `changed` entries with JSON Pointer paths, plus a `truncated` flag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `GET /api/instances`            | Only when the dashboard runs inside a Kera process (`kera listen`, `kera ui`); otherwise 404. Returns `{ instances }`: the registered processes in this data directory, ordered by PID, in the same public view as `kera status` plus `current` (this dashboard's own process). It never includes the data directory or control keys.                                                                                                                                                                                                                                                                                                        |
 | `POST /api/instances/:pid/stop` | Same availability. Requires `X-Kera-Confirm: stop` and `{ "confirm": true }`. Stops only a live registered process through its authenticated control channel and answers `{ ok: true, state: "stopped" }`, or `{ ok: true, state: "stopping", current: true }` for this process (the reply is sent before shutdown starts). Errors: `INSTANCE_NOT_FOUND` (404, no registered process answered its control channel for that PID, including one that is running but stalled), `STOP_TIMEOUT` (504, still shutting down after 3 s), `STOP_UNAVAILABLE` (502, the process answered the check but then refused the stop), 400 for an invalid PID. |
+| `GET /api/tunnel`               | Only when the dashboard runs inside a Kera process; otherwise 404. Returns `{ available, state, url }` where `state` is `off`, `starting`, `on` or `failed`. `available` is true only when exactly one registered `kera listen` with a proxy on `127.0.0.1` can start a tunnel (this process is preferred).                                                                                                                                                                                                                                                                                                                                  |
+| `POST /api/tunnel`              | Same availability. Body `{ "enabled": true }` or `{ "enabled": false }`; turning it on also requires `X-Kera-Confirm: public`. Returns `{ ok: true }` once the owning process accepted the command; the tunnel then starts or stops in the background, so poll `GET /api/tunnel`. Errors: `TUNNEL_UNAVAILABLE` (404), `TUNNEL_CONTROL_FAILED` (502), `CONFIRMATION_REQUIRED` (400).                                                                                                                                                                                                                                                          |
 | `DELETE /api/requests`          | Requires `X-Kera-Confirm: clear` and `{ "confirm": true }` in the JSON body. Returns `{ deletedCount }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `GET /api/events`               | `text/event-stream`. `ready` includes `{ tunnelUrl, version, proxyAddress, targetUrl, dataDir, maxStoredRequests }`; `tunnel` publishes `{ url }` on a status change (`null` when unavailable). `traffic` sends `{ captures, replays }` summaries. Empty arrays invalidate the list after a store change such as deletion.                                                                                                                                                                                                                                                                                                                   |
 

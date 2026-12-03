@@ -174,6 +174,8 @@ use newline-delimited JSON (one summary for each new capture). Startup and tunne
 are written to stderr. `kera listen` enables tunneling only with `--tunnel`; `KERA_TUNNEL`
 applies to the MCP server. `--tunnel` requires a `127.0.0.1` listener. Kera sets up
 `cloudflared` automatically; see [configuration](CONFIGURATION.md) for optional overrides.
+The dashboard's Public URL switch can also start and stop this tunnel while `kera listen` runs,
+without `--tunnel`; `kera restart` still restarts with the launch flags only.
 The tunnel exposes the HTTP application proxy; see [public tunnel exposure](SECURITY.md#public-tunnels).
 
 ## Inspect and replay a capture
