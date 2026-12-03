@@ -660,17 +660,30 @@ textarea {
 .session-panel p {
   margin: 0;
 }
-.session-local {
+.session-running,
+.running-list,
+.running-row {
   display: grid;
-  gap: 4px;
+  gap: 8px;
 }
-.session-local:empty {
-  display: none;
+.running-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.session-address {
+.running-row {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.running-head,
+.running-address {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
+}
+.running-address code {
+  overflow-wrap: anywhere;
 }
 .site-footer {
   margin-top: 32px;

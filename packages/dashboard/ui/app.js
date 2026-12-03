@@ -47,6 +47,7 @@ applyTheme();
 let context;
 let tunnelUrl = null;
 let total = 0;
+let flagged = 0;
 let totalKnown = false;
 function renderChrome() {
   const empty = totalKnown && total === 0 && context !== undefined;
@@ -59,7 +60,7 @@ function renderChrome() {
   renderAddressPill(pill, current);
   // The first-run guide already shows these addresses with copy buttons.
   pill.hidden = empty || !pill.dataset.reach;
-  renderSession(current, total);
+  renderSession(current, total, flagged);
   setInspectorTarget(context.targetUrl);
   byId('footer-version').textContent = `Kera v${context.version} · MIT License`;
 }
@@ -84,13 +85,18 @@ const { step, reload } = startStream(openInspector, {
     tunnelUrl = url;
     renderChrome();
   },
-  onTotal(value) {
+  onTotal(value, flaggedCount) {
     total = value;
+    flagged = flaggedCount;
     totalKnown = true;
     renderChrome();
   },
 });
 initSession({ onCleared: reload });
+document.addEventListener('kera:flag-changed', (event) => {
+  flagged = Math.max(0, flagged + (event.detail.flagged ? 1 : -1));
+  renderChrome();
+});
 const search = byId('filters').elements.search;
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || document.querySelector('dialog[open]') || event.isComposing) return;

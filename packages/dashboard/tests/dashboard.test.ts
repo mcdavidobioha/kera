@@ -965,9 +965,7 @@ it('switches the pill from the local address to the public URL when a tunnel bec
   expect(pill?.querySelector('button')?.getAttribute('aria-label')).toBe('Copy public URL');
   button('#session-button')?.click();
   const panel = document.querySelector<HTMLElement>('#session-panel');
-  expect(panel?.textContent).toContain('Local address');
-  expect(panel?.textContent).toContain('http://127.0.0.1:4100');
-  expect(panel?.textContent).toContain('For curl and tools on this machine');
+  expect(panel?.textContent).not.toContain('Local address');
 });
 
 it('moves between request tabs with the arrow keys and links them to the list', async () => {
@@ -1069,12 +1067,15 @@ it('opens the Session panel with stored count and clears traffic after confirmat
   session?.click();
   expect(panel?.hidden).toBe(false);
   expect(session?.getAttribute('aria-expanded')).toBe('true');
-  expect(panel?.querySelector('h2')?.textContent).toBe('Stored traffic');
+  expect(panel?.querySelector('#session-title')?.textContent).toBe('Stored traffic');
   expect(panel?.textContent).toContain('1 of 500 kept · ~/.kera');
   expect(panel?.textContent).toContain(
     'Kera keeps the newest 500 requests. Change it with --max-requests.',
   );
   expect(panel?.textContent).not.toContain('Local address');
+  await expect
+    .poll(() => document.querySelector<HTMLElement>('#session-running')?.hidden)
+    .toBe(true);
 
   document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   expect(panel?.hidden).toBe(true);
@@ -1959,4 +1960,135 @@ it('reports the flagged count with the request list', async () => {
   expect(await count()).toBe(0);
   await fetch(`${url}/api/requests/signed/flag`, mutation(url, 'POST', { flagged: true }));
   expect(await count()).toBe(1);
+});
+
+function allowLocalOrigin(window: object, url: string) {
+  const calls: string[] = [];
+  const stubs: { post?: Response } = {};
+  // happy-dom sends no Origin header, which the dashboard's same-origin check requires.
+  Object.defineProperty(window, 'fetch', {
+    value: (input: string, init: RequestInit = {}) => {
+      calls.push(`${init.method ?? 'GET'} ${input}`);
+      if (init.method === 'POST' && stubs.post) return Promise.resolve(stubs.post);
+      return fetch(new URL(input, url), {
+        ...(init.method === undefined ? {} : { method: init.method }),
+        ...(init.body === undefined ? {} : { body: init.body }),
+        headers: { ...(init.headers as Record<string, string>), Origin: url },
+      });
+    },
+  });
+  return { calls, stubs };
+}
+
+async function openSession(options: Parameters<typeof setup>[0] = {}) {
+  const { url, ...rest } = await setup({ context: headerContext, ...options });
+  const opened = await openDashboard(url);
+  const window = opened.document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => true);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  const { calls, stubs } = allowLocalOrigin(window, url);
+  const rows = () =>
+    [...opened.document.querySelectorAll('#running-list .running-row')].map((row) =>
+      row.textContent.replace(/\s+/g, ' ').trim(),
+    );
+  return { ...opened, ...rest, url, confirm, calls, stubs, rows };
+}
+
+it('lists running processes when the Session panel opens', async () => {
+  const { button, document, calls, rows } = await openSession({
+    runtime: { stopSelf: vi.fn() },
+  });
+  expect(calls.filter((call) => call.includes('/api/instances'))).toEqual([]);
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  expect(rows()[0]).toContain('Dashboard (this page)');
+  expect(rows()[0]).toContain('http://127.0.0.1:');
+  expect(document.querySelector<HTMLElement>('#session-running')?.hidden).toBe(false);
+  expect(button('#running-list button[aria-label="Stop Dashboard"]')).not.toBeNull();
+  expect(calls.filter((call) => call.includes('/api/instances'))).toEqual(['GET /api/instances']);
+});
+
+it('asks before stopping and refreshes the list', async () => {
+  const { button, calls, confirm, rows } = await openSession({ runtime: { stopSelf: vi.fn() } });
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  confirm.mockReturnValueOnce(false);
+  button('#running-list button')?.click();
+  expect(confirm).toHaveBeenCalledWith('Stop this Kera process? This page stops working.');
+  expect(calls.some((call) => call.startsWith('POST'))).toBe(false);
+});
+
+it('warns that stopping the MCP server removes the editor tools', async () => {
+  const { url, dir } = await setup({ runtime: { stopSelf: vi.fn() } });
+  const mcp = await registerRuntimeInstance(
+    dir,
+    { mode: 'mcp', listenHost: host, listenPort: 4999 },
+    vi.fn(),
+  );
+  cleanup.push(() => mcp.close());
+  const { document, button } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => false);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  allowLocalOrigin(window, url);
+  button('#session-button')?.click();
+  await expect.poll(() => document.querySelectorAll('#running-list .running-row').length).toBe(2);
+  button('#running-list button[aria-label="Stop MCP server"]')?.click();
+  expect(confirm).toHaveBeenCalledWith(
+    'Stop the MCP server? Your editor loses its Kera tools until it restarts the server.',
+  );
+});
+
+it('shows that Kera stopped after stopping this pages process', async () => {
+  const stopSelf = vi.fn();
+  const { button, document, rows } = await openSession({ runtime: { stopSelf } });
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  button('#running-list button')?.click();
+  const text = 'Kera stopped. Start it again with kera listen or kera ui.';
+  await expect.poll(() => document.querySelector('#session-panel')?.textContent).toBe(text);
+  expect(document.querySelector('#announcement')?.textContent).toContain(text);
+  await vi.waitFor(() => {
+    expect(stopSelf).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('explains a stop that timed out and keeps the row', async () => {
+  const { button, document, stubs, rows } = await openSession({
+    runtime: { stopSelf: vi.fn() },
+  });
+  button('#session-button')?.click();
+  await expect.poll(() => rows().length).toBe(1);
+  stubs.post = Response.json(
+    { ok: false, error: { code: 'STOP_TIMEOUT', message: 'ignored' } },
+    { status: 504 },
+  );
+  button('#running-list button')?.click();
+  await expect
+    .poll(() => document.querySelector('#announcement')?.textContent)
+    .toContain('Kera asked it to stop, but it is still shutting down. Check kera status.');
+  expect(rows()).toHaveLength(1);
+  expect(button('#running-list button')?.disabled).toBe(false);
+});
+
+it('hides Running now without runtime support', async () => {
+  const { button, document, calls } = await openSession();
+  button('#session-button')?.click();
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  await vi.waitFor(() => {
+    expect(document.querySelector<HTMLElement>('#session-running')?.hidden).toBe(true);
+  });
+});
+
+it('shows the flagged count', async () => {
+  const { button, document, repository } = await openSession();
+  const line = document.querySelector<HTMLElement>('#session-flagged');
+  button('#session-button')?.click();
+  expect(line?.hidden).toBe(true);
+  repository.setFlagged('signed', true);
+  repository.insert(requestRecord({ id: 'later', timestamp: Date.now() + 5 }));
+  await expect.poll(() => line?.hidden).toBe(false);
+  expect(line?.textContent).toBe('1 flagged for your agent');
 });
