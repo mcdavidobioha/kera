@@ -5,10 +5,13 @@ import {
   closeProxy,
   DASHBOARD_HOST,
   headerMapSchema,
+  listRuntimeInstances,
   loadUiPort,
   MAX_REPLAY_BYTES,
   requestIdSchema,
+  runtimePidSchema,
   statusSchema,
+  stopRuntimeInstances,
   type KeraService,
 } from '@kera-internal/core';
 import { z } from 'zod';
@@ -62,6 +65,7 @@ const replayBody = z
   })
   .strict();
 const clearBody = z.object({ confirm: z.literal(true) }).strict();
+const stopBody = clearBody;
 const flagBody = z.object({ flagged: z.boolean() }).strict();
 const maxJsonBytes = MAX_REPLAY_BYTES + 64 * 1024;
 
@@ -131,6 +135,7 @@ function send(response: ServerResponse, status: number, data: unknown) {
 function errorStatus(code: string): number {
   switch (code) {
     case 'REQUEST_NOT_FOUND':
+    case 'INSTANCE_NOT_FOUND':
       return 404;
     case 'DESTINATION_BLOCKED':
       return 403;
@@ -139,7 +144,9 @@ function errorStatus(code: string): number {
     case 'REQUEST_TOO_LARGE':
       return 413;
     case 'REPLAY_TIMEOUT':
+    case 'STOP_TIMEOUT':
       return 504;
+    case 'STOP_UNAVAILABLE':
     case 'UPSTREAM_ERROR':
     case 'UNSAFE_REDIRECT':
     case 'RESPONSE_TOO_LARGE':
@@ -195,11 +202,17 @@ interface DashboardOptions {
   port?: number;
   assetsDirectory?: URL;
   context?: DashboardContext;
+  runtime?: { dataDir: string; stopSelf: () => void };
 }
 
 export async function startDashboard(
   service: KeraService,
-  { port = loadUiPort(), assetsDirectory, context = defaultContext }: DashboardOptions = {},
+  {
+    port = loadUiPort(),
+    assetsDirectory,
+    context = defaultContext,
+    runtime,
+  }: DashboardOptions = {},
 ) {
   const listenPort = loadUiPort(String(port));
   const directory = assetsDirectory ?? new URL('../ui/', import.meta.url);
@@ -341,6 +354,17 @@ export async function startDashboard(
             }),
             replayEnabled: service.replayEnabled,
             total: service.countRequests(),
+            flagged: service.countFlaggedRequests(),
+          });
+          return;
+        }
+        if (pathname === '/api/instances' && runtime) {
+          const instances = await listRuntimeInstances(runtime.dataDir);
+          send(response, 200, {
+            instances: instances.map((instance) => ({
+              ...instance,
+              current: instance.pid === process.pid,
+            })),
           });
           return;
         }
@@ -384,6 +408,42 @@ export async function startDashboard(
         parse(clearBody, await jsonBody(request, 1024));
         const result = service.clearTraffic();
         send(response, 'error' in result ? errorStatus(result.error.code) : 200, result);
+        return;
+      }
+      const stop = /^\/api\/instances\/([^/]+)\/stop$/.exec(pathname)?.[1];
+      if (request.method === 'POST' && stop && runtime) {
+        const pid = parse(runtimePidSchema, /^\d+$/.test(stop) ? Number(stop) : Number.NaN);
+        if (
+          request.headersDistinct['x-kera-confirm']?.length !== 1 ||
+          request.headers['x-kera-confirm'] !== 'stop'
+        ) {
+          throw new ApiError(400, 'CONFIRMATION_REQUIRED', 'Confirm that the process should stop.');
+        }
+        parse(stopBody, await jsonBody(request, 1024));
+        const notFound = new ApiError(
+          404,
+          'INSTANCE_NOT_FOUND',
+          'No running Kera process has that PID.',
+        );
+        if (pid === process.pid) {
+          if ((await listRuntimeInstances(runtime.dataDir, { pid })).length === 0) throw notFound;
+          response.once('finish', runtime.stopSelf);
+          send(response, 200, { ok: true, state: 'stopping', current: true });
+          return;
+        }
+        const [result] = (await stopRuntimeInstances(runtime.dataDir, { pid }, false)).results;
+        if (!result) throw notFound;
+        if (result.state === 'timeout') {
+          throw new ApiError(
+            504,
+            'STOP_TIMEOUT',
+            'The process accepted the stop but is still running.',
+          );
+        }
+        if (result.state === 'unavailable') {
+          throw new ApiError(502, 'STOP_UNAVAILABLE', 'Kera could not reach that process.');
+        }
+        send(response, 200, { ok: true, state: 'stopped' });
         return;
       }
       const flag = /^\/api\/requests\/([^/]+)\/flag$/.exec(pathname)?.[1];

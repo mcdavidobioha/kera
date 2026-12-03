@@ -12,6 +12,7 @@ import {
   KeraService,
   loadConfig,
   openDatabase,
+  registerRuntimeInstance,
   RequestRepository,
   startProxyServer,
 } from '@kera-internal/core';
@@ -74,6 +75,7 @@ async function setup({
   context,
   retention = 1000,
   seed = true,
+  runtime,
 }: {
   target?: string;
   raw?: boolean;
@@ -82,6 +84,7 @@ async function setup({
   context?: DashboardContext;
   retention?: number;
   seed?: boolean;
+  runtime?: { stopSelf: () => void };
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
@@ -137,8 +140,17 @@ async function setup({
   const dashboard = await startDashboard(service, {
     port: socket.port,
     ...(context ? { context } : {}),
+    ...(runtime ? { runtime: { dataDir: dir, stopSelf: runtime.stopSelf } } : {}),
   });
   cleanup.push(() => dashboard.close());
+  if (runtime) {
+    const registration = await registerRuntimeInstance(
+      dir,
+      { mode: 'ui', listenHost: host, listenPort: socket.port, uiPort: socket.port },
+      runtime.stopSelf,
+    );
+    cleanup.push(() => registration.close());
+  }
   return { ...dashboard, dir, repository };
 }
 
@@ -1818,4 +1830,133 @@ it('shows the saved state and clears an old error after a successful flag', asyn
   await expect.poll(() => checkbox.checked).toBe(true);
   expect(message.textContent).toBe('');
   expect(message.hidden).toBe(true);
+});
+
+const stopHeaders = { 'X-Kera-Confirm': 'stop' };
+
+it('lists registered Kera processes and marks this one', async () => {
+  const { url, dir } = await setup({ runtime: { stopSelf: vi.fn() } });
+  const response = await fetch(`${url}/api/instances`);
+  expect(response.status).toBe(200);
+  const text = await response.text();
+  expect(text).not.toContain(dir);
+  expect(text).not.toMatch(/"(dataDir|key)"/);
+  const { instances } = z
+    .object({
+      instances: z.array(
+        z.object({
+          pid: z.number(),
+          mode: z.string(),
+          dashboardUrl: z.string().nullable(),
+          current: z.boolean(),
+        }),
+      ),
+    })
+    .parse(JSON.parse(text));
+  expect(instances).toEqual([{ pid: process.pid, mode: 'ui', dashboardUrl: url, current: true }]);
+});
+
+it('stops its own process only after replying', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const response = await fetch(
+    `${url}/api/instances/${String(process.pid)}/stop`,
+    mutation(url, 'POST', { confirm: true }, stopHeaders),
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true, state: 'stopping', current: true });
+  await vi.waitFor(() => {
+    expect(stopSelf).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('requires the stop confirmation header and body', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const stop = `${url}/api/instances/${String(process.pid)}/stop`;
+  const statuses = [
+    (await fetch(stop, mutation(url, 'POST', { confirm: true }))).status,
+    (await fetch(stop, mutation(url, 'POST', {}, stopHeaders))).status,
+    (await fetch(stop, mutation(url, 'POST', { confirm: true, extra: 1 }, stopHeaders))).status,
+    (await fetch(stop, { ...mutation(url, 'POST', {}, stopHeaders), body: '{' })).status,
+  ];
+  expect(statuses).toEqual([400, 400, 400, 400]);
+  expect(stopSelf).not.toHaveBeenCalled();
+});
+
+it('rejects instance routes from other origins, hosts or without the UI header', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const stop = `${url}/api/instances/${String(process.pid)}/stop`;
+  const body = JSON.stringify({ confirm: true });
+  const statuses = [
+    (await fetch(stop, mutation('https://example.test', 'POST', { confirm: true }, stopHeaders)))
+      .status,
+    (await fetch(stop, { method: 'POST', headers: { 'X-Kera-UI': '1', ...stopHeaders }, body }))
+      .status,
+    (await fetch(stop, { method: 'POST', headers: { Origin: url, ...stopHeaders }, body })).status,
+    (
+      await fetch(
+        stop,
+        mutation(url.replace(host, 'localhost'), 'POST', { confirm: true }, stopHeaders),
+      )
+    ).status,
+  ];
+  expect(statuses).toEqual([403, 403, 403, 403]);
+  const foreign = await new Promise<number | undefined>((resolve, reject) => {
+    get(`${url}/api/instances`, { headers: { Host: 'attacker.test' } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  expect(foreign).toBe(403);
+  expect(stopSelf).not.toHaveBeenCalled();
+});
+
+it('answers 404 for a PID that is not a live registry entry', async () => {
+  const stopSelf = vi.fn();
+  const { url } = await setup({ runtime: { stopSelf } });
+  const child = (await import('node:child_process')).spawn(
+    process.execPath,
+    ['-e', 'setInterval(()=>{},1000)'],
+    { stdio: 'ignore' },
+  );
+  cleanup.push(() => {
+    child.kill();
+  });
+  const stop = (pid: string) =>
+    fetch(
+      `${url}/api/instances/${pid}/stop`,
+      mutation(url, 'POST', { confirm: true }, stopHeaders),
+    );
+  const missing = await stop(String(child.pid));
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toMatchObject({ ok: false, error: { code: 'INSTANCE_NOT_FOUND' } });
+  expect(child.exitCode).toBeNull();
+  expect(() => process.kill(child.pid ?? 0, 0)).not.toThrow();
+  for (const pid of ['0', '-1', 'abc', '99999999999']) expect((await stop(pid)).status).toBe(400);
+  expect(stopSelf).not.toHaveBeenCalled();
+});
+
+it('hides instance routes without runtime settings', async () => {
+  const { url } = await setup();
+  expect((await fetch(`${url}/api/instances`)).status).toBe(404);
+  expect(
+    (
+      await fetch(
+        `${url}/api/instances/${String(process.pid)}/stop`,
+        mutation(url, 'POST', { confirm: true }, stopHeaders),
+      )
+    ).status,
+  ).toBe(404);
+});
+
+it('reports the flagged count with the request list', async () => {
+  const { url } = await setup();
+  const count = async () =>
+    z.object({ flagged: z.number() }).parse(await (await fetch(`${url}/api/requests`)).json())
+      .flagged;
+  expect(await count()).toBe(0);
+  await fetch(`${url}/api/requests/signed/flag`, mutation(url, 'POST', { flagged: true }));
+  expect(await count()).toBe(1);
 });
