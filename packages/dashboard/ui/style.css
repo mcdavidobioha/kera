@@ -1220,6 +1220,16 @@ button.replay-note:hover {
 .agent-panel pre {
   margin: 0;
 }
+.flag-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.flag-toggle input {
+  accent-color: var(--mint-text);
+}
 .agent-panel pre {
   width: 100%;
   padding: 10px 12px;

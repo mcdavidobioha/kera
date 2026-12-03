@@ -104,6 +104,7 @@ describe('KeraService', () => {
         durationMs: 12,
         replayedFromId: 'older-capture',
         hasError: true,
+        flagged: false,
       },
     ]);
     expect(service.listRequests({ limit: 1 })[0]?.id).toBe('failure');
@@ -203,7 +204,7 @@ describe('KeraService', () => {
     expect(() => service.inspectRequest(record.id, override)).toThrow('redactionPolicy');
     expect(select.get(record.id)).toEqual(before);
     expect(totalChanges.get()).toBe(beforeChanges);
-    expect(repository.getById(record.id)).toEqual(record);
+    expect(repository.getById(record.id)).toEqual({ ...record, flagged: false });
   });
 
   it('returns a structured not-found result and rejects invalid inspection input', () => {
@@ -278,5 +279,55 @@ describe('KeraService', () => {
     expect(service.clearTraffic({ olderThanMinutes: 1 })).toEqual({ deletedCount: 0 });
     expect(service.clearTraffic()).toEqual({ deletedCount: 2 });
     expect(service.clearTraffic()).toEqual({ deletedCount: 0 });
+  });
+
+  it('flags a capture and reports it in lists and inspections', () => {
+    repository.insert(requestRecord({ id: 'first', timestamp: 1 }));
+    repository.insert(requestRecord({ id: 'second', timestamp: 2 }));
+    expect(service.setRequestFlag('first', true)).toEqual({ ok: true, flagged: true });
+    expect(service.listRequests().map(({ id, flagged }) => [id, flagged])).toEqual([
+      ['second', false],
+      ['first', true],
+    ]);
+    expect(service.listRequests({ flaggedFirst: true })[0]?.id).toBe('first');
+    for (const raw of [false, true]) {
+      const result = service.inspectRequest('first', { raw });
+      expect(result.ok && result.request.flagged).toBe(true);
+    }
+    expect(service.setRequestFlag('first', false)).toEqual({ ok: true, flagged: false });
+    expect(service.listRequests().some(({ flagged }) => flagged)).toBe(false);
+  });
+
+  it('reports an unknown capture when flagging and rejects invalid input', () => {
+    expect(service.setRequestFlag('missing', true)).toEqual({
+      ok: false,
+      error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
+    });
+    expect(() => service.setRequestFlag('', true)).toThrow();
+    expect(() => service.setRequestFlag('a', 'yes' as unknown as boolean)).toThrow();
+  });
+
+  it('returns a safe error when flagging fails', () => {
+    repository.insert(requestRecord({ id: 'first' }));
+    vi.spyOn(repository, 'setFlagged').mockImplementation(() => {
+      throw new Error(`Cannot access ${join(dataDir, 'traffic.db')}`);
+    });
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(service.setRequestFlag('first', true)).toEqual({
+      ok: false,
+      error: {
+        code: 'OPERATION_FAILED',
+        message: 'Could not update the capture flag. Check the local SQLite database.',
+      },
+    });
+    expect(stderr.mock.calls).toEqual([['Kera could not update the capture flag.']]);
+  });
+
+  it('removes flags together with cleared captures', () => {
+    repository.insert(requestRecord({ id: 'first' }));
+    service.setRequestFlag('first', true);
+    service.clearTraffic();
+    repository.insert(requestRecord({ id: 'second' }));
+    expect(service.listRequests().some(({ flagged }) => flagged)).toBe(false);
   });
 });

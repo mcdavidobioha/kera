@@ -7,7 +7,7 @@ export function listRequestsTool(service: KeraService) {
     {
       name: 'list_requests',
       description:
-        'List recent capture summaries. A null status matches captures without an upstream response. Results may be shortened to fit the output budget.',
+        'List recent capture summaries. Captures the user flagged for you in the dashboard come first (flagged: true); look at those first. A null status matches captures without an upstream response. Results may be shortened to fit the output budget.',
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     z
@@ -20,6 +20,7 @@ export function listRequestsTool(service: KeraService) {
       .strict(),
     ({ limit, status, provider, path_contains }) => {
       const matches = service.listRequests({
+        flaggedFirst: true,
         ...(limit === undefined ? {} : { limit }),
         ...(status === undefined ? {} : { status }),
         ...(provider === undefined ? {} : { provider }),

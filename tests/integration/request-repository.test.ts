@@ -70,7 +70,7 @@ describe('SQLite traffic database', () => {
   it('migrates an empty database, enables WAL, and keeps metadata on reopen', () => {
     const database = connect();
     expect(database.pragma('journal_mode', { simple: true })).toBe('wal');
-    expect(database.pragma('user_version', { simple: true })).toBe(1);
+    expect(database.pragma('user_version', { simple: true })).toBe(2);
     expect(
       database
         .prepare(
@@ -90,10 +90,11 @@ describe('SQLite traffic database', () => {
     database.close();
 
     const reopened = connect();
-    expect(reopened.pragma('user_version', { simple: true })).toBe(1);
-    expect(new RequestRepository(reopened, 10).getById('before-reopen')).toEqual(
-      record('before-reopen'),
-    );
+    expect(reopened.pragma('user_version', { simple: true })).toBe(2);
+    expect(new RequestRepository(reopened, 10).getById('before-reopen')).toEqual({
+      ...record('before-reopen'),
+      flagged: false,
+    });
   });
 
   it.skipIf(process.platform === 'win32')('keeps the database and WAL files private', () => {
@@ -109,9 +110,10 @@ describe('SQLite traffic database', () => {
     for (const file of databaseFiles) chmodSync(file, 0o644);
     const reopened = connect();
     for (const file of databaseFiles) expect(statSync(file).mode & 0o777).toBe(0o600);
-    expect(new RequestRepository(reopened, 10).getById('permissions')).toEqual(
-      record('permissions'),
-    );
+    expect(new RequestRepository(reopened, 10).getById('permissions')).toEqual({
+      ...record('permissions'),
+      flagged: false,
+    });
   });
 
   it('opens an up-to-date database while another connection has a write transaction', () => {
@@ -119,7 +121,7 @@ describe('SQLite traffic database', () => {
     writer.exec('BEGIN IMMEDIATE');
     try {
       const reader = connect();
-      expect(reader.pragma('user_version', { simple: true })).toBe(1);
+      expect(reader.pragma('user_version', { simple: true })).toBe(2);
       expect(new RequestRepository(reader, 10).listSummaries()).toEqual([]);
     } finally {
       writer.exec('ROLLBACK');
@@ -144,7 +146,7 @@ describe('SQLite traffic database', () => {
 
   it('rejects a database with a newer schema version', () => {
     const database = connect();
-    database.pragma('user_version = 2');
+    database.pragma('user_version = 3');
     database.close();
     expect(() => connect()).toThrow('requires a newer version');
   });
@@ -200,6 +202,7 @@ describe('RequestRepository', () => {
     const stored = new RequestRepository(connect(), 10).getById(item.id);
     expect(stored).toEqual({
       ...item,
+      flagged: false,
       requestBody: Buffer.from(requestBody),
       requestHeaders: { 'content-type': 'application/octet-stream', repeat: ['one', 'two'] },
       responseHeaders: { 'set-cookie': ['a=1', 'b=2'] },
@@ -361,5 +364,99 @@ describe('RequestRepository', () => {
     expect(repository.listSummaries().map(({ id }) => id)).toEqual(['newer', 'at-cutoff']);
     expect(repository.deleteAll()).toBe(2);
     expect(repository.listSummaries()).toEqual([]);
+  });
+});
+
+describe('capture flags', () => {
+  const ids = (repository: RequestRepository, options = {}) =>
+    repository.listSummaries(options).map(({ id }) => id);
+
+  it('flags and unflags a capture, idempotently', () => {
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('a'));
+    repository.insert(record('b'));
+    expect(repository.setFlagged('a', true)).toBe(true);
+    expect(repository.setFlagged('a', true)).toBe(true);
+    expect(repository.getById('a')?.flagged).toBe(true);
+    expect(repository.getById('b')?.flagged).toBe(false);
+    expect(repository.setFlagged('a', false)).toBe(true);
+    expect(repository.getById('a')?.flagged).toBe(false);
+  });
+
+  it('reports a missing id without creating a flag', () => {
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('a'));
+    expect(repository.setFlagged('missing', true)).toBe(false);
+    expect(repository.listSummaries().every(({ flagged }) => !flagged)).toBe(true);
+  });
+
+  it('lists flagged captures first only when asked', () => {
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('old', { timestamp: 1 }));
+    repository.insert(record('mid', { timestamp: 2 }));
+    repository.insert(record('new', { timestamp: 3 }));
+    repository.setFlagged('old', true);
+    expect(ids(repository)).toEqual(['new', 'mid', 'old']);
+    expect(ids(repository, { flaggedFirst: true })).toEqual(['old', 'new', 'mid']);
+    expect(repository.listSummaries({ flaggedFirst: true })[0]?.flagged).toBe(true);
+  });
+
+  it('rejects flaggedFirst together with a before cursor', () => {
+    const repository = new RequestRepository(connect(), 10);
+    expect(() =>
+      repository.listSummaries({ flaggedFirst: true, before: { timestamp: 5, id: 'x' } }),
+    ).toThrow();
+  });
+
+  it('clears flags when captures are deleted or pruned', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(120_000);
+    const repository = new RequestRepository(connect(), 2);
+    repository.insert(record('old', { timestamp: 1 }));
+    repository.setFlagged('old', true);
+    repository.insert(record('b', { timestamp: 2 }));
+    repository.insert(record('c', { timestamp: 3 }));
+    expect(repository.getById('old')).toBeUndefined();
+
+    repository.setFlagged('b', true);
+    repository.deleteOlderThan(1);
+    expect(repository.listSummaries().some(({ flagged }) => flagged)).toBe(false);
+
+    repository.setFlagged('c', true);
+    repository.deleteAll();
+    repository.insert(record('d'));
+    expect(repository.listSummaries().some(({ flagged }) => flagged)).toBe(false);
+  });
+
+  it('starts new captures unflagged, including a record sharing an old id', () => {
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('again'));
+    repository.setFlagged('again', true);
+    repository.deleteAll();
+    repository.insert(record('again'));
+    expect(repository.getById('again')?.flagged).toBe(false);
+  });
+
+  it('migrates an existing version 1 database without losing rows', () => {
+    const first = connect();
+    new RequestRepository(first, 10).insert(record('legacy'));
+    first.pragma('wal_checkpoint(TRUNCATE)');
+    first.exec('DROP INDEX IF EXISTS requests_flagged_idx');
+    first.exec('ALTER TABLE requests DROP COLUMN flagged');
+    first.pragma('user_version = 1');
+    first.close();
+    openConnections.clear();
+
+    const reopened = connect();
+    expect(reopened.pragma('user_version', { simple: true })).toBe(2);
+    expect(new RequestRepository(reopened, 10).getById('legacy')?.flagged).toBe(false);
+  });
+
+  it('shows a flag written by another connection', () => {
+    const writer = new RequestRepository(connect(), 10);
+    const reader = new RequestRepository(connect(), 10);
+    writer.insert(record('shared'));
+    writer.setFlagged('shared', true);
+    expect(reader.getById('shared')?.flagged).toBe(true);
+    expect(reader.listSummaries({ flaggedFirst: true })[0]?.flagged).toBe(true);
   });
 });

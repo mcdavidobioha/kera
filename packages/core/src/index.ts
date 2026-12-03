@@ -42,6 +42,7 @@ export {
   KeraService,
   type ClearTrafficResult,
   type InspectRequestResult,
+  type SetRequestFlagResult,
   type RequestListItem,
 } from './services/kera-service.js';
 export { CloudflaredTunnel } from './tunnel/cloudflared-tunnel.js';

@@ -28,7 +28,7 @@ If the Kera MCP tools (`list_requests`, `inspect_request`, ...) are available, s
 
 ## 3. Find and inspect failures
 
-1. `list_requests` with narrow filters, for example `{"provider":"stripe","status":500,"limit":10}`. Use `path_contains` for a literal path piece, or `status: null` for captures that got no upstream response.
+1. `list_requests` with narrow filters, for example `{"provider":"stripe","status":500,"limit":10}`. Captures the user flagged in the dashboard come first (`flagged: true`); start with those. Use `path_contains` for a literal path piece, or `status: null` for captures that got no upstream response.
 2. `inspect_request` with the capture `id`, leaving `raw` off. Read the method, path, query, provider and event type, response status, latency, proxy error, and truncation markers.
 3. Use `raw: true` only to settle a specific doubt. Output is still bounded and redacted unless the server was started with `KERA_REDACTION_POLICY=allow-unredacted-raw`.
 4. Locate the failure before editing: proxy or network (connection refused, timeout, loop guard), signature or auth (missing secret, bad signature header), or the application handler (400/422 validation, 500 exception, logic bug). Read the app's route handler and logs, then state the diagnosis.

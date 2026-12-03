@@ -70,6 +70,28 @@ local processes able to connect to the port can access it.
   destination at the time of replay against both the proxy and dashboard sockets. See
   [Replay destinations](#replay-destinations).
 
+### Flagging captures for your agent
+
+Flagging lets the person at the dashboard mark a capture for the coding agent.
+
+- The flag is one boolean per capture. Only the local user sets it, through the dashboard.
+  Captured data cannot set it, and MCP tools can read it but never set or clear it.
+- The only new mutating route is `POST /api/requests/<id>/flag` with the body
+  `{"flagged": true}` or `{"flagged": false}`. The body is strictly validated (extra keys are
+  rejected) and capped at 1 KiB. The route passes the same `Host`, `Origin` and `X-Kera-UI: 1`
+  checks as every mutation. It needs no confirmation header because it is reversible and
+  deletes nothing.
+- `list_requests` and `inspect_request` expose only the boolean `flagged`. No captured text
+  enters the flag, so it adds no prompt-injection channel; captured content stays untrusted.
+- `list_requests` returns flagged captures first. That changes the order an agent sees, not
+  what it can see; redaction is unchanged.
+- The flag is a column on the capture row, so `clear_traffic`, `kera clear`, age cleanup and
+  retention pruning remove it with the capture. A replay of a flagged capture is a new,
+  unflagged capture.
+- The change adds a database migration (`user_version` 2). Older Kera versions refuse to open
+  such a database with "requires a newer version of Kera", so update `kera-mcp` and
+  `kera-terminal` together.
+
 ## Local process control
 
 `kera status`, `kera stop`, and the MCP process tools are scoped to the current Kera data

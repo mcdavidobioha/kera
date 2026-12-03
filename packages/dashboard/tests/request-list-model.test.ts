@@ -13,6 +13,7 @@ interface Item {
   durationMs: number | null;
   replayedFromId: string | null;
   hasError: boolean;
+  flagged: boolean;
 }
 
 let clock = 1_000;
@@ -29,6 +30,7 @@ function item(id: string, changes: Partial<Item> = {}): Item {
     durationMs: 5,
     replayedFromId: null,
     hasError: false,
+    flagged: false,
     ...changes,
   };
 }

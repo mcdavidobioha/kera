@@ -113,6 +113,12 @@ The dashboard checks the shared SQLite store every 250 ms for writes from separa
    `KERA_TARGET_URL`.
 5. **Ask your agent** reveals a short prompt that names the request ID and what to do. Copy it
    into your coding agent; Kera's MCP tools do the rest. Nothing is sent from the dashboard.
+   Tick **Flag this request for my agent** to mark it: MCP `list_requests` then lists flagged
+   captures first with `flagged: true`, and `inspect_request` reports the flag. Untick to
+   remove it. The agent can read flags but never set them, and deleting a capture (clear
+   traffic, age cleanup or retention) deletes its flag. A replay of a flagged capture is not
+   flagged. The first release with flags upgrades the shared database; update `kera-mcp` and
+   `kera-terminal` together, because older versions cannot open an upgraded database.
 6. Open the new linked exchange or choose **Compare original & replay**. **Compare…** opens the
    comparison with the current request as A and, for a replay, its original as B; it also accepts any
    other capture ID. The

@@ -82,6 +82,7 @@ const storedBoolean = z.union([z.literal(0), z.literal(1)]).transform((value) =>
 export const storedSummarySchema = summarySchema.extend({
   requestBodyTruncated: storedBoolean,
   responseBodyTruncated: storedBoolean,
+  flagged: storedBoolean,
 });
 
 export const storedRequestSchema = storedSummarySchema
@@ -95,6 +96,8 @@ export const storedRequestSchema = storedSummarySchema
 
 export type RequestSummary = z.output<typeof summarySchema>;
 export type RequestRecord = z.output<typeof requestRecordSchema>;
+export type StoredRequest = z.output<typeof storedRequestSchema>;
+export type StoredSummary = z.output<typeof storedSummarySchema>;
 
 function validateBodyMetadata(
   record: RequestSummary & { requestBody: Uint8Array | null; responseBody: Uint8Array | null },
