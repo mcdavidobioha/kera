@@ -31,6 +31,7 @@ possibleCause.remove();
 let replayEnabled = false;
 let selectedId;
 let inspection;
+let loadFailed = false;
 let replaying = false;
 let detailController;
 let advancedTab = 'headers';
@@ -119,7 +120,7 @@ function resetEditor() {
 }
 
 export function openInspector(id, canReplay = replayEnabled) {
-  if (!inspector.hidden && selectedId === id) return;
+  if (!inspector.hidden && selectedId === id && !loadFailed) return;
   replayEnabled = canReplay;
   selectedId = id;
   selectRequest(id);
@@ -151,6 +152,7 @@ async function loadInspection() {
   const controller = new AbortController();
   detailController = controller;
   notice('inspect-message', 'Loading exchange…');
+  loadFailed = false;
   try {
     const { request } = await api(capturePath(selectedId), { signal: controller.signal });
     if (controller.signal.aborted) return;
@@ -165,6 +167,7 @@ async function loadInspection() {
     notice('inspect-message', '');
   } catch (error) {
     if (controller.signal.aborted) return;
+    loadFailed = true;
     inspection = undefined;
     detailCard.hidden = true;
     byId('inspect-view').hidden = true;
@@ -603,6 +606,5 @@ function showReplay(result, original) {
 }
 
 byId('compare').addEventListener('click', () => {
-  const original = inspection.replayedFromId;
-  openDiff(original ?? selectedId, original ? selectedId : '');
+  openDiff(selectedId, inspection.replayedFromId ?? '');
 });

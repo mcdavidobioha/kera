@@ -28,6 +28,17 @@ export function outcome({ responseStatus }) {
 
 const marks = { crashed: 'dot', 'no-response': 'dot', rejected: 'square', worked: 'ring' };
 
+/**
+ * Rows tied with the oldest timestamp of a full page may belong to the next page, so they stay.
+ * @param {RequestListItem[]} loaded
+ * @param {RequestListItem[]} page
+ * @returns {RequestListItem[]}
+ */
+export function olderThanPage(loaded, page) {
+  const oldest = page.at(-1).timestamp;
+  return loaded.filter(({ timestamp }) => timestamp <= oldest);
+}
+
 // Live captures come first so a tie in timestamp keeps the newest capture on top.
 /**
  * @param {RequestListItem[]} loaded
