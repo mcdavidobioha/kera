@@ -958,6 +958,81 @@ it('switches the pill from the local address to the public URL when a tunnel bec
   expect(panel?.textContent).toContain('For curl and tools on this machine');
 });
 
+it('moves between request tabs with the arrow keys and links them to the list', async () => {
+  const { url } = await setup();
+  const { document } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const tabs = [...document.querySelectorAll<HTMLElement>('.request-tabs [role=tab]')];
+  expect(tabs.map((tab) => tab.getAttribute('aria-controls'))).toEqual(
+    Array(3).fill('request-list'),
+  );
+  expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+
+  tabs[0]?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
+  expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);
+  expect(document.activeElement).toBe(tabs[1]);
+
+  tabs[1]?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  expect(document.activeElement).toBe(tabs[2]);
+  tabs[2]?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  expect(document.activeElement).toBe(tabs[0]);
+});
+
+it('describes the filter popup and the live toggle without contradicting their labels', async () => {
+  const { url } = await setup();
+  const { document, button } = await openDashboard(url);
+  expect(button('#filter-button')?.getAttribute('aria-haspopup')).toBe('dialog');
+  expect(document.querySelector('#filter-menu')?.getAttribute('role')).toBe('dialog');
+  const live = button('#live-toggle');
+  expect(live?.hasAttribute('aria-pressed')).toBe(false);
+  expect(live?.getAttribute('aria-label')).toBe('Live. Pause updates');
+  live?.click();
+  expect(live?.getAttribute('aria-label')).toBe('Paused, 0 new. Resume live updates');
+});
+
+it('retries the inspection when the same row is selected again after a failed load', async () => {
+  const { url } = await setup({ target: 'http://127.0.0.1:3000', context: headerContext });
+  const { document, button } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const realFetch = window.fetch.bind(window);
+  let failures = 1;
+  Object.defineProperty(window, 'fetch', {
+    configurable: true,
+    value: async (input: string, init?: Parameters<typeof realFetch>[1]) => {
+      if (input.includes('/api/requests/signed') && failures-- > 0) {
+        return new window.Response('{"error":"temporary"}', { status: 500 });
+      }
+      return realFetch(input, init);
+    },
+  });
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect
+    .poll(() => document.querySelector('#inspect-message')?.classList.contains('error'))
+    .toBe(true);
+  button('#request-list .request-row')?.click();
+  await expect
+    .poll(() => text(document, '#detail-headline'))
+    .toBe('Your app crashed on this request');
+});
+
+it('opens Compare with this replay as A and its original as B', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({ id: 'again', replayedFromId: 'signed', timestamp: Date.now() }),
+  );
+  const { document, button } = await openDashboard(url);
+  await expect.poll(() => button('#request-list [data-id="again"]')).not.toBeNull();
+  button('#request-list [data-id="again"]')?.click();
+  await expect.poll(() => text(document, '#detail-identity .path')).not.toBe('');
+  button('#compare')?.click();
+  expect(document.querySelector<HTMLInputElement>('#diff-a')?.value).toBe('again');
+  expect(document.querySelector<HTMLInputElement>('#diff-b')?.value).toBe('signed');
+});
+
 it('opens the Session panel with stored count and clears traffic after confirmation', async () => {
   const { url } = await setup({ context: headerContext });
   const { document, button } = await openDashboard(url);

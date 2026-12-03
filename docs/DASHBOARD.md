@@ -73,14 +73,15 @@ The dashboard checks the shared SQLite store every 250 ms for writes from separa
 - The pause button next to the event count holds the visible list and counts incoming captures
   and replays ("Paused · 3 new") until you resume. **Auto-scroll** follows the newest capture.
 
-| Shortcut               | Action                                            |
-| ---------------------- | ------------------------------------------------- |
-| `/`, `⌘K`, or `Ctrl+K` | Focus search                                      |
-| `j` / `↓`, `k` / `↑`   | Select the next or previous request               |
-| `r`                    | Replay the selected request                       |
-| `c`                    | Copy the selected request as curl                 |
-| `a`                    | Show or hide Advanced                             |
-| `Esc`                  | Close the active editor, comparison, or inspector |
+| Shortcut                  | Action                                                                      |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `/`, `⌘K`, or `Ctrl+K`    | Focus search                                                                |
+| `j` / `↓`, `k` / `↑`      | Select the next or previous request                                         |
+| `r`                       | Replay the selected request                                                 |
+| `c`                       | Copy the selected request as curl                                           |
+| `a`                       | Show or hide Advanced                                                       |
+| `Esc`                     | Close the active editor, comparison, or inspector                           |
+| `←` / `→`, `Home` / `End` | Move between the All, Needs attention and Working tabs (with a tab focused) |
 
 ## Debug an exchange
 
@@ -107,7 +108,8 @@ The dashboard checks the shared SQLite store every 250 ms for writes from separa
 5. **Ask your agent** reveals a short prompt that names the request ID and what to do. Copy it
    into your coding agent; Kera's MCP tools do the rest. Nothing is sent from the dashboard.
 6. Open the new linked exchange or choose **Compare original & replay**. **Compare…** opens the
-   comparison with the current request preselected and also accepts any other capture ID. The
+   comparison with the current request as A and, for a replay, its original as B; it also accepts any
+   other capture ID. The
    diff compares complete UTF-8 JSON request bodies and keeps sensitive fields masked. Switch
    between **Side by side** and **Inline** using the comparison toolbar.
 

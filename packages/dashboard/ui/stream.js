@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { providers } from './providers.js';
-import { buildList, mergeRequests } from './request-list-model.js';
+import { buildList, mergeRequests, olderThanPage } from './request-list-model.js';
 import { api, byId, element, notice, statusLabel } from './shared.js';
 
 const PAGE_SIZE = 1000;
@@ -54,13 +54,6 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal, onConne
     option.value = slug;
     providerSelect.append(option);
   }
-  // The detail pane starts level with the tabs, below the title and the search row.
-  const workspace = document.querySelector('.workspace');
-  const alignDetail = () => {
-    const tabs = document.querySelector('.request-tabs');
-    workspace.style.setProperty('--detail-offset', `${tabs.offsetTop - workspace.offsetTop}px`);
-  };
-  new ResizeObserver(alignDetail).observe(document.querySelector('.stream'));
   byId('filter-button').prepend(icon('filter', 16));
   filters.querySelector('.search').prepend(icon('search', 18));
   byId('load-older').prepend(icon('chevron-down', 16));
@@ -110,10 +103,7 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal, onConne
       onTotal(total);
       const fresh = result.requests;
       // A full newest page keeps the older pages already loaded; a short one is the whole store.
-      const older =
-        reset || fresh.length < PAGE_SIZE
-          ? []
-          : loaded.filter(({ timestamp }) => timestamp < fresh.at(-1).timestamp);
+      const older = reset || fresh.length < PAGE_SIZE ? [] : olderThanPage(loaded, fresh);
       hasMore = older.length > 0 ? hasMore : fresh.length === PAGE_SIZE;
       loaded = mergeRequests(older, fresh);
       settlePaging();
@@ -280,14 +270,32 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal, onConne
   });
 
   const tabs = document.querySelector('.request-tabs');
-  tabs.addEventListener('click', (event) => {
-    const tab = event.target.closest('[role=tab]');
-    if (!tab) return;
+  const tabButtons = [...tabs.querySelectorAll('[role=tab]')];
+  function selectTab(tab) {
     view.tab = tab.dataset.tab;
-    for (const other of tabs.querySelectorAll('[role=tab]')) {
+    for (const other of tabButtons) {
       other.setAttribute('aria-selected', String(other === tab));
+      other.tabIndex = other === tab ? 0 : -1;
     }
     render({ follow: false });
+  }
+  tabs.addEventListener('click', (event) => {
+    const tab = event.target.closest('[role=tab]');
+    if (tab) selectTab(tab);
+  });
+  tabs.addEventListener('keydown', (event) => {
+    const current = tabButtons.indexOf(event.target.closest('[role=tab]'));
+    if (current < 0) return;
+    const target = {
+      ArrowRight: (current + 1) % tabButtons.length,
+      ArrowLeft: (current + tabButtons.length - 1) % tabButtons.length,
+      Home: 0,
+      End: tabButtons.length - 1,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    selectTab(tabButtons[target]);
+    tabButtons[target].focus();
   });
 
   const menu = byId('filter-menu');
@@ -328,7 +336,10 @@ export function startStream(openInspector, { onReady, onTunnel, onTotal, onConne
       icon(paused ? 'play' : 'pause', 16),
       element('span', paused ? `Paused · ${queued} new` : 'Live', 'live-label'),
     );
-    liveToggle.setAttribute('aria-pressed', String(paused));
+    liveToggle.setAttribute(
+      'aria-label',
+      paused ? `Paused, ${queued} new. Resume live updates` : 'Live. Pause updates',
+    );
     liveToggle.title = paused ? 'Resume live updates' : 'Pause live updates';
   }
   liveToggle.addEventListener('click', () => {
