@@ -62,6 +62,7 @@ const replayBody = z
   })
   .strict();
 const clearBody = z.object({ confirm: z.literal(true) }).strict();
+const flagBody = z.object({ flagged: z.boolean() }).strict();
 const maxJsonBytes = MAX_REPLAY_BYTES + 64 * 1024;
 
 class ApiError extends Error {
@@ -383,6 +384,14 @@ export async function startDashboard(
         parse(clearBody, await jsonBody(request, 1024));
         const result = service.clearTraffic();
         send(response, 'error' in result ? errorStatus(result.error.code) : 200, result);
+        return;
+      }
+      const flag = /^\/api\/requests\/([^/]+)\/flag$/.exec(pathname)?.[1];
+      if (request.method === 'POST' && flag) {
+        const id = captureId(flag);
+        const { flagged } = parse(flagBody, await jsonBody(request, 1024));
+        const result = service.setRequestFlag(id, flagged);
+        send(response, result.ok ? 200 : errorStatus(result.error.code), result);
         return;
       }
       const replay = /^\/api\/requests\/([^/]+)\/replay$/.exec(pathname)?.[1];

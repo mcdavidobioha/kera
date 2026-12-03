@@ -1564,3 +1564,79 @@ it('preserves the core guard against replaying into the dashboard itself', async
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({ error: { code: 'DESTINATION_BLOCKED' } });
 });
+
+it('flags and unflags a capture over the API', async () => {
+  const { url } = await setup();
+  const flag = `${url}/api/requests/signed/flag`;
+  const flagged = async () => {
+    const list = z
+      .object({ requests: z.array(z.object({ id: z.string(), flagged: z.boolean() })) })
+      .parse(await (await fetch(`${url}/api/requests`)).json());
+    const detail = z
+      .object({ request: z.object({ flagged: z.boolean() }) })
+      .parse(await (await fetch(`${url}/api/requests/signed`)).json());
+    return [list.requests[0]?.flagged, detail.request.flagged];
+  };
+  expect(await flagged()).toEqual([false, false]);
+  const on = await fetch(flag, mutation(url, 'POST', { flagged: true }));
+  expect(on.status).toBe(200);
+  expect(await on.json()).toEqual({ ok: true, flagged: true });
+  expect(await flagged()).toEqual([true, true]);
+  expect((await fetch(flag, mutation(url, 'POST', { flagged: true }))).status).toBe(200);
+  expect((await fetch(flag, mutation(url, 'POST', { flagged: false }))).status).toBe(200);
+  expect(await flagged()).toEqual([false, false]);
+});
+
+it('rejects flag requests from other origins, hosts or without the UI header', async () => {
+  const { url, repository } = await setup();
+  const flag = `${url}/api/requests/signed/flag`;
+  const body = JSON.stringify({ flagged: true });
+  expect(
+    (await fetch(flag, mutation('https://example.test', 'POST', { flagged: true }))).status,
+  ).toBe(403);
+  expect((await fetch(flag, { method: 'POST', headers: { 'X-Kera-UI': '1' }, body })).status).toBe(
+    403,
+  );
+  expect((await fetch(flag, { method: 'POST', headers: { Origin: url }, body })).status).toBe(403);
+  expect(
+    (await fetch(flag, mutation(url.replace(host, 'localhost'), 'POST', { flagged: true }))).status,
+  ).toBe(403);
+  const hostStatus = await new Promise<number | undefined>((resolve, reject) => {
+    get(flag, { headers: { Host: 'example.test' } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).once('error', reject);
+  });
+  expect(hostStatus).toBe(403);
+  expect(repository.getById('signed')?.flagged).toBe(false);
+});
+
+it('rejects malformed flag bodies and unknown captures without changing anything', async () => {
+  const { url, repository } = await setup();
+  const flag = `${url}/api/requests/signed/flag`;
+  for (const body of [{}, { flagged: 'yes' }, { flagged: true, extra: 1 }, { flagged: 1 }]) {
+    expect((await fetch(flag, mutation(url, 'POST', body))).status).toBe(400);
+  }
+  const raw = { ...mutation(url, 'POST'), body: '{not json' };
+  expect((await fetch(flag, raw)).status).toBe(400);
+  const oversized = mutation(url, 'POST', { flagged: true, pad: 'x'.repeat(2000) });
+  expect((await fetch(flag, oversized)).status).toBeGreaterThanOrEqual(400);
+  expect(repository.getById('signed')?.flagged).toBe(false);
+
+  const missing = await fetch(
+    `${url}/api/requests/missing/flag`,
+    mutation(url, 'POST', { flagged: true }),
+  );
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toMatchObject({ ok: false, error: { code: 'REQUEST_NOT_FOUND' } });
+});
+
+it('does not change flags for other methods on the flag route', async () => {
+  const { url, repository } = await setup();
+  const flag = `${url}/api/requests/signed/flag`;
+  for (const method of ['GET', 'DELETE', 'PUT', 'PATCH']) {
+    const init = method === 'GET' ? {} : mutation(url, method, { flagged: true });
+    expect((await fetch(flag, init)).status).toBeGreaterThanOrEqual(400);
+  }
+  expect(repository.getById('signed')?.flagged).toBe(false);
+});
