@@ -10,6 +10,7 @@ import {
   MAX_REPLAY_BYTES,
   requestIdSchema,
   runtimePidSchema,
+  setRuntimeTunnel,
   statusSchema,
   stopRuntimeInstances,
   type KeraService,
@@ -66,6 +67,7 @@ const replayBody = z
   .strict();
 const clearBody = z.object({ confirm: z.literal(true) }).strict();
 const stopBody = clearBody;
+const tunnelBody = z.object({ enabled: z.boolean() }).strict();
 const flagBody = z.object({ flagged: z.boolean() }).strict();
 const maxJsonBytes = MAX_REPLAY_BYTES + 64 * 1024;
 
@@ -136,6 +138,7 @@ function errorStatus(code: string): number {
   switch (code) {
     case 'REQUEST_NOT_FOUND':
     case 'INSTANCE_NOT_FOUND':
+    case 'TUNNEL_UNAVAILABLE':
       return 404;
     case 'DESTINATION_BLOCKED':
       return 403;
@@ -203,6 +206,23 @@ interface DashboardOptions {
   assetsDirectory?: URL;
   context?: DashboardContext;
   runtime?: { dataDir: string; stopSelf: () => void };
+}
+
+const tunnelStateLabels = {
+  idle: 'off',
+  starting: 'starting',
+  active: 'on',
+  failed: 'failed',
+} as const;
+
+// A standalone dashboard never guesses: it controls a tunnel only when one proxy owns it.
+async function tunnelHost(dataDir: string) {
+  const hosts = (await listRuntimeInstances(dataDir)).filter(
+    ({ mode, proxyUrl, tunnelState }) =>
+      mode === 'listen' && proxyUrl !== null && tunnelState !== null,
+  );
+  const own = hosts.filter(({ pid }) => pid === process.pid);
+  return own.length === 1 ? own[0] : hosts.length === 1 ? hosts[0] : undefined;
 }
 
 export async function startDashboard(
@@ -358,6 +378,15 @@ export async function startDashboard(
           });
           return;
         }
+        if (pathname === '/api/tunnel' && runtime) {
+          const host = await tunnelHost(runtime.dataDir);
+          send(response, 200, {
+            available: host?.listenHost === '127.0.0.1',
+            state: host?.tunnelState ? tunnelStateLabels[host.tunnelState] : 'off',
+            url: host?.tunnelUrl ?? null,
+          });
+          return;
+        }
         if (pathname === '/api/instances' && runtime) {
           const instances = await listRuntimeInstances(runtime.dataDir);
           send(response, 200, {
@@ -444,6 +473,40 @@ export async function startDashboard(
           throw new ApiError(502, 'STOP_UNAVAILABLE', 'Kera could not reach that process.');
         }
         send(response, 200, { ok: true, state: 'stopped' });
+        return;
+      }
+      if (request.method === 'POST' && pathname === '/api/tunnel' && runtime) {
+        const { enabled } = parse(tunnelBody, await jsonBody(request, 1024));
+        if (
+          enabled &&
+          (request.headersDistinct['x-kera-confirm']?.length !== 1 ||
+            request.headers['x-kera-confirm'] !== 'public')
+        ) {
+          throw new ApiError(
+            400,
+            'CONFIRMATION_REQUIRED',
+            'Confirm that the public URL should be turned on.',
+          );
+        }
+        const host = await tunnelHost(runtime.dataDir);
+        const outcome = host
+          ? await setRuntimeTunnel(runtime.dataDir, host.pid, enabled)
+          : 'not-found';
+        if (outcome === 'unavailable') {
+          throw new ApiError(
+            502,
+            'TUNNEL_CONTROL_FAILED',
+            'Kera could not reach the process that owns the proxy.',
+          );
+        }
+        if (outcome !== 'accepted') {
+          throw new ApiError(
+            404,
+            'TUNNEL_UNAVAILABLE',
+            'No Kera proxy here can start a public URL.',
+          );
+        }
+        send(response, 200, { ok: true });
         return;
       }
       const flag = /^\/api\/requests\/([^/]+)\/flag$/.exec(pathname)?.[1];

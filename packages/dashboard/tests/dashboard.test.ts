@@ -14,6 +14,7 @@ import {
   openDatabase,
   registerRuntimeInstance,
   RequestRepository,
+  type RuntimeTunnelControl,
   startProxyServer,
 } from '@kera-internal/core';
 import { EventSource } from 'eventsource';
@@ -84,7 +85,7 @@ async function setup({
   context?: DashboardContext;
   retention?: number;
   seed?: boolean;
-  runtime?: { stopSelf: () => void };
+  runtime?: { stopSelf: () => void; tunnel?: RuntimeTunnelControl };
 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kera-dashboard-test-'));
   cleanup.push(() => {
@@ -143,15 +144,22 @@ async function setup({
     ...(runtime ? { runtime: { dataDir: dir, stopSelf: runtime.stopSelf } } : {}),
   });
   cleanup.push(() => dashboard.close());
+  let registration: Awaited<ReturnType<typeof registerRuntimeInstance>> | undefined;
   if (runtime) {
-    const registration = await registerRuntimeInstance(
+    registration = await registerRuntimeInstance(
       dir,
-      { mode: 'ui', listenHost: host, listenPort: socket.port, uiPort: socket.port },
+      {
+        mode: runtime.tunnel ? 'listen' : 'ui',
+        listenHost: host,
+        listenPort: runtime.tunnel ? 4100 : socket.port,
+        uiPort: socket.port,
+      },
       runtime.stopSelf,
+      runtime.tunnel,
     );
-    cleanup.push(() => registration.close());
+    cleanup.push(() => registration?.close());
   }
-  return { ...dashboard, dir, repository };
+  return { ...dashboard, dir, repository, registration };
 }
 
 function mutation(
@@ -2097,4 +2105,146 @@ it('shows the flagged count', async () => {
   repository.insert(requestRecord({ id: 'later', timestamp: Date.now() + 5 }));
   await expect.poll(() => line?.hidden).toBe(false);
   expect(line?.textContent).toBe('1 flagged for your agent');
+});
+
+function fakeTunnelControl(state: ReturnType<RuntimeTunnelControl['state']> = 'idle') {
+  const calls: string[] = [];
+  const control: RuntimeTunnelControl & { current: typeof state } = {
+    current: state,
+    state: () => control.current,
+    start: () => calls.push('start'),
+    stop: () => calls.push('stop'),
+  };
+  return { control, calls };
+}
+
+const tunnelHeaders = { 'X-Kera-Confirm': 'public' };
+const tunnelStatus = z.object({
+  available: z.boolean(),
+  state: z.enum(['off', 'starting', 'on', 'failed']),
+  url: z.string().nullable(),
+});
+
+it('reports tunnel state through the dashboard', async () => {
+  const { control } = fakeTunnelControl();
+  const { url, registration } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const read = async () => tunnelStatus.parse(await (await fetch(`${url}/api/tunnel`)).json());
+  expect(await read()).toEqual({ available: true, state: 'off', url: null });
+  control.current = 'starting';
+  expect((await read()).state).toBe('starting');
+  control.current = 'failed';
+  expect((await read()).state).toBe('failed');
+  control.current = 'active';
+  registration?.updateTunnelUrl('https://fixture.trycloudflare.com');
+  expect(await read()).toEqual({
+    available: true,
+    state: 'on',
+    url: 'https://fixture.trycloudflare.com',
+  });
+});
+
+it('starts and stops the tunnel from the dashboard', async () => {
+  const { control, calls } = fakeTunnelControl();
+  const { url } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const post = (enabled: boolean, headers = {}) =>
+    fetch(`${url}/api/tunnel`, mutation(url, 'POST', { enabled }, headers));
+  const on = await post(true, tunnelHeaders);
+  expect(on.status).toBe(200);
+  expect(await on.json()).toEqual({ ok: true });
+  expect((await post(false)).status).toBe(200);
+  await vi.waitFor(() => {
+    expect(calls).toEqual(['start', 'stop']);
+  });
+});
+
+it('requires confirmation to turn the public URL on', async () => {
+  const { control, calls } = fakeTunnelControl();
+  const { url } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const tunnel = `${url}/api/tunnel`;
+  const statuses = [
+    (await fetch(tunnel, mutation(url, 'POST', { enabled: true }))).status,
+    (await fetch(tunnel, mutation(url, 'POST', {}, tunnelHeaders))).status,
+    (await fetch(tunnel, mutation(url, 'POST', { enabled: true, extra: 1 }, tunnelHeaders))).status,
+    (await fetch(tunnel, { ...mutation(url, 'POST', {}, tunnelHeaders), body: '{' })).status,
+  ];
+  expect(statuses).toEqual([400, 400, 400, 400]);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(calls).toEqual([]);
+});
+
+it('rejects tunnel routes from other origins, hosts or without the UI header', async () => {
+  const { control, calls } = fakeTunnelControl();
+  const { url } = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const body = JSON.stringify({ enabled: true });
+  const tunnel = `${url}/api/tunnel`;
+  const statuses = [
+    (
+      await fetch(
+        tunnel,
+        mutation('https://example.test', 'POST', { enabled: true }, tunnelHeaders),
+      )
+    ).status,
+    (await fetch(tunnel, { method: 'POST', headers: { 'X-Kera-UI': '1', ...tunnelHeaders }, body }))
+      .status,
+    (await fetch(tunnel, { method: 'POST', headers: { Origin: url, ...tunnelHeaders }, body }))
+      .status,
+    (
+      await fetch(
+        tunnel,
+        mutation(url.replace(host, 'localhost'), 'POST', { enabled: true }, tunnelHeaders),
+      )
+    ).status,
+  ];
+  expect(statuses).toEqual([403, 403, 403, 403]);
+  const foreign = await new Promise<number | undefined>((resolve, reject) => {
+    get(tunnel, { headers: { Host: 'attacker.test' } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  expect(foreign).toBe(403);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(calls).toEqual([]);
+});
+
+it('hides the switch when no single proxy owns a tunnel', async () => {
+  const none = await setup({ runtime: { stopSelf: vi.fn() } });
+  expect(tunnelStatus.parse(await (await fetch(`${none.url}/api/tunnel`)).json())).toEqual({
+    available: false,
+    state: 'off',
+    url: null,
+  });
+  const { control, calls } = fakeTunnelControl();
+  const two = await setup({ runtime: { stopSelf: vi.fn(), tunnel: control } });
+  const second = await registerRuntimeInstance(
+    two.dir,
+    { mode: 'listen', listenHost: host, listenPort: 4101 },
+    vi.fn(),
+    fakeTunnelControl().control,
+  );
+  cleanup.push(() => second.close());
+  expect(tunnelStatus.parse(await (await fetch(`${two.url}/api/tunnel`)).json()).available).toBe(
+    false,
+  );
+  for (const { url } of [none, two]) {
+    const response = await fetch(
+      `${url}/api/tunnel`,
+      mutation(url, 'POST', { enabled: true }, tunnelHeaders),
+    );
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: { code: 'TUNNEL_UNAVAILABLE' },
+    });
+  }
+  expect(calls).toEqual([]);
+});
+
+it('hides tunnel routes without runtime settings', async () => {
+  const { url } = await setup();
+  expect((await fetch(`${url}/api/tunnel`)).status).toBe(404);
+  expect(
+    (await fetch(`${url}/api/tunnel`, mutation(url, 'POST', { enabled: true }, tunnelHeaders)))
+      .status,
+  ).toBe(404);
 });
