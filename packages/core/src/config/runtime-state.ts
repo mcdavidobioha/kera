@@ -391,7 +391,19 @@ function instanceView(
   };
 }
 
-function launchSettings(entry: Entry, dataDir: string): RuntimeLaunch | undefined {
+// The live tunnel state wins over the launch flags: the dashboard can turn the tunnel on or off
+// after launch, and a restart should keep what the person chose.
+function tunnelWanted(entry: Entry, state: TunnelState | null): boolean {
+  if (state === 'active' || state === 'starting') return true;
+  if (state === 'idle') return false;
+  return entry.tunnelEnabled ?? entry.tunnelUrl !== undefined;
+}
+
+function launchSettings(
+  entry: Entry,
+  dataDir: string,
+  tunnelState: TunnelState | null,
+): RuntimeLaunch | undefined {
   if (entry.mode === 'mcp') return undefined;
   return {
     mode: entry.mode,
@@ -400,7 +412,7 @@ function launchSettings(entry: Entry, dataDir: string): RuntimeLaunch | undefine
     ...(entry.targetUrl === undefined ? {} : { targetUrl: entry.targetUrl }),
     ...(entry.uiPort === undefined ? {} : { uiPort: entry.uiPort }),
     dashboardEnabled: entry.dashboardEnabled ?? entry.uiPort !== undefined,
-    tunnelEnabled: entry.tunnelEnabled ?? entry.tunnelUrl !== undefined,
+    tunnelEnabled: tunnelWanted(entry, tunnelState),
     dataDir: entry.dataDir ?? dataDir,
   };
 }
@@ -428,7 +440,7 @@ export async function listRuntimeInstances(dataDir?: string, filter: RuntimeFilt
 export async function listRuntimeLaunches(dataDir?: string, filter: RuntimeFilter = {}) {
   const fallback = dataDir ?? process.env.KERA_DATA_DIR ?? DEFAULT_DATA_DIR;
   return (await findActive(dataDir, filter)).flatMap(({ entry, instance }) => {
-    const launch = launchSettings(entry, fallback);
+    const launch = launchSettings(entry, fallback, instance.tunnelState);
     return launch ? [{ instance, launch }] : [];
   });
 }

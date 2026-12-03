@@ -135,7 +135,7 @@ If the process is still draining, `stop` exits nonzero; it does not force-kill i
 remain in the database. An unrelated process occupying a port will never be stopped.
 
 `restart` stops a running `kera listen` or `kera ui` instance and starts a replacement in the
-background with the same target, ports, host, dashboard and tunnel settings, and the same
+background with the same target, ports, host and dashboard settings, the tunnel as it is running now (on or off, including a change made from the dashboard's Public URL switch), and the same
 data directory. Select instances like `stop` does (`--port`, `--pid`, `--all`; `--json`
 prints `{ ok, results }`). It prints the new PID and the proxy, dashboard and tunnel URLs.
 The replacement runs detached without a terminal, so it does not open a browser tab or show
@@ -175,7 +175,7 @@ are written to stderr. `kera listen` enables tunneling only with `--tunnel`; `KE
 applies to the MCP server. `--tunnel` requires a `127.0.0.1` listener. Kera sets up
 `cloudflared` automatically; see [configuration](CONFIGURATION.md) for optional overrides.
 The dashboard's Public URL switch can also start and stop this tunnel while `kera listen` runs,
-without `--tunnel`; `kera restart` still restarts with the launch flags only.
+without `--tunnel`, and `kera restart` keeps the tunnel as it is at that moment.
 The tunnel exposes the HTTP application proxy; see [public tunnel exposure](SECURITY.md#public-tunnels).
 
 ## Inspect and replay a capture
