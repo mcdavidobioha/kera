@@ -326,8 +326,17 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     // Hold 4040 unless another process already does; either way it is unavailable.
     const holder = createServer().listen(4040, localhost);
     servers.add(holder);
+    let holderState = 'pending';
     await new Promise((resolve) => {
-      holder.once('listening', resolve).once('error', resolve);
+      holder
+        .once('listening', () => {
+          holderState = 'listening';
+          resolve(undefined);
+        })
+        .once('error', (error) => {
+          holderState = `error ${String(error)}`;
+          resolve(undefined);
+        });
     });
     const app = launch(['listen', upstream.url, '--port', String(proxy.port)]);
     await vi.waitFor(
@@ -336,7 +345,9 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
       },
       { timeout: 5000 },
     );
-    expect(app.stderr()).toContain('Kera dashboard not started: port 4040 is not available');
+    expect(app.stderr(), `holder=${holderState} listening=${String(holder.listening)}`).toContain(
+      'Kera dashboard not started: port 4040 is not available',
+    );
     expect((await fetch(`${proxy.url}/still-works`)).status).toBe(202);
   });
 
