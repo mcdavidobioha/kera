@@ -1,5 +1,12 @@
 # kera-terminal
 
+## 0.7.1
+
+### Patch Changes
+
+- 1fede25: The control channel refuses a replayed request, tunnel control is offered only to a loopback proxy, an idle tunnel is reported as disabled instead of starting, and the Public URL switch keeps keyboard focus while it changes state.
+- f55ed00: `kera restart` now keeps the public tunnel as it is running at that moment, including one turned on or off from the dashboard's Public URL switch.
+
 ## 0.7.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "kera-terminal",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Capture, inspect, and replay local HTTP traffic and webhooks from your terminal.",
   "type": "module",
   "bin": {
