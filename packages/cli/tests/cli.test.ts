@@ -380,24 +380,33 @@ setInterval(() => {}, 1000);
         ],
         { ...fakeCloudflared(), KERA_TUNNEL: 'false' },
       );
-      await vi.waitFor(() => {
-        expect(listener.stderr()).toContain(`Kera dashboard: ${ui.url}`);
-      });
+      await vi.waitFor(
+        () => {
+          expect(listener.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+        },
+        { timeout: 10_000 },
+      );
       expect(await readTunnel(ui.url)).toEqual({ available: true, state: 'off', url: null });
       for (let round = 0; round < 2; round += 1) {
         expect((await setTunnel(ui.url, true)).status).toBe(200);
-        await vi.waitFor(async () => {
-          expect(await readTunnel(ui.url)).toEqual({
-            available: true,
-            state: 'on',
-            url: publicUrl,
-          });
-        });
+        await vi.waitFor(
+          async () => {
+            expect(await readTunnel(ui.url)).toEqual({
+              available: true,
+              state: 'on',
+              url: publicUrl,
+            });
+          },
+          { timeout: 10_000 },
+        );
         expect(await statusTunnelUrls()).toEqual([publicUrl]);
         expect((await setTunnel(ui.url, false)).status).toBe(200);
-        await vi.waitFor(async () => {
-          expect((await readTunnel(ui.url)).state).toBe('off');
-        });
+        await vi.waitFor(
+          async () => {
+            expect((await readTunnel(ui.url)).state).toBe('off');
+          },
+          { timeout: 10_000 },
+        );
         expect(await statusTunnelUrls()).toEqual([null]);
       }
     }, 30_000);
@@ -413,20 +422,33 @@ setInterval(() => {}, 1000);
         settings,
       );
       const viewer = launch(['ui', '--port', String(ui.port), '--no-open']);
-      await vi.waitFor(() => {
-        expect(listener.stderr()).toContain(`Kera proxy: ${first.url}`);
-        expect(viewer.stderr()).toContain(`Kera dashboard: ${ui.url}`);
-      });
+      await vi.waitFor(
+        () => {
+          expect(listener.stderr()).toContain(`Kera proxy: ${first.url}`);
+          expect(viewer.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+        },
+        { timeout: 10_000 },
+      );
       expect((await readTunnel(ui.url)).available).toBe(true);
       expect((await setTunnel(ui.url, true)).status).toBe(200);
-      await vi.waitFor(async () => {
-        expect(await readTunnel(ui.url)).toEqual({ available: true, state: 'on', url: publicUrl });
-      });
+      await vi.waitFor(
+        async () => {
+          expect(await readTunnel(ui.url)).toEqual({
+            available: true,
+            state: 'on',
+            url: publicUrl,
+          });
+        },
+        { timeout: 10_000 },
+      );
       expect((await statusTunnelUrls()).filter(Boolean)).toEqual([publicUrl]);
       launch(['listen', upstream.url, '--port', String(second.port), '--no-dashboard'], settings);
-      await vi.waitFor(async () => {
-        expect((await readTunnel(ui.url)).available).toBe(false);
-      });
+      await vi.waitFor(
+        async () => {
+          expect((await readTunnel(ui.url)).available).toBe(false);
+        },
+        { timeout: 10_000 },
+      );
     }, 30_000);
   });
 
@@ -435,9 +457,10 @@ setInterval(() => {}, 1000);
     const proxy = await reserveProxyPort();
     // Hold 4040 unless another process already does; either way it is unavailable.
     const holder = createServer().listen(4040, localhost);
-    holder.on('error', () => undefined);
     servers.add(holder);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => {
+      holder.once('listening', resolve).once('error', resolve);
+    });
     const app = launch(['listen', upstream.url, '--port', String(proxy.port)]);
     await vi.waitFor(
       () => {

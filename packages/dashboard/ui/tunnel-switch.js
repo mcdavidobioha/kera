@@ -1,4 +1,4 @@
-import { api, byId, button, element, mutation, notice } from './shared.js';
+import { api, button, element, mutation, notice } from './shared.js';
 
 const confirmText = 'Anyone with the link can call every route of your app through Kera.';
 const failedText = 'Public URL could not start. Check the kera listen output.';
@@ -69,5 +69,3 @@ export function renderTunnelWarning(root, url, available) {
   root.replaceChildren(copy);
   if (available) root.append(button('Turn off', () => void setPublicUrl(false)));
 }
-
-export const tunnelWarning = () => byId('tunnel-warning');
