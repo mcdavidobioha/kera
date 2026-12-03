@@ -1,6 +1,6 @@
 # Kera Brand Assets (`assets/`)
 
-Centralized brand assets for the [Kera repository](https://github.com/mcdavidobioha/kera), the `kera-mcp` npm package, and the planned CLI and dashboard.
+Centralized brand assets for the [Kera repository](https://github.com/mcdavidobioha/kera), the `kera-mcp` and `kera-terminal` npm packages, and the local dashboard.
 
 ## Directory Structure
 
@@ -13,11 +13,12 @@ assets/
 │   ├── kera-logo-light.svg             # Transparent mark + wordmark (light backgrounds)
 │   └── kera-icon-transparent-*.png     # Transparent raster icons (512, 128, 64, 32 px)
 ├── badges/
-│   ├── kera-header.svg                 # Phase 1 package header (kera-mcp)
-│   ├── kera-cli-header.svg             # Phase 2 package header (kera-terminal)
-│   └── kera-dashboard-header.svg       # Phase 3 package header (@kera/dashboard)
-└── social/
-    └── social-preview.png              # 1280x640 GitHub OpenGraph repository preview
+│   ├── kera-header.svg                 # kera-mcp package header
+│   ├── kera-cli-header.svg             # kera-terminal package header
+│   └── kera-dashboard-header.svg       # Dashboard package header
+├── social/
+│   └── social-preview.png              # 1280x640 GitHub OpenGraph repository preview
+└── demo.gif                            # Dashboard demo (failed webhook, inspect, replay, theme), shown in the README
 ```
 
 ## How Monorepo Packages Share Images (GitHub + npm)

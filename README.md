@@ -17,6 +17,8 @@
   </p>
 </div>
 
+![Kera Demo](https://raw.githubusercontent.com/mcdavidobioha/kera/main/assets/demo.gif)
+
 ---
 
 ## Why Kera?
