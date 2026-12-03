@@ -1,5 +1,18 @@
 # kera-terminal
 
+## 0.7.0
+
+### Minor Changes
+
+- 4cde2f8: `kera listen` now starts the local dashboard by default (`--no-dashboard` turns it off, `--dashboard` is still accepted) and prints both the proxy and dashboard URLs. If the default dashboard port is busy it warns and keeps the proxy running. In an interactive terminal it opens the dashboard in your browser; `--no-open` or `KERA_NO_OPEN=true` skips that, as do CI and non-interactive runs. The new `kera restart` restarts running `kera listen` and `kera ui` instances with their saved settings, and `kera update` now points to it.
+- 1c1edd7: Flag a request for your agent: the dashboard's Ask-your-agent panel gains a "Flag this request for my agent" checkbox. MCP `list_requests` now lists flagged captures first and every list item and `inspect_request` result carries a `flagged` field. The flag is stored with the capture and removed when the capture is deleted. This release upgrades the shared traffic database (schema version 2), so older Kera versions can no longer open it: update `kera-mcp` and `kera-terminal` together. Code that builds `KeraService` with its own repository object now needs a `setFlagged(id, flagged)` method.
+
+### Patch Changes
+
+- 2ebb08c: Dashboard: request tabs support arrow-key navigation, the filter popup and live toggle have accurate accessible names, a failed detail load retries when the same row is clicked again, rows sharing a page-boundary timestamp are no longer dropped, and Compare opens a replay as A with its original as B.
+- Updated dependencies [1c1edd7]
+  - kera-mcp@1.3.0
+
 ## 0.6.0
 
 ### Minor Changes
