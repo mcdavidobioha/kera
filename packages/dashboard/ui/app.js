@@ -63,7 +63,7 @@ function renderChrome() {
   // When this dashboard can control the tunnel, the polled state is the truth, even for a tunnel
   // another Kera process owns.
   const current = { ...context, tunnelUrl: tunnel.available ? tunnel.url : tunnelUrl };
-  renderFirstRun(byId('first-run'), current);
+  renderFirstRun(byId('first-run'), current, tunnel);
   const pill = byId('address-pill');
   renderAddressPill(pill, current, tunnel);
   renderTunnelWarning(byId('tunnel-warning'), current.tunnelUrl, tunnel.available);

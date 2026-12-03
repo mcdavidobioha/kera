@@ -2361,3 +2361,43 @@ it('does not poll the tunnel when nothing is starting', async () => {
   await new Promise((resolve) => setTimeout(resolve, 1500));
   expect(polls()).toBe(before);
 });
+
+it('offers Turn on public URL on the first-run screen', async () => {
+  const { control, calls: controlCalls } = fakeTunnelControl();
+  const { url } = await setup({
+    seed: false,
+    context: headerContext,
+    runtime: { stopSelf: vi.fn(), tunnel: control },
+  });
+  const { document } = await openDashboard(url);
+  const window = document.defaultView;
+  if (!window) throw new Error('Expected a window.');
+  const confirm = vi.fn(() => false);
+  Object.defineProperty(window, 'confirm', { value: confirm });
+  const { calls } = allowLocalOrigin(window, url);
+  const turnOn = () =>
+    document.querySelector<HTMLButtonElement>('[data-step-card="services"] [data-turn-on]');
+  await expect.poll(() => turnOn()?.textContent).toBe('Turn on public URL');
+  expect(document.querySelector('[data-step-card="services"]')?.textContent).toContain(
+    'kera listen 3000 --tunnel',
+  );
+  turnOn()?.click();
+  expect(confirm).toHaveBeenCalledWith(confirmText);
+  expect(calls.some((call) => call.startsWith('POST /api/tunnel'))).toBe(false);
+  confirm.mockReturnValueOnce(true);
+  turnOn()?.click();
+  await vi.waitFor(() => {
+    expect(controlCalls).toEqual(['start']);
+  });
+  await expect.poll(() => turnOn()?.textContent).toBe('Starting…');
+  expect(turnOn()?.disabled).toBe(true);
+});
+
+it('keeps the first-run command alternative without tunnel support', async () => {
+  const { url } = await setup({ seed: false, context: headerContext });
+  const { document } = await openDashboard(url);
+  await expect
+    .poll(() => document.querySelector('[data-step-card="services"]')?.textContent)
+    .toContain('kera listen 3000 --tunnel');
+  expect(document.querySelector('[data-turn-on]')).toBeNull();
+});
