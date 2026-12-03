@@ -129,7 +129,7 @@ describe('replay service', () => {
       errorMessage: null,
     });
     expect(result.id).not.toBe(original.id);
-    expect(repository.getById(original.id)).toEqual(original);
+    expect(repository.getById(original.id)).toEqual({ ...original, flagged: false });
   });
 
   it('accepts complete body and header overrides but rejects authority overrides or incomplete captures', async () => {
@@ -444,5 +444,18 @@ describe('replay service', () => {
       ok: false,
       error: { code: 'REPLAY_UNAVAILABLE' },
     });
+  });
+
+  it('records a replay of a flagged capture as a new, unflagged capture', async () => {
+    const port = await fixture((_request, response) => response.writeHead(200).end('ok'));
+    const original = requestRecord({ id: 'flagged-original' });
+    repository.insert(original);
+    repository.setFlagged(original.id, true);
+
+    const service = new KeraService(repository, await config(port));
+    const result = await service.replayRequest(original.id);
+    if (!result.ok || !result.id) throw new Error('Expected a replay');
+    expect(repository.getById(result.id)?.flagged).toBe(false);
+    expect(repository.getById(original.id)?.flagged).toBe(true);
   });
 });

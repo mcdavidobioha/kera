@@ -28,12 +28,18 @@ export interface RequestListItem {
   durationMs: number | null;
   replayedFromId: string | null;
   hasError: boolean;
+  flagged: boolean;
 }
 
 type OperationFailed = { ok: false; error: { code: 'OPERATION_FAILED'; message: string } };
 
 export type InspectRequestResult =
-  | { ok: true; request: RequestInspection }
+  | { ok: true; request: RequestInspection & { flagged: boolean } }
+  | { ok: false; error: { code: 'REQUEST_NOT_FOUND'; message: string } }
+  | OperationFailed;
+
+export type SetRequestFlagResult =
+  | { ok: true; flagged: boolean }
   | { ok: false; error: { code: 'REQUEST_NOT_FOUND'; message: string } }
   | OperationFailed;
 
@@ -53,7 +59,7 @@ export class KeraService {
   constructor(
     private readonly repository: Pick<
       RequestRepository,
-      'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan' | 'count'
+      'listSummaries' | 'getById' | 'deleteAll' | 'deleteOlderThan' | 'count' | 'setFlagged'
     > &
       Partial<Pick<RequestRepository, 'insert' | 'getTrafficVersion' | 'subscribeToCaptures'>>,
     config: Pick<KeraConfig, 'redactionPolicy'> &
@@ -121,6 +127,7 @@ export class KeraService {
       durationMs: row.durationMs,
       replayedFromId: row.replayedFromId,
       hasError: row.errorMessage !== null,
+      flagged: row.flagged,
     }));
   }
 
@@ -150,7 +157,13 @@ export class KeraService {
           error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
         };
       }
-      return { ok: true, request: compressRequest(record, raw, policy, this.#maxBodyBytes) };
+      return {
+        ok: true,
+        request: {
+          ...compressRequest(record, raw, policy, this.#maxBodyBytes),
+          flagged: record.flagged,
+        },
+      };
     } catch {
       console.error('Kera could not inspect the capture.');
       return {
@@ -158,6 +171,29 @@ export class KeraService {
         error: {
           code: 'OPERATION_FAILED',
           message: 'Could not inspect the capture. Check the local SQLite database.',
+        },
+      };
+    }
+  }
+
+  setRequestFlag(id: string, flagged: boolean): SetRequestFlagResult {
+    const requestId = requestIdSchema.parse(id);
+    const value = z.boolean().parse(flagged);
+    try {
+      if (!this.repository.setFlagged(requestId, value)) {
+        return {
+          ok: false,
+          error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
+        };
+      }
+      return { ok: true, flagged: value };
+    } catch {
+      console.error('Kera could not update the capture flag.');
+      return {
+        ok: false,
+        error: {
+          code: 'OPERATION_FAILED',
+          message: 'Could not update the capture flag. Check the local SQLite database.',
         },
       };
     }
