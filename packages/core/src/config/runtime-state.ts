@@ -60,10 +60,18 @@ type Entry = z.output<typeof entrySchema>;
 type Metadata = z.output<typeof metadataSchema>;
 type LocatedEntry = { path: string; entry: Entry };
 type Match = LocatedEntry & { instance: RuntimeInstance };
+const tunnelStateSchema = z.enum(['idle', 'starting', 'active', 'failed']);
+type TunnelState = z.output<typeof tunnelStateSchema>;
+export interface RuntimeTunnelControl {
+  state(): TunnelState;
+  start(): void;
+  stop(): void;
+}
 type RuntimeInstance = Metadata & {
   proxyUrl: string | null;
   dashboardUrl: string | null;
   tunnelUrl: string | null;
+  tunnelState: TunnelState | null;
   uptimeMs: number;
 };
 /** What `kera restart` needs to start a replacement. Never exposed through the public view. */
@@ -106,9 +114,18 @@ function authenticated(received: unknown, expected: string): boolean {
   );
 }
 
-function proof(key: string, role: 'client' | 'server', method: string, nonce: string): string {
+type ControlAction = 'GET' | 'POST' | 'TUNNEL-ON' | 'TUNNEL-OFF';
+const controlRoutes: Record<ControlAction, { method: 'GET' | 'POST'; path: string }> = {
+  GET: { method: 'GET', path: '/instance' },
+  POST: { method: 'POST', path: '/instance' },
+  'TUNNEL-ON': { method: 'POST', path: '/tunnel/on' },
+  'TUNNEL-OFF': { method: 'POST', path: '/tunnel/off' },
+};
+
+// The proof names the action, so a proof captured for one command cannot trigger another.
+function proof(key: string, role: 'client' | 'server', action: string, nonce: string): string {
   return createHmac('sha256', Buffer.from(key, 'hex'))
-    .update(`${role}:${method}:${nonce}`)
+    .update(`${role}:${action}:${nonce}`)
     .digest('hex');
 }
 
@@ -138,6 +155,7 @@ export async function registerRuntimeInstance(
   dataDir: string,
   settings: Omit<Metadata, 'pid' | 'startedAt'>,
   shutdown: () => void,
+  tunnel?: RuntimeTunnelControl,
 ): Promise<{ updateTunnelUrl(url: string | null): void; close(): Promise<void> }> {
   const directory = runtimeDirectory(dataDir);
   const metadata = metadataSchema.parse({
@@ -156,20 +174,31 @@ export async function registerRuntimeInstance(
       const method = request.method ?? '';
       const nonce = request.headers['x-kera-nonce'];
       response.setHeader('Connection', 'close');
+      const action = (Object.keys(controlRoutes) as ControlAction[]).find(
+        (name) => controlRoutes[name].method === method && controlRoutes[name].path === request.url,
+      );
       if (
-        request.url !== '/instance' ||
-        (method !== 'GET' && method !== 'POST') ||
+        action === undefined ||
+        (action.startsWith('TUNNEL') && tunnel === undefined) ||
         typeof nonce !== 'string' ||
         !/^[a-f0-9]{32}$/.test(nonce) ||
-        !authenticated(request.headers['x-kera-proof'], proof(key, 'client', method, nonce))
+        !authenticated(request.headers['x-kera-proof'], proof(key, 'client', action, nonce))
       ) {
         response.writeHead(404).end();
         return;
       }
-      response.setHeader('X-Kera-Proof', proof(key, 'server', method, nonce));
-      if (method === 'GET') {
+      response.setHeader('X-Kera-Proof', proof(key, 'server', action, nonce));
+      if (action === 'GET') {
         if (tunnelUrl) response.setHeader('X-Kera-Tunnel-URL', tunnelUrl);
+        if (tunnel) response.setHeader('X-Kera-Tunnel-State', tunnel.state());
         response.writeHead(204).end();
+        return;
+      }
+      if (action === 'TUNNEL-ON' || action === 'TUNNEL-OFF') {
+        response.writeHead(204).end(() => {
+          if (action === 'TUNNEL-ON') tunnel?.start();
+          else tunnel?.stop();
+        });
         return;
       }
       response.writeHead(204).end(() => {
@@ -292,21 +321,22 @@ function findEntries(directory: string, filter: RuntimeFilter): LocatedEntry[] {
 
 async function control(
   entry: Entry,
-  method: 'GET' | 'POST',
-): Promise<{ tunnelUrl: string | null } | undefined> {
+  action: ControlAction,
+): Promise<{ tunnelUrl: string | null; tunnelState: TunnelState | null } | undefined> {
   const nonce = randomBytes(16).toString('hex');
+  const { method, path } = controlRoutes[action];
   return await new Promise((resolve) => {
     const req = request(
       {
         hostname: DASHBOARD_HOST,
         port: entry.controlPort,
-        path: '/instance',
+        path,
         method,
         agent: false,
         signal: AbortSignal.timeout(controlTimeoutMs),
         headers: {
           'X-Kera-Nonce': nonce,
-          'X-Kera-Proof': proof(entry.key, 'client', method, nonce),
+          'X-Kera-Proof': proof(entry.key, 'client', action, nonce),
         },
       },
       (response) => {
@@ -315,14 +345,18 @@ async function control(
           response.statusCode !== 204 ||
           !authenticated(
             response.headers['x-kera-proof'],
-            proof(entry.key, 'server', method, nonce),
+            proof(entry.key, 'server', action, nonce),
           )
         ) {
           resolve(undefined);
           return;
         }
         const tunnel = tunnelUrlSchema.safeParse(response.headers['x-kera-tunnel-url']);
-        resolve({ tunnelUrl: tunnel.success ? tunnel.data : null });
+        const state = tunnelStateSchema.safeParse(response.headers['x-kera-tunnel-state']);
+        resolve({
+          tunnelUrl: tunnel.success ? tunnel.data : null,
+          tunnelState: state.success ? state.data : null,
+        });
       },
     );
     req.once('error', () => {
@@ -332,7 +366,11 @@ async function control(
   });
 }
 
-function instanceView(entry: Entry, tunnelUrl: string | null): RuntimeInstance {
+function instanceView(
+  entry: Entry,
+  tunnelUrl: string | null,
+  tunnelState: TunnelState | null,
+): RuntimeInstance {
   const { pid, mode, listenHost, listenPort, uiPort, startedAt } = entry;
   const target = entry.targetUrl === undefined ? undefined : safeTarget(entry.targetUrl);
   const host =
@@ -348,6 +386,7 @@ function instanceView(entry: Entry, tunnelUrl: string | null): RuntimeInstance {
     proxyUrl: mode === 'ui' ? null : `http://${host}:${String(listenPort)}`,
     dashboardUrl: uiPort === undefined ? null : `http://${DASHBOARD_HOST}:${String(uiPort)}`,
     tunnelUrl,
+    tunnelState,
     uptimeMs: Math.max(0, Date.now() - startedAt),
   };
 }
@@ -372,7 +411,10 @@ async function findActive(dataDir: string | undefined, filter: RuntimeFilter): P
     entries.map(async (located) => {
       const response = await control(located.entry, 'GET');
       return response
-        ? { ...located, instance: instanceView(located.entry, response.tunnelUrl) }
+        ? {
+            ...located,
+            instance: instanceView(located.entry, response.tunnelUrl, response.tunnelState),
+          }
         : undefined;
     }),
   );
@@ -423,4 +465,19 @@ export async function stopRuntimeInstances(
         }),
       );
   return { instances, ambiguous, results };
+}
+
+export async function setRuntimeTunnel(
+  dataDir: string | undefined,
+  pid: number,
+  enabled: boolean,
+): Promise<'accepted' | 'not-found' | 'unavailable' | 'unsupported'> {
+  const [match] = await findActive(dataDir, { pid });
+  if (!match) return 'not-found';
+  if (match.instance.tunnelState === null || match.entry.listenHost !== '127.0.0.1') {
+    return 'unsupported';
+  }
+  return (await control(match.entry, enabled ? 'TUNNEL-ON' : 'TUNNEL-OFF'))
+    ? 'accepted'
+    : 'unavailable';
 }

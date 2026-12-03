@@ -52,7 +52,9 @@ export {
   registerRuntimeInstance,
   runtimePidSchema,
   runtimePortSchema,
+  setRuntimeTunnel,
   signalRuntimeShutdown,
   stopRuntimeInstances,
   type RuntimeLaunch,
+  type RuntimeTunnelControl,
 } from './config/runtime-state.js';
