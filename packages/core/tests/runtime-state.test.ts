@@ -173,6 +173,42 @@ function fakeTunnel(state: ReturnType<RuntimeTunnelControl['state']> = 'idle') {
   return { control, calls };
 }
 
+it('restarts with the tunnel as it is now, not as it was launched', async () => {
+  const { control } = fakeTunnel('active');
+  const runtime = await registerRuntimeInstance(
+    dataDir,
+    { ...settings, tunnelEnabled: false },
+    () => {},
+    control,
+  );
+  try {
+    const launched = () =>
+      listRuntimeLaunches(dataDir).then(([match]) => match?.launch.tunnelEnabled);
+    expect(await launched()).toBe(true);
+    control.current = 'starting';
+    expect(await launched()).toBe(true);
+    control.current = 'idle';
+    expect(await launched()).toBe(false);
+  } finally {
+    await runtime.close();
+  }
+});
+
+it('keeps a tunnel started by the launch flags when the live state is idle after a failure', async () => {
+  const { control } = fakeTunnel('failed');
+  const runtime = await registerRuntimeInstance(
+    dataDir,
+    { ...settings, tunnelEnabled: true },
+    () => {},
+    control,
+  );
+  try {
+    expect((await listRuntimeLaunches(dataDir))[0]?.launch.tunnelEnabled).toBe(true);
+  } finally {
+    await runtime.close();
+  }
+});
+
 it('lists the tunnel state and null without tunnel control', async () => {
   const { control } = fakeTunnel();
   const runtime = await registerRuntimeInstance(dataDir, settings, () => {}, control);
