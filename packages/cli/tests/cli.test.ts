@@ -195,6 +195,148 @@ describe('built standalone CLI', { timeout: 20_000 }, () => {
     expect(await app.closed).toEqual({ code: 0, signal: null });
   });
 
+  it('starts the dashboard by default and skips it with --no-dashboard', async () => {
+    const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+    const withDashboard = await reserveProxyPort();
+    const ui = await reserveProxyPort();
+    const headless = await reserveProxyPort();
+    const skipped = await reserveProxyPort();
+
+    const first = launch([
+      'listen',
+      upstream.url,
+      '--port',
+      String(withDashboard.port),
+      '--ui-port',
+      String(ui.port),
+    ]);
+    await vi.waitFor(
+      () => {
+        expect(first.stderr()).toContain(`Kera proxy: ${withDashboard.url}`);
+        expect(first.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+      },
+      { timeout: 5000 },
+    );
+    expect((await fetch(`${ui.url}/api/requests`)).status).toBe(200);
+
+    const second = launch([
+      'listen',
+      upstream.url,
+      '--port',
+      String(headless.port),
+      '--no-dashboard',
+    ]);
+    await vi.waitFor(
+      () => {
+        expect(second.stderr()).toContain(`Kera proxy: ${headless.url}`);
+      },
+      { timeout: 5000 },
+    );
+    expect(second.stderr()).not.toContain('Kera dashboard');
+    await expect(fetch(skipped.url)).rejects.toThrow();
+    expect((await fetch(`${headless.url}/ping`)).status).toBe(202);
+
+    const conflict = await run('listen', upstream.url, '--no-dashboard', '--ui-port', '4999');
+    expect(conflict.code).toBe(1);
+    expect(conflict.stderr).toContain('--ui-port cannot be combined with --no-dashboard');
+  });
+
+  it('keeps the proxy running and warns when the default dashboard port is taken', async () => {
+    const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+    const proxy = await reserveProxyPort();
+    // Hold 4040 unless another process already does; either way it is unavailable.
+    const holder = createServer().listen(4040, localhost);
+    holder.on('error', () => undefined);
+    servers.add(holder);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const app = launch(['listen', upstream.url, '--port', String(proxy.port)]);
+    await vi.waitFor(
+      () => {
+        expect(app.stderr()).toContain(`Kera proxy: ${proxy.url}`);
+      },
+      { timeout: 5000 },
+    );
+    expect(app.stderr()).toContain('Kera dashboard not started: port 4040 is not available');
+    expect((await fetch(`${proxy.url}/still-works`)).status).toBe(202);
+  });
+
+  it('restarts a running listener onto a new process with the same settings', async () => {
+    const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+    const proxy = await reserveProxyPort();
+    const ui = await reserveProxyPort();
+    const original = launch([
+      'listen',
+      upstream.url,
+      '--port',
+      String(proxy.port),
+      '--ui-port',
+      String(ui.port),
+    ]);
+    await vi.waitFor(
+      () => {
+        expect(original.stderr()).toContain(`Kera dashboard: ${ui.url}`);
+      },
+      { timeout: 5000 },
+    );
+    const oldPid = original.child.pid;
+
+    const restarted = await run('restart', '--json');
+    const output = JSON.parse(restarted.stdout) as {
+      ok: boolean;
+      results: {
+        ok: boolean;
+        oldPid: number;
+        pid: number;
+        proxyUrl: string;
+        dashboardUrl: string;
+      }[];
+    };
+    try {
+      expect(restarted.code).toBe(0);
+      expect(output.ok).toBe(true);
+      expect(output.results).toHaveLength(1);
+      const [result] = output.results;
+      expect(result?.oldPid).toBe(oldPid);
+      expect(result?.pid).not.toBe(oldPid);
+      expect(result?.proxyUrl).toBe(proxy.url);
+      expect(result?.dashboardUrl).toBe(ui.url);
+      await original.closed;
+      expect((await fetch(`${proxy.url}/after-restart`)).status).toBe(202);
+      expect((await fetch(`${ui.url}/api/requests`)).status).toBe(200);
+    } finally {
+      await run('stop', '--all');
+    }
+  });
+
+  it('restarts a headless listener without a dashboard and reports an empty registry', async () => {
+    expect((await run('restart')).stdout).toBe('No running Kera listen or ui instance found\n');
+    const upstream = await serve((_request, response) => response.writeHead(202).end('ok'));
+    const proxy = await reserveProxyPort();
+    const original = launch([
+      'listen',
+      upstream.url,
+      '--port',
+      String(proxy.port),
+      '--no-dashboard',
+    ]);
+    await vi.waitFor(
+      () => {
+        expect(original.stderr()).toContain('Kera proxy:');
+      },
+      { timeout: 5000 },
+    );
+    const restarted = await run('restart', '--port', String(proxy.port), '--json');
+    try {
+      const output = JSON.parse(restarted.stdout) as {
+        results: { ok: boolean; dashboardUrl: string | null }[];
+      };
+      expect(output.results).toMatchObject([{ ok: true, dashboardUrl: null }]);
+      expect((await fetch(`${proxy.url}/headless`)).status).toBe(202);
+    } finally {
+      await run('stop', '--all');
+    }
+  });
+
   it('stops a standalone dashboard after garbage collection', async () => {
     const preload = join(dataDir, 'collect-garbage.mjs');
     writeFileSync(

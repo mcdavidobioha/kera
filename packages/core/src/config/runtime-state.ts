@@ -46,6 +46,9 @@ const metadataSchema = z
       })
       .optional(),
     startedAt: z.number().int().positive(),
+    dashboardEnabled: z.boolean().optional(),
+    tunnelEnabled: z.boolean().optional(),
+    dataDir: z.string().min(1).max(4096).optional(),
   })
   .strict();
 const entrySchema = metadataSchema.extend({
@@ -63,6 +66,17 @@ type RuntimeInstance = Metadata & {
   tunnelUrl: string | null;
   uptimeMs: number;
 };
+/** What `kera restart` needs to start a replacement. Never exposed through the public view. */
+export interface RuntimeLaunch {
+  mode: 'listen' | 'ui';
+  targetUrl?: string;
+  listenHost: string;
+  listenPort: number;
+  uiPort?: number;
+  dashboardEnabled: boolean;
+  tunnelEnabled: boolean;
+  dataDir: string;
+}
 export interface RuntimeFilter {
   port?: number | undefined;
   pid?: number | undefined;
@@ -338,6 +352,20 @@ function instanceView(entry: Entry, tunnelUrl: string | null): RuntimeInstance {
   };
 }
 
+function launchSettings(entry: Entry, dataDir: string): RuntimeLaunch | undefined {
+  if (entry.mode === 'mcp') return undefined;
+  return {
+    mode: entry.mode,
+    listenHost: entry.listenHost,
+    listenPort: entry.listenPort,
+    ...(entry.targetUrl === undefined ? {} : { targetUrl: entry.targetUrl }),
+    ...(entry.uiPort === undefined ? {} : { uiPort: entry.uiPort }),
+    dashboardEnabled: entry.dashboardEnabled ?? entry.uiPort !== undefined,
+    tunnelEnabled: entry.tunnelEnabled ?? entry.tunnelUrl !== undefined,
+    dataDir: entry.dataDir ?? dataDir,
+  };
+}
+
 async function findActive(dataDir: string | undefined, filter: RuntimeFilter): Promise<Match[]> {
   const entries = findEntries(runtimeDirectory(dataDir), filter);
   const matches = await Promise.all(
@@ -353,6 +381,14 @@ async function findActive(dataDir: string | undefined, filter: RuntimeFilter): P
 
 export async function listRuntimeInstances(dataDir?: string, filter: RuntimeFilter = {}) {
   return (await findActive(dataDir, filter)).map(({ instance }) => instance);
+}
+
+export async function listRuntimeLaunches(dataDir?: string, filter: RuntimeFilter = {}) {
+  const fallback = dataDir ?? process.env.KERA_DATA_DIR ?? DEFAULT_DATA_DIR;
+  return (await findActive(dataDir, filter)).flatMap(({ entry, instance }) => {
+    const launch = launchSettings(entry, fallback);
+    return launch ? [{ instance, launch }] : [];
+  });
 }
 
 export async function stopRuntimeInstances(

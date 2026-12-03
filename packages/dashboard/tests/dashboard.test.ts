@@ -536,7 +536,7 @@ it('shows the first-run guide for an empty store and switches to the inspector o
     'https://<public-url>/webhooks/stripe',
   );
   expect(text(document, '#first-run [data-step-card="services"]')).toContain(
-    'kera listen 3000 --dashboard --tunnel',
+    'kera listen 3000 --tunnel',
   );
   expect(text(document, '#first-run [data-step-card="services"]')).toContain(
     'keep signature checks on',
@@ -551,7 +551,7 @@ it('shows the first-run guide for an empty store and switches to the inspector o
   button('#first-run [data-copy="local-address"]')?.click();
   await expect.poll(() => clipboard.readText()).toBe('http://127.0.0.1:4100');
   button('#first-run [data-copy="tunnel-command"]')?.click();
-  await expect.poll(() => clipboard.readText()).toBe('kera listen 3000 --dashboard --tunnel');
+  await expect.poll(() => clipboard.readText()).toBe('kera listen 3000 --tunnel');
 
   repository.insert(requestRecord({ id: 'first', path: '/first', timestamp: Date.now() }));
   await expect.poll(() => firstRun?.hidden).toBe(true);
@@ -586,7 +586,7 @@ it('shows the public URL in the services step when a tunnel is active, and the t
   await expect.poll(() => document.querySelector<HTMLElement>('#first-run')?.hidden).toBe(false);
   const services = () => text(document, '#first-run [data-step-card="services"]');
 
-  expect(services()).toContain('kera listen 3000 --dashboard --tunnel');
+  expect(services()).toContain('kera listen 3000 --tunnel');
   status = { state: 'active', url: 'https://fixture.trycloudflare.com' };
   await expect
     .poll(services, { timeout: 3000 })

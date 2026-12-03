@@ -71,5 +71,5 @@ effective HTTP or HTTPS port and the resolved host addresses. `localhost`, IPv4 
 validation fails before creating the data directory.
 
 The CLI dashboard uses `KERA_UI_PORT` (default `4040`, range `1..65535`). Override it
-with `kera ui --port <port>` or `kera listen --dashboard --ui-port <port>`. Its bind
+with `kera ui --port <port>` or `kera listen --ui-port <port>` (disable it with `kera listen --no-dashboard`). Its bind
 address is always `127.0.0.1`. See [Dashboard](DASHBOARD.md).

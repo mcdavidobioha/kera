@@ -22,8 +22,9 @@ kera inspect '<capture-id>' --json
 ```
 
 Use `kera tui` to watch an existing listener from the terminal or `kera ui` to open
-the traffic dashboard at `http://127.0.0.1:4040`. Use `kera listen 3000 --dashboard`
-to run the proxy and dashboard together.
+the traffic dashboard at `http://127.0.0.1:4040`. `kera listen 3000` runs the proxy and
+dashboard together; add `--no-dashboard` to skip the dashboard or `--no-open` to keep it from
+opening a browser tab. Use `kera restart` to restart running instances with their saved settings.
 
 Use `kera mcp --target http://127.0.0.1:3000` to run the MCP `stdio` server from an MCP
 client configuration.

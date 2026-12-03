@@ -86,7 +86,7 @@ Do not implement a separate proxy, database, or replay engine for the CLI. Reuse
 ### Phase 3 — Companion local dashboard
 
 Serve a [companion dashboard](DASHBOARD.md) on a configurable loopback port through `kera ui`
-or `kera listen --dashboard`. It shares the local SQLite store and core inspection, replay,
+or `kera listen` (on by default). It shares the local SQLite store and core inspection, replay,
 and diff services. A hosted relay for stable public webhook URLs is a separate roadmap item.
 
 ---

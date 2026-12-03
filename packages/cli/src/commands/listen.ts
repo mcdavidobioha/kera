@@ -10,6 +10,7 @@ import {
   type KeraService,
   type RequestListItem,
 } from '@kera-internal/core';
+import { openBrowser } from '../browser.js';
 import { CliError, jsonOption, parseCommand, targetFromArgument } from '../input.js';
 import { json, row, tableHeader, terminalText, useColor, write } from '../output.js';
 import { openTraffic, startupConfig } from '../traffic.js';
@@ -28,6 +29,8 @@ export async function listen(args: string[], version: string): Promise<void> {
       host: { type: 'string' },
       tunnel: { type: 'boolean' },
       dashboard: { type: 'boolean' },
+      'no-dashboard': { type: 'boolean' },
+      'no-open': { type: 'boolean' },
       'ui-port': { type: 'string' },
     },
     1,
@@ -40,12 +43,34 @@ export async function listen(args: string[], version: string): Promise<void> {
     listenHost: values.host,
     tunnel: values.tunnel ?? false,
   });
-  if (values['ui-port'] !== undefined && !values.dashboard) {
-    throw new CliError('--ui-port requires --dashboard for kera listen.');
+  if (values.dashboard && values['no-dashboard']) {
+    throw new CliError('Use either --dashboard or --no-dashboard, not both.');
   }
-  const uiPort = values.dashboard ? dashboardPort(values['ui-port']) : undefined;
-  if (uiPort !== undefined) await checkDashboardTarget(config, uiPort);
-  await liveFeed(config, { listen: true, json: values.json ?? false, uiPort, version });
+  if (values['no-dashboard'] && values['ui-port'] !== undefined) {
+    throw new CliError('--ui-port cannot be combined with --no-dashboard.');
+  }
+  const dashboardEnabled = !values['no-dashboard'];
+  // An explicitly requested port must work; the default one may be taken by another process.
+  const explicitPort = values['ui-port'] !== undefined || process.env.KERA_UI_PORT !== undefined;
+  let uiPort = dashboardEnabled ? dashboardPort(values['ui-port']) : undefined;
+  if (uiPort !== undefined) {
+    try {
+      await checkDashboardTarget(config, uiPort);
+    } catch (error) {
+      if (explicitPort) throw error;
+      console.error(`Kera dashboard not started: the upstream target uses port ${String(uiPort)}.`);
+      uiPort = undefined;
+    }
+  }
+  await liveFeed(config, {
+    listen: true,
+    json: values.json ?? false,
+    dashboardEnabled,
+    uiPort,
+    explicitPort,
+    noOpen: values['no-open'] ?? false,
+    version,
+  });
 }
 
 export async function tui(args: string[]): Promise<void> {
@@ -60,7 +85,10 @@ export async function tui(args: string[]): Promise<void> {
 type FeedOptions = {
   listen: boolean;
   json: boolean;
+  dashboardEnabled?: boolean;
   uiPort?: number | undefined;
+  explicitPort?: boolean;
+  noOpen?: boolean;
   version?: string;
 };
 
@@ -88,17 +116,24 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
       if (stopped()) return;
       const address = `${config.listenHost.includes(':') ? `[${config.listenHost}]` : config.listenHost}:${String(config.listenPort)}`;
       if (options.uiPort !== undefined) {
-        dashboard = await launchDashboard(
-          traffic.service,
-          options.uiPort,
-          dashboardContext({
-            version: options.version ?? '0.0.0-dev',
-            proxyAddress: address,
-            targetUrl: config.targetUrl,
-            dataDir: traffic.dataDir,
-            maxStoredRequests: traffic.maxStoredRequests,
-          }),
-        );
+        try {
+          dashboard = await launchDashboard(
+            traffic.service,
+            options.uiPort,
+            dashboardContext({
+              version: options.version ?? '0.0.0-dev',
+              proxyAddress: address,
+              targetUrl: config.targetUrl,
+              dataDir: traffic.dataDir,
+              maxStoredRequests: traffic.maxStoredRequests,
+            }),
+          );
+        } catch (error) {
+          if (options.explicitPort) throw error;
+          console.error(
+            `Kera dashboard not started: port ${String(options.uiPort)} is not available. Use --ui-port to choose another port.`,
+          );
+        }
         if (stopped()) return;
       }
       runtime = await registerRuntimeInstance(
@@ -107,15 +142,22 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
           mode: 'listen',
           listenHost: config.listenHost,
           listenPort: config.listenPort,
-          uiPort: options.uiPort,
+          uiPort: dashboard ? options.uiPort : undefined,
           targetUrl: config.targetUrl,
+          dashboardEnabled: options.dashboardEnabled ?? false,
+          tunnelEnabled: config.tunnel,
+          dataDir: config.dataDir,
         },
         stop,
       );
       if (stopped()) return;
-      if (dashboard) console.error(`Kera dashboard: ${dashboard.url}`);
       heading = `Kera listening on ${address} → ${terminalText(redactUrl(config.targetUrl))}`;
       console.error(heading);
+      console.error(`Kera proxy: http://${address}`);
+      if (dashboard) {
+        console.error(`Kera dashboard: ${dashboard.url}`);
+        openBrowser(dashboard.url, { noOpen: options.noOpen });
+      }
       if (tunnel) {
         void tunnel.start(config.listenPort).then(
           ({ url }) => {
