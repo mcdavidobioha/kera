@@ -270,3 +270,49 @@ it('reports unsupported, not-found and unavailable tunnel commands', async () =>
     await open.close();
   }
 });
+
+it('refuses tunnel commands once the instance is shutting down', async () => {
+  const { control, calls } = fakeTunnel();
+  // A stop request makes the process signal itself; trap it so the test worker survives.
+  const onTerm = () => undefined;
+  process.on('SIGTERM', onTerm);
+  const runtime = await registerRuntimeInstance(dataDir, settings, () => {}, control);
+  try {
+    const [file] = readdirSync(registry);
+    const entry = JSON.parse(readFileSync(join(registry, file ?? ''), 'utf8')) as {
+      key: string;
+      controlPort: number;
+    };
+    const send = (path: string, action: string) =>
+      new Promise<number | undefined>((resolve, reject) => {
+        const nonce = randomBytes(16).toString('hex');
+        const proof = createHmac('sha256', Buffer.from(entry.key, 'hex'))
+          .update(`client:${action}:${nonce}`)
+          .digest('hex');
+        request(
+          {
+            hostname: '127.0.0.1',
+            port: entry.controlPort,
+            path,
+            method: 'POST',
+            agent: false,
+            headers: { 'X-Kera-Nonce': nonce, 'X-Kera-Proof': proof },
+          },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          },
+        )
+          .on('error', reject)
+          .end();
+      });
+    expect(await send('/instance', 'POST')).toBe(204);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await send('/tunnel/on', 'TUNNEL-ON')).toBe(404);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls).toEqual([]);
+  } finally {
+    await runtime.close();
+    process.off('SIGTERM', onTerm);
+  }
+});

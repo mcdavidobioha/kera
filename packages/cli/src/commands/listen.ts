@@ -109,16 +109,21 @@ async function liveFeed(config: KeraConfig | undefined, options: FeedOptions): P
   let proxy: Server | undefined;
   let dashboard: Awaited<ReturnType<typeof launchDashboard>> | undefined;
   function startTunnel() {
-    if (!tunnel || !config || ['starting', 'active'].includes(tunnel.getStatus().state)) return;
+    if (
+      !tunnel ||
+      !config ||
+      controller.signal.aborted ||
+      ['starting', 'active'].includes(tunnel.getStatus().state)
+    ) {
+      return;
+    }
     void tunnel.start(config.listenPort).then(
       ({ url }) => {
         console.error(`Public webhook URL: ${url}`);
       },
-      () => {
-        if (!controller.signal.aborted && tunnel.getStatus().state !== 'failed') {
-          console.error('Kera could not start cloudflared. Check the tunnel configuration.');
-        }
-      },
+      // A failed start reports itself through the tunnel, and turning the tunnel off rejects a
+      // pending start on purpose.
+      () => undefined,
     );
   }
   try {

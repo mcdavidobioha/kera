@@ -179,7 +179,7 @@ export async function registerRuntimeInstance(
       );
       if (
         action === undefined ||
-        (action.startsWith('TUNNEL') && tunnel === undefined) ||
+        (action.startsWith('TUNNEL') && (tunnel === undefined || stopping)) ||
         typeof nonce !== 'string' ||
         !/^[a-f0-9]{32}$/.test(nonce) ||
         !authenticated(request.headers['x-kera-proof'], proof(key, 'client', action, nonce))

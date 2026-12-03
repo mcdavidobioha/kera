@@ -2251,7 +2251,7 @@ it('hides tunnel routes without runtime settings', async () => {
 
 async function openTunnelDashboard(withTunnel = true) {
   const { control, calls: controlCalls } = fakeTunnelControl();
-  const { url, registration } = await setup({
+  const { url, registration, repository } = await setup({
     context: headerContext,
     runtime: { stopSelf: vi.fn(), ...(withTunnel ? { tunnel: control } : {}) },
   });
@@ -2271,7 +2271,17 @@ async function openTunnelDashboard(withTunnel = true) {
     control.current = 'idle';
     registration?.updateTunnelUrl(null);
   };
-  return { ...opened, control, controlCalls, confirm, calls, publicSwitch, turnOn, turnOff };
+  return {
+    ...opened,
+    control,
+    controlCalls,
+    confirm,
+    calls,
+    publicSwitch,
+    turnOn,
+    turnOff,
+    repository,
+  };
 }
 
 const confirmText = 'Anyone with the link can call every route of your app through Kera.';
@@ -2401,4 +2411,33 @@ it('keeps the first-run command alternative without tunnel support', async () =>
     .poll(() => document.querySelector('[data-step-card="services"]')?.textContent)
     .toContain('kera listen 3000 --tunnel');
   expect(document.querySelector('[data-turn-on]')).toBeNull();
+});
+
+it('shows the Public URL switch on a standalone dashboard without a proxy or target', async () => {
+  const { control } = fakeTunnelControl();
+  const { url } = await setup({
+    context: { ...headerContext, proxyAddress: null, targetUrl: null },
+    runtime: { stopSelf: vi.fn(), tunnel: control },
+  });
+  const { document } = await openDashboard(url);
+  const pill = document.querySelector<HTMLElement>('#address-pill');
+  await expect
+    .poll(() => document.querySelector('#address-pill [role=switch]')?.getAttribute('aria-checked'))
+    .toBe('false');
+  expect(pill?.hidden).toBe(false);
+});
+
+it('keeps the warning bar and its Turn off button when new captures arrive', async () => {
+  const { turnOn, document, publicSwitch, repository } = await openTunnelDashboard();
+  await expect.poll(() => publicSwitch()).not.toBeNull();
+  publicSwitch()?.click();
+  turnOn('https://switch.trycloudflare.com');
+  const bar = document.querySelector<HTMLElement>('#tunnel-warning');
+  await expect.poll(() => bar?.hidden, { timeout: 4000 }).toBe(false);
+  const turnOff = bar?.querySelector('button');
+  const rows = () => document.querySelectorAll('#request-list .request-row').length;
+  const before = rows();
+  repository.insert(requestRecord({ id: 'while-public', timestamp: Date.now() + 10 }));
+  await expect.poll(rows, { timeout: 4000 }).toBeGreaterThan(before);
+  expect(bar?.querySelector('button')).toBe(turnOff);
 });

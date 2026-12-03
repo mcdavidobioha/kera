@@ -43,6 +43,7 @@ function launchCloudflared(executable: string, localPort: number) {
 export class CloudflaredTunnel implements TunnelProvider {
   #status: TunnelStatus = { state: 'idle' };
   #close: (() => Promise<void>) | undefined;
+  #closing: Promise<void> | undefined;
 
   constructor(
     private readonly dataDir: string,
@@ -71,14 +72,26 @@ export class CloudflaredTunnel implements TunnelProvider {
   }
 
   async close(): Promise<void> {
-    await this.#close?.();
+    const closing = this.#close?.();
+    if (!closing) return;
+    this.#closing = closing;
+    try {
+      await closing;
+    } finally {
+      if (this.#closing === closing) this.#closing = undefined;
+    }
   }
 
   async start(localPort: number): Promise<{ url: string; close(): Promise<void> }> {
-    if (this.#close) throw new Error('A Cloudflare Quick Tunnel is already running or starting.');
     if (!Number.isInteger(localPort) || localPort < 1 || localPort > 65_535) {
       throw new Error('Set the local tunnel port to an integer from 1 to 65535.');
     }
+    // A stopped tunnel is idle at once, but its cloudflared child may still be exiting.
+    if (this.#closing) {
+      this.#setStatus({ state: 'starting' });
+      await this.#closing;
+    }
+    if (this.#close) throw new Error('A Cloudflare Quick Tunnel is already running or starting.');
 
     const controller = new AbortController();
     const resolution = resolveCloudflared(this.dataDir, controller.signal);

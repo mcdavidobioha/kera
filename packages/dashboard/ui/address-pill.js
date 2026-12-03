@@ -33,8 +33,11 @@ function publicSwitch(tunnel, on) {
   if (starting) control.setAttribute('aria-busy', 'true');
   control.append(icon('globe', 14), starting ? 'Starting…' : 'Public URL');
   control.addEventListener('click', () => void setPublicUrl(!on));
-  return [element('span', undefined, 'pill-divider'), control];
+  return control;
 }
+
+const switchAfterDivider = (tunnel, on) =>
+  tunnel.available ? [element('span', undefined, 'pill-divider'), publicSwitch(tunnel, on)] : [];
 
 export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }, tunnel) {
   const key = JSON.stringify([proxyAddress, targetUrl, tunnelUrl, tunnel]);
@@ -55,7 +58,7 @@ export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }, 
       address(tunnelUrl),
       copyIconButton('Copy public URL', () => tunnelUrl),
       ...toApp,
-      ...(tunnel.available ? publicSwitch(tunnel, true) : []),
+      ...switchAfterDivider(tunnel, true),
     );
   } else if (proxyAddress) {
     const local = `http://${proxyAddress}`;
@@ -65,15 +68,19 @@ export function renderAddressPill(pill, { proxyAddress, targetUrl, tunnelUrl }, 
       address(local),
       copyIconButton('Copy local address', () => local),
       ...toApp,
-      ...(tunnel.available ? publicSwitch(tunnel, false) : []),
+      ...switchAfterDivider(tunnel, false),
     );
   } else if (targetUrl) {
     pill.dataset.reach = 'app-only';
     pill.replaceChildren(
       element('span', 'Your app', 'pill-target'),
       address(targetUrl),
-      ...(tunnel.available ? publicSwitch(tunnel, false) : []),
+      ...switchAfterDivider(tunnel, false),
     );
+  } else if (tunnel.available) {
+    // A standalone dashboard with no app of its own can still control another process's tunnel.
+    pill.dataset.reach = 'switch-only';
+    pill.replaceChildren(publicSwitch(tunnel, false));
   } else {
     delete pill.dataset.reach;
     pill.replaceChildren();

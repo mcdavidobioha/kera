@@ -53,7 +53,12 @@ export async function setPublicUrl(enabled) {
   }
 }
 
+let warningKey;
+
 export function renderTunnelWarning(root, url, available) {
+  const key = JSON.stringify([url, available]);
+  if (key === warningKey) return;
+  warningKey = key;
   root.hidden = !url;
   if (!url) {
     root.replaceChildren();
