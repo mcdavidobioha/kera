@@ -108,6 +108,7 @@ function renderCard(request) {
     journeyStep('result', '4 · Result', copy.result, request.failureHint?.errorLine, copy.tone),
   );
   byId('agent-panel').querySelector('pre').textContent = agentPrompt(request);
+  byId('agent-flag').checked = request.flagged === true;
 }
 
 const capturePath = (id) => `/api/requests/${encodeURIComponent(id)}`;
@@ -517,6 +518,23 @@ byId('agent-copy').addEventListener('click', async () => {
     await copyText(byId('agent-copy'), agentPrompt(inspection), () => 'Copy');
   } catch {
     notice('inspect-message', 'Clipboard access failed. Copy the displayed prompt manually.', true);
+  }
+});
+byId('agent-flag').addEventListener('change', async (event) => {
+  const checkbox = event.currentTarget;
+  const id = selectedId;
+  const flagged = checkbox.checked;
+  checkbox.disabled = true;
+  try {
+    await api(`${capturePath(id)}/flag`, mutation('POST', { flagged }));
+    if (inspection && selectedId === id) inspection.flagged = flagged;
+  } catch {
+    if (selectedId === id) {
+      checkbox.checked = !flagged;
+      notice('inspect-message', 'Could not update the flag. Try again.', true);
+    }
+  } finally {
+    checkbox.disabled = false;
   }
 });
 byId('copy-curl').addEventListener('click', async () => {

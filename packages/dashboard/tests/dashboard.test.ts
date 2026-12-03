@@ -1640,3 +1640,87 @@ it('does not change flags for other methods on the flag route', async () => {
   }
   expect(repository.getById('signed')?.flagged).toBe(false);
 });
+
+async function openFlagPanel(url: string, id = 'signed') {
+  const opened = await openDashboard(url);
+  // happy-dom sends no Origin header, which the dashboard's same-origin check requires.
+  Object.defineProperty(opened.document.defaultView, 'fetch', {
+    value: (input: string, init: RequestInit = {}) =>
+      fetch(new URL(input, url), {
+        ...(init.method === undefined ? {} : { method: init.method }),
+        ...(init.body === undefined ? {} : { body: init.body }),
+        headers: { ...(init.headers as Record<string, string>), Origin: url },
+      }),
+  });
+  await expect.poll(() => opened.button(`[data-id="${id}"]`)).not.toBeNull();
+  opened.button(`[data-id="${id}"]`)?.click();
+  await expect.poll(() => text(opened.document, '#detail-headline')).toBeTruthy();
+  opened.button('#ask-agent')?.click();
+  const flag = () => opened.document.querySelector<HTMLInputElement>('#agent-flag');
+  return { ...opened, flag };
+}
+
+it('offers an unchecked, labelled flag checkbox inside the agent panel', async () => {
+  const { url } = await setup();
+  const { document, flag } = await openFlagPanel(url);
+  const checkbox = flag();
+  expect(checkbox?.type).toBe('checkbox');
+  expect(checkbox?.checked).toBe(false);
+  expect(checkbox?.closest('#agent-panel')).not.toBeNull();
+  expect(checkbox?.closest('label')?.textContent?.trim()).toBe('Flag this request for my agent');
+  expect(document.querySelector('#agent-panel [role="checkbox"]')).toBeNull();
+});
+
+it('flags and unflags the open capture when the checkbox changes', async () => {
+  const { url, repository } = await setup();
+  const { flag } = await openFlagPanel(url);
+  const checkbox = flag();
+  if (!checkbox) throw new Error('Expected the flag checkbox.');
+  checkbox.click();
+  await expect.poll(() => repository.getById('signed')?.flagged).toBe(true);
+  await expect.poll(() => checkbox.disabled).toBe(false);
+  expect(checkbox.checked).toBe(true);
+  checkbox.click();
+  await expect.poll(() => repository.getById('signed')?.flagged).toBe(false);
+  expect(checkbox.checked).toBe(false);
+});
+
+it('shows each capture its own saved flag state', async () => {
+  const { url, repository } = await setup();
+  repository.insert(
+    requestRecord({ id: 'other', responseStatus: 500, timestamp: Date.now() + 10 }),
+  );
+  repository.setFlagged('signed', true);
+  const { button, flag } = await openFlagPanel(url, 'signed');
+  await expect.poll(() => flag()?.checked).toBe(true);
+  button('[data-id="other"]')?.click();
+  await expect.poll(() => flag()?.checked).toBe(false);
+  button('[data-id="signed"]')?.click();
+  await expect.poll(() => flag()?.checked).toBe(true);
+});
+
+it('restores the checkbox and explains when flagging fails', async () => {
+  const { url, repository } = await setup();
+  const { document, flag } = await openFlagPanel(url);
+  const checkbox = flag();
+  if (!checkbox) throw new Error('Expected the flag checkbox.');
+  repository.deleteAll();
+  checkbox.click();
+  await expect
+    .poll(() => document.getElementById('inspect-message')?.textContent)
+    .toBe('Could not update the flag. Try again.');
+  expect(checkbox.checked).toBe(false);
+  expect(checkbox.disabled).toBe(false);
+});
+
+it('disables the checkbox while a flag request is in flight', async () => {
+  const { url, repository } = await setup();
+  const { flag } = await openFlagPanel(url);
+  const checkbox = flag();
+  if (!checkbox) throw new Error('Expected the flag checkbox.');
+  checkbox.click();
+  expect(checkbox.disabled).toBe(true);
+  checkbox.click();
+  await expect.poll(() => checkbox.disabled).toBe(false);
+  expect(repository.getById('signed')?.flagged).toBe(true);
+});
