@@ -10,7 +10,8 @@ import {
   storedRequestSchema,
   storedSummarySchema,
   type RequestRecord,
-  type RequestSummary,
+  type StoredRequest,
+  type StoredSummary,
 } from './request-record.js';
 
 const insertSql = `
@@ -32,7 +33,7 @@ const summaryColumns = `
   request_body_size AS requestBodySize, request_body_truncated AS requestBodyTruncated,
   response_status AS responseStatus, response_body_size AS responseBodySize,
   response_body_truncated AS responseBodyTruncated, duration_ms AS durationMs,
-  error_message AS errorMessage, replayed_from_id AS replayedFromId
+  error_message AS errorMessage, replayed_from_id AS replayedFromId, flagged
 `;
 
 const listOptionsSchema = z
@@ -46,12 +47,16 @@ const listOptionsSchema = z
     search: z.string().optional(),
     searchBody: z.boolean().optional(),
     replays: z.boolean().optional(),
+    flaggedFirst: z.boolean().optional(),
     before: z
       .object({ timestamp: z.number().int().nonnegative(), id: requestIdSchema })
       .strict()
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine((options) => !(options.flaggedFirst && options.before), {
+    message: 'flaggedFirst cannot be combined with a before cursor.',
+  });
 
 export type ListRequestOptions = z.input<typeof listOptionsSchema>;
 
@@ -142,7 +147,7 @@ export class RequestRepository {
     return `${String(revision.version)}:${String(revision.changes)}`;
   }
 
-  getById(id: string): RequestRecord | undefined {
+  getById(id: string): StoredRequest | undefined {
     const row = this.database
       .prepare<[string]>(
         `
@@ -156,7 +161,7 @@ export class RequestRepository {
     return row === undefined ? undefined : parseStored(storedRequestSchema, row);
   }
 
-  listSummaries(options: ListRequestOptions = {}): RequestSummary[] {
+  listSummaries(options: ListRequestOptions = {}): StoredSummary[] {
     const filters = listOptionsSchema.parse(options);
     const conditions: string[] = [];
     const values: (number | string | null)[] = [];
@@ -206,11 +211,19 @@ export class RequestRepository {
       .prepare<(number | string | null)[]>(
         `
       SELECT ${summaryColumns} FROM requests ${where}
-      ORDER BY timestamp DESC, rowid DESC LIMIT ?
+      ORDER BY ${filters.flaggedFirst ? 'flagged DESC, ' : ''}timestamp DESC, rowid DESC LIMIT ?
     `,
       )
       .all(...values, filters.limit)
       .map((row) => parseStored(storedSummarySchema, row));
+  }
+
+  setFlagged(id: string, flagged: boolean): boolean {
+    return (
+      this.database
+        .prepare<[number, string]>('UPDATE requests SET flagged = ? WHERE id = ?')
+        .run(Number(flagged), requestIdSchema.parse(id)).changes > 0
+    );
   }
 
   count(): number {

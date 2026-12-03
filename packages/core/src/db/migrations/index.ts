@@ -1,7 +1,8 @@
 import type { Database } from 'better-sqlite3';
 import { createRequests } from './001-requests.js';
+import { addFlagged } from './002-flagged.js';
 
-const migrations = [createRequests];
+const migrations = [createRequests, addFlagged];
 
 export function migrate(database: Database): void {
   if (readVersion(database) === migrations.length) return;
