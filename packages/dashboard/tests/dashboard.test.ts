@@ -2313,10 +2313,11 @@ it('shows Starting… then the public URL and a warning bar', async () => {
   expect(publicSwitch()?.getAttribute('aria-checked')).toBe('true');
   const bar = document.querySelector<HTMLElement>('#tunnel-warning');
   expect(bar?.hidden).toBe(false);
-  expect(bar?.textContent).toContain('Public URL is on.');
-  expect(bar?.textContent).toContain(confirmText);
-  expect(bar?.textContent).toContain('https://switch.trycloudflare.com');
-  expect(bar?.textContent).toContain('/webhooks/stripe');
+  expect(bar?.querySelector('strong')?.textContent).toBe('Public URL is on');
+  expect(bar?.querySelector('code')?.textContent).toBe('https://switch.trycloudflare.com');
+  expect(bar?.querySelector('.tunnel-warning-note')?.textContent).toBe(
+    "Anyone with the link can call every route of your app. Paste the URL plus your route, such as /webhooks/stripe, into your provider's webhook settings.",
+  );
   expect(bar?.querySelector('button')?.textContent).toBe('Turn off');
 });
 

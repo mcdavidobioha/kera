@@ -59,13 +59,15 @@ export function renderTunnelWarning(root, url, available) {
     root.replaceChildren();
     return;
   }
-  const copy = element('span');
-  copy.append(
-    element('strong', 'Public URL is on. '),
-    `${confirmText} Paste `,
-    element('code', url),
-    " plus your route (for example …/webhooks/stripe) into the provider's webhook settings.",
+  const head = element('div', undefined, 'tunnel-warning-head');
+  head.append(element('strong', 'Public URL is on'), element('code', url));
+  if (available) head.append(button('Turn off', () => void setPublicUrl(false)));
+  root.replaceChildren(
+    head,
+    element(
+      'p',
+      "Anyone with the link can call every route of your app. Paste the URL plus your route, such as /webhooks/stripe, into your provider's webhook settings.",
+      'tunnel-warning-note',
+    ),
   );
-  root.replaceChildren(copy);
-  if (available) root.append(button('Turn off', () => void setPublicUrl(false)));
 }

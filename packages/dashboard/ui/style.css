@@ -656,17 +656,34 @@ textarea {
   color: var(--mint-text);
 }
 .tunnel-warning {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
+  display: grid;
+  gap: 4px;
   margin-block: 8px 0;
   padding: 10px 12px;
   border-radius: 6px;
   background: var(--warn-bg);
   color: var(--warn-text);
-  overflow-wrap: anywhere;
+}
+.tunnel-warning-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.tunnel-warning-head code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tunnel-warning-head button {
+  flex: none;
+  margin-left: auto;
+}
+.tunnel-warning-note {
+  margin: 0;
+  font-size: 12px;
 }
 .tunnel-warning[hidden] {
   display: none;
