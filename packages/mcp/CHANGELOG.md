@@ -1,5 +1,12 @@
 # kera-mcp
 
+## 1.4.0
+
+### Minor Changes
+
+- fd1a7a1: Add an **Export…** menu to the dashboard request details: copy the capture as JSON, download it as `.json`, or download a curl script.
+- 3dc4cd1: Add `delete_request` (preview, then delete one capture with `confirm: true`) and `export_request` (redacted curl command for one capture). `list_requests` now also filters by `method`, `since_minutes`, `failed`, and `search` (with optional `search_body`).
+
 ## 1.3.0
 
 ### Minor Changes
