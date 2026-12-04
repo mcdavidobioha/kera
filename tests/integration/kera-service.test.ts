@@ -290,6 +290,18 @@ describe('KeraService', () => {
     expect(service.clearTraffic()).toEqual({ deletedCount: 0 });
   });
 
+  it('deletes one capture by id and reports a missing one', () => {
+    repository.insert(requestRecord({ id: 'keep' }));
+    repository.insert(requestRecord({ id: 'drop' }));
+    expect(service.deleteRequest('drop')).toEqual({ ok: true });
+    expect(service.deleteRequest('drop')).toMatchObject({
+      ok: false,
+      error: { code: 'REQUEST_NOT_FOUND' },
+    });
+    expect(service.listRequests().map(({ id }) => id)).toEqual(['keep']);
+    expect(() => service.deleteRequest('')).toThrow();
+  });
+
   it('flags a capture and reports it in lists and inspections', () => {
     repository.insert(requestRecord({ id: 'first', timestamp: 1 }));
     repository.insert(requestRecord({ id: 'second', timestamp: 2 }));

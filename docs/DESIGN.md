@@ -189,14 +189,16 @@ Use SQLite (`<dataDir>/traffic.db` with WAL mode and `0o600` POSIX permissions) 
 
 ### 4.4 MCP tools
 
-| Tool              | Inputs                                             | Behavior                                                                           |
-| :---------------- | :------------------------------------------------- | :--------------------------------------------------------------------------------- |
-| `list_requests`   | `limit?`, `status?`, `provider?`, `path_contains?` | Return compact summaries of recent captured traffic.                               |
-| `inspect_request` | `id`, `raw?`                                       | Return one request/response exchange, redacted by default.                         |
-| `replay_request`  | `id`, `override_body?`, `override_headers?`        | Replay a captured request against the configured target, subject to safety checks. |
-| `diff_payloads`   | `id_a`, `id_b`                                     | Compare two request payloads and report added, removed, or changed JSON keys.      |
-| `clear_traffic`   | `older_than_minutes?`, `confirm?`                  | Preview the deletion scope. Delete only with `confirm: true`.                      |
-| `get_tunnel_url`  | —                                                  | Return the public HTTPS URL if active, or the steps to enable or troubleshoot it.  |
+| Tool              | Inputs                                                                                                                | Behavior                                                                           |
+| :---------------- | :-------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------- |
+| `list_requests`   | `limit?`, `status?`, `provider?`, `path_contains?`, `method?`, `since_minutes?`, `failed?`, `search?`, `search_body?` | Return compact summaries of recent captured traffic.                               |
+| `inspect_request` | `id`, `raw?`                                                                                                          | Return one request/response exchange, redacted by default.                         |
+| `replay_request`  | `id`, `override_body?`, `override_headers?`                                                                           | Replay a captured request against the configured target, subject to safety checks. |
+| `diff_payloads`   | `id_a`, `id_b`                                                                                                        | Compare two request payloads and report added, removed, or changed JSON keys.      |
+| `export_request`  | `id`                                                                                                                  | Return a redacted, copy-pasteable curl command for one capture. Sends nothing.     |
+| `delete_request`  | `id`, `confirm?`                                                                                                      | Preview one capture. Delete it only with `confirm: true`.                          |
+| `clear_traffic`   | `older_than_minutes?`, `confirm?`                                                                                     | Preview the deletion scope. Delete only with `confirm: true`.                      |
+| `get_tunnel_url`  | —                                                                                                                     | Return the public HTTPS URL if active, or the steps to enable or troubleshoot it.  |
 
 ### 4.5 Replay behavior & loop prevention
 

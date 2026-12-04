@@ -367,6 +367,33 @@ describe('RequestRepository', () => {
   });
 });
 
+describe('single-capture deletion and recency filters', () => {
+  it('deletes exactly one capture and reports a missing id', () => {
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('keep'));
+    repository.insert(record('drop'));
+    expect(repository.deleteById('drop')).toBe(true);
+    expect(repository.deleteById('drop')).toBe(false);
+    expect(repository.listSummaries().map(({ id }) => id)).toEqual(['keep']);
+    expect(() => repository.deleteById('')).toThrow();
+  });
+
+  it('filters by exact method ignoring case and by age window', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_120_000);
+    const repository = new RequestRepository(connect(), 10);
+    repository.insert(record('old-post', { timestamp: 1_700_000_000_000 }));
+    repository.insert(record('new-get', { method: 'GET', timestamp: 1_700_000_100_000 }));
+    repository.insert(record('new-post', { timestamp: 1_700_000_110_000 }));
+    const ids = (filters: Parameters<RequestRepository['listSummaries']>[0]) =>
+      repository.listSummaries(filters).map(({ id }) => id);
+    expect(ids({ method: 'get' })).toEqual(['new-get']);
+    expect(ids({ method: 'POST' })).toEqual(['new-post', 'old-post']);
+    expect(ids({ sinceMinutes: 1 })).toEqual(['new-post', 'new-get']);
+    expect(ids({ sinceMinutes: 1, method: 'post' })).toEqual(['new-post']);
+    expect(() => repository.listSummaries({ sinceMinutes: -1 })).toThrow();
+  });
+});
+
 describe('capture flags', () => {
   const ids = (repository: RequestRepository, options = {}) =>
     repository.listSummaries(options).map(({ id }) => id);

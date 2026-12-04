@@ -41,6 +41,7 @@ export type { PayloadDiffResult } from './services/diff-payloads.js';
 export {
   KeraService,
   type ClearTrafficResult,
+  type DeleteRequestResult,
   type InspectRequestResult,
   type SetRequestFlagResult,
   type RequestListItem,
