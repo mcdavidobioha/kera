@@ -563,6 +563,34 @@ byId('copy-curl').addEventListener('click', async () => {
     notice('inspect-message', error.message, true);
   }
 });
+function download(filename, text, type) {
+  const link = element('a');
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+async function exportCapture(action) {
+  const id = selectedId;
+  if (action !== 'copy') byId('export-menu').open = false;
+  try {
+    if (action === 'curl') {
+      const { command } = await api(`${capturePath(id)}/curl`);
+      download(`kera-${id}.sh`, `#!/bin/sh\n${command}\n`, 'text/x-shellscript');
+      return;
+    }
+    if (!inspection || inspection.id !== id) throw new Error('This capture is still loading.');
+    const json = JSON.stringify(inspection, null, 2);
+    if (action === 'download') download(`kera-${id}.json`, json, 'application/json');
+    else await copyText(byId('copy-json'), json, () => 'Copy as JSON');
+  } catch (error) {
+    notice('inspect-message', error.message, true);
+  }
+}
+byId('copy-json').addEventListener('click', () => void exportCapture('copy'));
+byId('download-json').addEventListener('click', () => void exportCapture('download'));
+byId('download-curl').addEventListener('click', () => void exportCapture('curl'));
 byId('body-mode').addEventListener('change', (event) => {
   byId('body-editor').hidden = event.target.value !== 'replace';
 });

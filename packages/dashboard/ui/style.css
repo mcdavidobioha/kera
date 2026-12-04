@@ -1271,6 +1271,46 @@ button.replay-note:hover {
   padding-inline: 18px;
   border-radius: 12px;
 }
+.export-menu {
+  position: relative;
+}
+.export-menu summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.export-menu summary::-webkit-details-marker {
+  display: none;
+}
+.export-menu summary:hover {
+  background: var(--sunk);
+  border-color: var(--muted);
+}
+.export-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  gap: 4px;
+  min-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.export-options button {
+  border-color: transparent;
+  text-align: left;
+}
 .detail-actions .soft {
   border-color: var(--mint-line);
   background: var(--mint-soft);
