@@ -1,5 +1,17 @@
 # kera-terminal
 
+## 0.8.0
+
+### Minor Changes
+
+- fd1a7a1: Add an **Export…** menu to the dashboard request details: copy the capture as JSON, download it as `.json`, or download a curl script.
+
+### Patch Changes
+
+- Updated dependencies [fd1a7a1]
+- Updated dependencies [3dc4cd1]
+  - kera-mcp@1.4.0
+
 ## 0.7.1
 
 ### Patch Changes
