@@ -1,6 +1,6 @@
 {
   "name": "kera-mcp",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "mcpName": "io.github.mcdavidobioha/kera",
   "description": "Your local webhook and network antenna for AI coding agents. Capture, inspect, redact, and replay local HTTP traffic over MCP.",
   "type": "module",
