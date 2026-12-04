@@ -290,6 +290,22 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       'replay_request',
       'stop_server',
     ]);
+    for (const { name, annotations } of advertised.tools) {
+      expect(
+        Object.fromEntries(
+          ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'].map((hint) => [
+            hint,
+            typeof (annotations as Record<string, unknown> | undefined)?.[hint],
+          ]),
+        ),
+        name,
+      ).toEqual({
+        readOnlyHint: 'boolean',
+        destructiveHint: 'boolean',
+        idempotentHint: 'boolean',
+        openWorldHint: 'boolean',
+      });
+    }
     expect(
       Object.fromEntries(
         advertised.tools.map(({ name, inputSchema }) => [

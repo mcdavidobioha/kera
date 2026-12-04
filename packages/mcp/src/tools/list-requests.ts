@@ -8,7 +8,12 @@ export function listRequestsTool(service: KeraService) {
       name: 'list_requests',
       description:
         'List recent capture summaries. Captures the user flagged for you in the dashboard come first (flagged: true); look at those first. A null status matches captures without an upstream response. method is an exact HTTP method; since_minutes keeps captures newer than that age; failed keeps 4xx/5xx or errored captures; search matches ID, method, path, provider, or event type, and with search_body also small complete text bodies, headers, and errors. Results may be shortened to fit the output budget.',
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     z
       .object({

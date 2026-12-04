@@ -7,7 +7,12 @@ export function getTunnelUrlTool(service: KeraService) {
     {
       name: 'get_tunnel_url',
       description: 'Get the public HTTPS URL for the current opt-in Cloudflare Quick Tunnel.',
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     z.object({}).strict(),
     () => {
