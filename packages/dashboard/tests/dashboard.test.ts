@@ -195,7 +195,7 @@ async function subscribe(url: string) {
   };
 }
 
-async function openDashboard(url: string) {
+async function openDashboard(url: string, beforeLoad?: (window: Window) => void) {
   const window = new Window({
     url,
     settings: {
@@ -214,8 +214,10 @@ async function openDashboard(url: string) {
   });
   cleanup.push(async () => {
     for (const stream of streams) stream.close();
+    window.dispatchEvent(new window.Event('pagehide'));
     await window.happyDOM.close();
   });
+  beforeLoad?.(window);
   const { document } = window;
   const errors: string[] = [];
   window.addEventListener('error', (event) => {
@@ -316,6 +318,27 @@ it('exports the open capture as copied JSON, a JSON download, and a curl script'
   const script = await blobs[1]?.text();
   expect(script?.startsWith('#!/bin/sh\ncurl ')).toBe(true);
   expect(script).not.toContain('fixture-body-secret');
+});
+
+it('ignores a tunnel poll that fails after the page is closed', async () => {
+  const { url } = await setup({ target: 'http://127.0.0.1:3000' });
+  let failPoll: () => void = () => undefined;
+  const polled = new Promise<void>((resolve) => {
+    failPoll = resolve;
+  });
+  const { window } = await openDashboard(url, (page) => {
+    const realFetch = page.fetch.bind(page);
+    Object.assign(page, {
+      fetch: (input: string, init?: object) =>
+        input === '/api/tunnel'
+          ? polled.then(() => Promise.reject(new Error('Connection closed.')))
+          : realFetch(input, init),
+    });
+  });
+  window.dispatchEvent(new window.Event('pagehide'));
+  await window.happyDOM.close();
+  failPoll();
+  await new Promise((resolve) => setTimeout(resolve, 50));
 });
 
 const text = (document: Document, selector: string) =>
