@@ -214,6 +214,9 @@ async function openDashboard(url: string) {
   });
   cleanup.push(async () => {
     for (const stream of streams) stream.close();
+    // Abort first so a tunnel poll still in flight rejects as an AbortError the page ignores,
+    // instead of redrawing into a closed document.
+    await window.happyDOM.abort();
     await window.happyDOM.close();
   });
   const { document } = window;
