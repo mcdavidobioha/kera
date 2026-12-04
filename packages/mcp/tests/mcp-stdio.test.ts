@@ -280,7 +280,9 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     const advertised = ListToolsResultSchema.parse(await app.rpc('tools/list'));
     expect(advertised.tools.map(({ name }) => name).sort()).toEqual([
       'clear_traffic',
+      'delete_request',
       'diff_payloads',
+      'export_request',
       'get_status',
       'get_tunnel_url',
       'inspect_request',
@@ -299,7 +301,22 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
         ]),
       ),
     ).toEqual({
-      list_requests: { parameters: ['limit', 'status', 'provider', 'path_contains'], required: [] },
+      list_requests: {
+        parameters: [
+          'limit',
+          'status',
+          'provider',
+          'path_contains',
+          'method',
+          'since_minutes',
+          'failed',
+          'search',
+          'search_body',
+        ],
+        required: [],
+      },
+      export_request: { parameters: ['id'], required: ['id'] },
+      delete_request: { parameters: ['id', 'confirm'], required: ['id'] },
       inspect_request: { parameters: ['id', 'raw'], required: ['id'] },
       replay_request: { parameters: ['id', 'override_body', 'override_headers'], required: ['id'] },
       diff_payloads: { parameters: ['id_a', 'id_b'], required: ['id_a', 'id_b'] },
@@ -362,6 +379,10 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
       ['replay_request', { id, override_body: { fixture: fixtureSecret } }],
       ['diff_payloads', { id_a: id }],
       ['clear_traffic', { confirm: 'true', older_than_minutes: 1 }],
+      ['delete_request', {}],
+      ['delete_request', { id, confirm: 'true' }],
+      ['export_request', {}],
+      ['list_requests', { method: 5 }],
       ['get_tunnel_url', { enable: true }],
     ];
     for (const invalid of await Promise.all(
@@ -413,6 +434,35 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
         { path: '/token', before: '[REDACTED]', after: '[REDACTED]' },
       ],
     });
+    const exported = await app.call('export_request', { id });
+    expect(exported.structuredContent).toMatchObject({ ok: true, bodyOmitted: false });
+    expect(JSON.stringify(exported.structuredContent)).not.toContain(fixtureSecret);
+    expect(
+      (await app.call('list_requests', { method: 'post', since_minutes: 60 })).structuredContent,
+    ).toMatchObject({ requests: [{ id: replayId }, { id }] });
+    expect((await app.call('list_requests', { method: 'DELETE' })).structuredContent).toMatchObject(
+      { requests: [] },
+    );
+    expect((await app.call('list_requests', { search: id })).structuredContent).toMatchObject({
+      requests: [{ id }],
+    });
+    expect((await app.call('delete_request', { id: 'not-found' })).structuredContent).toMatchObject(
+      { ok: false, error: { code: 'REQUEST_NOT_FOUND' } },
+    );
+    expect((await app.call('delete_request', { id: replayId })).structuredContent).toMatchObject({
+      deleted: false,
+      confirmationRequired: true,
+      capture: { id: replayId, method: 'POST' },
+    });
+    expect((await app.call('list_requests')).structuredContent).toMatchObject({
+      requests: [{ id: replayId }, { id }],
+    });
+    expect(
+      (await app.call('delete_request', { id: replayId, confirm: true })).structuredContent,
+    ).toEqual({ ok: true, id: replayId, deleted: true });
+    expect(
+      (await app.call('delete_request', { id: replayId, confirm: true })).structuredContent,
+    ).toMatchObject({ ok: false, error: { code: 'REQUEST_NOT_FOUND' } });
     expect((await app.call('clear_traffic')).structuredContent).toMatchObject({
       scope: { type: 'all' },
       confirmationRequired: true,
@@ -436,7 +486,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     expect((await app.call('clear_traffic', { confirm: true })).structuredContent).toMatchObject({
       scope: { type: 'all' },
       confirmationRequired: false,
-      deletedCount: 2,
+      deletedCount: 1,
     });
     expect((await app.call('list_requests')).structuredContent).toEqual({
       ok: true,
@@ -447,7 +497,7 @@ describe('built MCP stdio entrypoint', { timeout: 45_000 }, () => {
     app.child.stdin.end();
     expect(await app.closed).toEqual({ code: 0, signal: null });
     expect(app.stdout().endsWith('\n')).toBe(true);
-    expect(app.messages()).toHaveLength(20);
+    expect(app.messages()).toHaveLength(33);
     expect(app.stdout()).not.toContain(fixtureSecret);
     expect(app.stdout()).not.toContain('different-fixture-token');
     expect(app.stderr()).toBe('Kera MCP server is ready.\n');

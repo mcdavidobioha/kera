@@ -21,7 +21,9 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { parseStartupArguments } from './arguments.js';
 import { clearTrafficTool } from './tools/clear-traffic.js';
+import { deleteRequestTool } from './tools/delete-request.js';
 import { diffPayloadsTool } from './tools/diff-payloads.js';
+import { exportRequestTool } from './tools/export-request.js';
 import { getStatusTool } from './tools/get-status.js';
 import { getTunnelUrlTool } from './tools/get-tunnel-url.js';
 import { inspectRequestTool } from './tools/inspect-request.js';
@@ -42,6 +44,8 @@ function createMcpServer(
     inspectRequestTool(service),
     replayRequestTool(service),
     diffPayloadsTool(service),
+    exportRequestTool(service),
+    deleteRequestTool(service),
     clearTrafficTool(service),
     getTunnelUrlTool(service),
     getStatusTool(dataDir),

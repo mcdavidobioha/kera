@@ -43,6 +43,13 @@ const listOptionsSchema = z
     statusFamily: z.number().int().min(1).max(5).optional(),
     failed: z.boolean().optional(),
     provider: z.string().optional(),
+    method: z.string().min(1).optional(),
+    sinceMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(Math.floor(Number.MAX_SAFE_INTEGER / 60_000))
+      .optional(),
     pathContains: z.string().optional(),
     search: z.string().optional(),
     searchBody: z.boolean().optional(),
@@ -180,6 +187,14 @@ export class RequestRepository {
       conditions.push('provider = ?');
       values.push(filters.provider);
     }
+    if (filters.method !== undefined) {
+      conditions.push('method = ?');
+      values.push(filters.method.toUpperCase());
+    }
+    if (filters.sinceMinutes !== undefined) {
+      conditions.push('timestamp >= ?');
+      values.push(Date.now() - filters.sinceMinutes * 60_000);
+    }
     if (filters.pathContains !== undefined) {
       conditions.push('instr(path, ?) > 0');
       values.push(filters.pathContains);
@@ -236,6 +251,14 @@ export class RequestRepository {
       .prepare('SELECT COUNT(*) AS total FROM requests WHERE flagged = 1')
       .get();
     return z.object({ total: z.number().int() }).parse(row).total;
+  }
+
+  deleteById(id: string): boolean {
+    return (
+      this.database
+        .prepare<[string]>('DELETE FROM requests WHERE id = ?')
+        .run(requestIdSchema.parse(id)).changes > 0
+    );
   }
 
   deleteAll(): number {

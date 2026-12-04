@@ -276,19 +276,22 @@ Your agent uses Kera's MCP tools in sequence:
 
 ## Available MCP Tools
 
-| Tool                  | Parameters                                         | Description                                                                                                              |
-| :-------------------- | :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
-| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries, flagged captures first. Filter by a [provider name][provider-guide], such as `stripe`.          |
-| **`inspect_request`** | `id`, `raw?`                                       | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).                        |
-| **`replay_request`**  | `id`, `override_body?`, `override_headers?`        | Replays once to the configured target and warns if the signed body changes without re-signing.                           |
-| **`diff_payloads`**   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive fields.                                                    |
-| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                  | Previews the scope and deletes captures only with `confirm: true`.                                                       |
-| **`get_tunnel_url`**  | —                                                  | Returns the active public HTTPS URL or tells you how to enable or troubleshoot the tunnel.                               |
-| **`get_status`**      | —                                                  | Lists active Kera instances and their proxy, dashboard, tunnel, and target URLs.                                         |
-| **`stop_server`**     | `port?`, `pid?`, `include_self?`, `confirm?`       | Previews matching instances. Stops them with `confirm: true`; skips the current MCP process unless `include_self: true`. |
+| Tool                  | Parameters                                                                                                            | Description                                                                                                              |
+| :-------------------- | :-------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| **`list_requests`**   | `limit?`, `status?`, `provider?`, `path_contains?`, `method?`, `since_minutes?`, `failed?`, `search?`, `search_body?` | Lists compact summaries, flagged captures first. Filter by a [provider name][provider-guide], such as `stripe`.          |
+| **`inspect_request`** | `id`, `raw?`                                                                                                          | Returns headers, payload, status, and timing for one exchange (redacted & compressed by default).                        |
+| **`replay_request`**  | `id`, `override_body?`, `override_headers?`                                                                           | Replays once to the configured target and warns if the signed body changes without re-signing.                           |
+| **`diff_payloads`**   | `id_a`, `id_b`                                                                                                        | Compares two captured JSON request bodies and masks sensitive fields.                                                    |
+| **`export_request`**  | `id`                                                                                                                  | Returns a redacted curl command for one capture, aimed at the configured target. Sends nothing.                          |
+| **`delete_request`**  | `id`, `confirm?`                                                                                                      | Previews one capture and deletes it only with `confirm: true`.                                                           |
+| **`clear_traffic`**   | `older_than_minutes?`, `confirm?`                                                                                     | Previews the scope and deletes captures only with `confirm: true`.                                                       |
+| **`get_tunnel_url`**  | —                                                                                                                     | Returns the active public HTTPS URL or tells you how to enable or troubleshoot the tunnel.                               |
+| **`get_status`**      | —                                                                                                                     | Lists active Kera instances and their proxy, dashboard, tunnel, and target URLs.                                         |
+| **`stop_server`**     | `port?`, `pid?`, `include_self?`, `confirm?`                                                                          | Previews matching instances. Stops them with `confirm: true`; skips the current MCP process unless `include_self: true`. |
 
 `override_body` accepts UTF-8 text or `null` to remove the body; `override_headers` maps names
 to strings or arrays of strings. A truncated or interrupted upload requires an explicit body override.
+`search` matches the ID, method, path, provider, and event type; add `search_body: true` to also scan small complete text bodies. `failed` keeps 4xx/5xx or errored captures.
 Omit `older_than_minutes` to preview all stored traffic.
 `clear_traffic` reports the requested scope even if a confirmed deletion fails.
 `inspect_request` with `raw: true` shows more detail within a byte limit. By default, it still

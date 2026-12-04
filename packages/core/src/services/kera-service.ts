@@ -43,6 +43,11 @@ export type SetRequestFlagResult =
   | { ok: false; error: { code: 'REQUEST_NOT_FOUND'; message: string } }
   | OperationFailed;
 
+export type DeleteRequestResult =
+  | { ok: true }
+  | { ok: false; error: { code: 'REQUEST_NOT_FOUND'; message: string } }
+  | OperationFailed;
+
 export type ClearTrafficResult = { deletedCount: number } | OperationFailed;
 
 type KeraTunnelStatus =
@@ -62,6 +67,7 @@ export class KeraService {
       | 'listSummaries'
       | 'getById'
       | 'deleteAll'
+      | 'deleteById'
       | 'deleteOlderThan'
       | 'count'
       | 'countFlagged'
@@ -232,6 +238,28 @@ export class KeraService {
     const a = requestIdSchema.parse(idA);
     const b = requestIdSchema.parse(idB);
     return diffPayloads(this.repository.getById(a), this.repository.getById(b));
+  }
+
+  deleteRequest(id: string): DeleteRequestResult {
+    const requestId = requestIdSchema.parse(id);
+    try {
+      if (!this.repository.deleteById(requestId)) {
+        return {
+          ok: false,
+          error: { code: 'REQUEST_NOT_FOUND', message: 'No captured request found for that ID.' },
+        };
+      }
+      return { ok: true };
+    } catch {
+      console.error('Kera could not delete the capture.');
+      return {
+        ok: false,
+        error: {
+          code: 'OPERATION_FAILED',
+          message: 'Could not delete the capture. Check the local SQLite database.',
+        },
+      };
+    }
   }
 
   clearTraffic(options: { olderThanMinutes?: number } = {}): ClearTrafficResult {

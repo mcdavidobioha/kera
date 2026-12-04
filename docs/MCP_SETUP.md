@@ -176,16 +176,18 @@ The proxy port is for application traffic; the client exchanges MCP messages ove
 stdout. Look at the client's MCP logs for startup errors on stderr. If startup reports
 `EADDRINUSE`, stop the other process or choose another `--port`.
 
-| Tool              | Inputs                                             | Behavior                                                                                                          |
-| ----------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `list_requests`   | `limit?`, `status?`, `provider?`, `path_contains?` | Lists compact summaries, flagged captures first; use a [provider name](PROVIDERS.md) to filter detected webhooks. |
-| `inspect_request` | `id`, `raw?`                                       | Shows a bounded capture, redacted by default, with a `failureHint` heuristic for failed captures.                 |
-| `replay_request`  | `id`, `override_body?`, `override_headers?`        | Replays once against the configured origin. The override body is UTF-8 text, or `null` to remove it.              |
-| `diff_payloads`   | `id_a`, `id_b`                                     | Compares two captured JSON request bodies and masks sensitive values.                                             |
-| `clear_traffic`   | `older_than_minutes?`, `confirm?`                  | Returns the scope and deletes nothing until called with `confirm: true`.                                          |
-| `get_tunnel_url`  | —                                                  | Returns the public HTTPS URL or actionable status about the tunnel.                                               |
-| `get_status`      | —                                                  | Lists running Kera instances in the server's data directory, with URLs and uptime.                                |
-| `stop_server`     | `port?`, `pid?`, `include_self?`, `confirm?`       | Previews matching instances. Ask for approval before calling again with `confirm: true`.                          |
+| Tool              | Inputs                                                                                                                | Behavior                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `list_requests`   | `limit?`, `status?`, `provider?`, `path_contains?`, `method?`, `since_minutes?`, `failed?`, `search?`, `search_body?` | Lists compact summaries, flagged captures first; use a [provider name](PROVIDERS.md) to filter detected webhooks. |
+| `inspect_request` | `id`, `raw?`                                                                                                          | Shows a bounded capture, redacted by default, with a `failureHint` heuristic for failed captures.                 |
+| `replay_request`  | `id`, `override_body?`, `override_headers?`                                                                           | Replays once against the configured origin. The override body is UTF-8 text, or `null` to remove it.              |
+| `diff_payloads`   | `id_a`, `id_b`                                                                                                        | Compares two captured JSON request bodies and masks sensitive values.                                             |
+| `export_request`  | `id`                                                                                                                  | Returns a redacted curl command for one capture. Sends nothing.                                                   |
+| `delete_request`  | `id`, `confirm?`                                                                                                      | Previews one capture and deletes it only with `confirm: true`.                                                    |
+| `clear_traffic`   | `older_than_minutes?`, `confirm?`                                                                                     | Returns the scope and deletes nothing until called with `confirm: true`.                                          |
+| `get_tunnel_url`  | —                                                                                                                     | Returns the public HTTPS URL or actionable status about the tunnel.                                               |
+| `get_status`      | —                                                                                                                     | Lists running Kera instances in the server's data directory, with URLs and uptime.                                |
+| `stop_server`     | `port?`, `pid?`, `include_self?`, `confirm?`                                                                          | Previews matching instances. Ask for approval before calling again with `confirm: true`.                          |
 
 `stop_server` matches either a proxy or dashboard port and defaults to all other registered
 instances in the same data directory. It never stops its own MCP session unless
