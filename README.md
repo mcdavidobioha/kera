@@ -364,8 +364,9 @@ for the full threat model and responsible-use guidelines.
    local `127.0.0.1` listener.
 
 Kera forwards and replays requests to your configured upstream, so a remote target receives
-that traffic even without a tunnel. See the
-[security policy](https://github.com/mcdavidobioha/kera/blob/main/SECURITY.md) and the
+that traffic even without a tunnel. Read the full
+[privacy policy](https://github.com/mcdavidobioha/kera/blob/main/PRIVACY.md), the
+[security policy](https://github.com/mcdavidobioha/kera/blob/main/SECURITY.md), and the
 [Privacy and Data Handling wiki page](https://github.com/mcdavidobioha/kera/wiki/Privacy-and-Data-Handling).
 
 ---
@@ -394,6 +395,7 @@ See [the roadmap](https://github.com/mcdavidobioha/kera/blob/main/docs/ROADMAP.m
 | [docs/CONFIGURATION.md][configuration]  | Flags, environment variables, storage paths, and limits          |
 | [docs/PROVIDERS.md][provider-guide]     | Webhook providers, replay warnings, and extension guide          |
 | [docs/SECURITY.md][security-model]      | Redaction policy, SSRF protections, and local data handling      |
+| [PRIVACY.md][privacy-policy]            | What Kera stores, what can leave your machine, and deletion      |
 | [docs/DEVELOPMENT.md][development]      | Local development setup, testing, and npm publishing workflow    |
 | [docs/GITHUB_PUBLISHING.md][publishing] | GitHub Actions and npm Trusted Publishing                        |
 | [assets/README.md][assets]              | Brand logos, icons, and monorepo asset guidelines                |
@@ -406,6 +408,7 @@ See [the roadmap](https://github.com/mcdavidobioha/kera/blob/main/docs/ROADMAP.m
 [configuration]: https://github.com/mcdavidobioha/kera/blob/main/docs/CONFIGURATION.md
 [provider-guide]: https://github.com/mcdavidobioha/kera/blob/main/docs/PROVIDERS.md
 [security-model]: https://github.com/mcdavidobioha/kera/blob/main/docs/SECURITY.md
+[privacy-policy]: https://github.com/mcdavidobioha/kera/blob/main/PRIVACY.md
 [development]: https://github.com/mcdavidobioha/kera/blob/main/docs/DEVELOPMENT.md
 [publishing]: https://github.com/mcdavidobioha/kera/blob/main/docs/GITHUB_PUBLISHING.md
 [assets]: https://github.com/mcdavidobioha/kera/blob/main/assets/README.md
