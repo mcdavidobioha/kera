@@ -1,5 +1,11 @@
 # kera-mcp
 
+## 1.4.2
+
+### Patch Changes
+
+- faf39fb: The dashboard stops its public-URL status polling when the page is closed, so a late or failed poll no longer tries to redraw a page that is gone.
+
 ## 1.4.1
 
 ### Patch Changes
