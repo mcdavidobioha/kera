@@ -7,6 +7,14 @@ let status = unavailable;
 let timer;
 let waitingForOff = 0;
 let onChange = () => {};
+let pageClosed = false;
+
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
+  // Once the page is going away, a poll that fails or finishes late has nothing left to draw into.
+  pageClosed = true;
+  clearTimeout(timer);
+});
 
 function publish(next) {
   const failedNow = next.state === 'failed' && status.state !== 'failed';
@@ -25,10 +33,10 @@ function publish(next) {
 
 export async function refresh() {
   try {
-    publish(await api('/api/tunnel'));
-  } catch (error) {
-    // An aborted request means the page is being closed; there is nothing left to draw into.
-    if (error instanceof Error && error.name === 'AbortError') return;
+    const next = await api('/api/tunnel');
+    if (!pageClosed) publish(next);
+  } catch {
+    if (pageClosed) return;
     publish(unavailable);
   }
 }
