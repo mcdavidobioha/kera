@@ -14,7 +14,7 @@
     <a href="https://github.com/mcdavidobioha/kera/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/mcdavidobioha/kera/ci.yml?label=CI&color=10B981" alt="CI status" /></a>
     <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D20-10B981" alt="Node.js >= 20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-10B981" alt="MIT License" /></a>
-    <a href="https://m8ven.ai/mcp/mcdavidobioha-kera-cjekdu?s=readme"><img src="https://m8ven.ai/badge/mcp/mcdavidobioha-kera-cjekdu?variant=verified&v=4d0c21627059cde6f1795d337d0c6bbf" alt="M8ven Verified" /></a>
+    <a href="https://m8ven.ai/mcp/mcdavidobioha/kera?s=readme"><img src="https://m8ven.ai/badge/mcp/mcdavidobioha/kera?variant=verified" alt="M8ven Verified" /></a>
   </p>
 </div>
 
