@@ -145,6 +145,11 @@ targets the configured origin (or `http://127.0.0.1:4000` without a configured t
 omits redacted headers and incomplete or unsupported bodies. It is a debugging example;
 use **Replay request** for the stored bytes.
 
+**Export…** offers **Copy as JSON**, **Download .json**, and **Download curl script**. The JSON is the
+same redacted, size-limited view the inspector shows by default, even if the Raw tab is open. The
+script is the **Copy as curl** command with a `#!/bin/sh` line, saved as `kera-<id>.sh`. Both are
+generated in the browser from existing API responses; nothing is stored on disk by Kera.
+
 ## Local API
 
 | Method and path                 | Parameters and response                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
