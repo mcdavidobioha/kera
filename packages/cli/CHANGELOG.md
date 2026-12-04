@@ -1,5 +1,12 @@
 # kera-terminal
 
+## 0.8.1
+
+### Patch Changes
+
+- Updated dependencies [2d79a4b]
+  - kera-mcp@1.4.1
+
 ## 0.8.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # kera-mcp
 
+## 1.4.1
+
+### Patch Changes
+
+- 2d79a4b: Declare all four MCP tool annotation hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) on every tool, including the read-only ones, as some MCP directories require.
+
 ## 1.4.0
 
 ### Minor Changes
