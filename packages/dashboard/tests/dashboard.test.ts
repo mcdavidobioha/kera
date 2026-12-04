@@ -227,6 +227,7 @@ async function openDashboard(url: string) {
   expect(document.getElementById('list-error')?.textContent).toBe('');
   await expect.poll(() => document.querySelector('#live-toggle')?.textContent).toBe('Live');
   return {
+    window,
     document,
     clipboard: window.navigator.clipboard,
     button: (selector: string) => document.querySelector<HTMLButtonElement>(selector),
@@ -274,6 +275,47 @@ it('shows distinct request and upstream bodies in the inspector and copies only 
     .poll(() => clipboard.readText())
     .toContain(`--data-raw '${JSON.stringify(requestBody)}'`);
   expect(await clipboard.readText()).not.toContain('upstream-only');
+});
+
+it('exports the open capture as copied JSON, a JSON download, and a curl script', async () => {
+  const { url } = await setup({ target: 'http://127.0.0.1:3000' });
+  const { window, document, clipboard, button } = await openDashboard(url);
+  const blobs: Blob[] = [];
+  const downloads: string[] = [];
+  Object.assign(window.URL, {
+    createObjectURL: (blob: Blob) => {
+      blobs.push(blob);
+      return 'blob:kera-test';
+    },
+    revokeObjectURL: () => undefined,
+  });
+  Object.assign(window.HTMLAnchorElement.prototype, {
+    click(this: { download: string }) {
+      downloads.push(this.download);
+    },
+  });
+  await expect.poll(() => button('#request-list .request-row')).not.toBeNull();
+  button('#request-list .request-row')?.click();
+  await expect.poll(() => text(document, '#detail-identity .path')).toBe('/webhooks/stripe');
+  await expect
+    .poll(() => document.querySelector<HTMLDetailsElement>('#export-menu') !== null)
+    .toBe(true);
+
+  button('#copy-json')?.click();
+  await expect.poll(() => clipboard.readText()).toContain('"/webhooks/stripe"');
+  const copied: unknown = JSON.parse(await clipboard.readText());
+  expect(copied).toMatchObject({ method: 'POST', requestBody: { value: { token: '[REDACTED]' } } });
+  expect(await clipboard.readText()).not.toContain('fixture-body-secret');
+
+  button('#download-json')?.click();
+  await expect.poll(() => downloads).toEqual(['kera-signed.json']);
+  expect(JSON.parse((await blobs[0]?.text()) ?? '')).toEqual(copied);
+
+  button('#download-curl')?.click();
+  await expect.poll(() => downloads).toEqual(['kera-signed.json', 'kera-signed.sh']);
+  const script = await blobs[1]?.text();
+  expect(script?.startsWith('#!/bin/sh\ncurl ')).toBe(true);
+  expect(script).not.toContain('fixture-body-secret');
 });
 
 const text = (document: Document, selector: string) =>
